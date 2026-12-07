@@ -172,7 +172,7 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .passport { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 18px; }
 .passport div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .passport span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.passport b { font-size: 16px; }
+.passport b { font-size: 16px; overflow-wrap: anywhere; }
 .d-fish { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
 .d-fish .chip { cursor: default; }
 .d-fish .chip.on { cursor: pointer; }
@@ -184,13 +184,42 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .post .vals { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .post .vals b { color: var(--text); }
 .post .cm { white-space: pre-wrap; font-size: 14px; margin: 6px 0; }
+.post-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 14px; }
+.post-body.solo { grid-template-columns: minmax(0, 1fr); }
+.post-main { min-width: 0; }
+.rigbox {
+  align-self: start; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; font-size: 13px;
+}
+.rigbox section + section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rigbox h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.rigbox dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 10px; align-items: baseline; }
+.rigbox dt { color: var(--muted); font-size: 12px; }
+.rigbox dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rigbox ul { margin: 0; padding-left: 16px; }
+.rigbox li + li { margin-top: 1px; }
+@media (max-width: 640px) { .post-body { grid-template-columns: minmax(0, 1fr); } }
 .post .cm mark { background: rgba(233, 180, 76, 0.3); color: inherit; border-radius: 3px; }
-.shots { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.shots img { height: 84px; border-radius: 6px; cursor: zoom-in; border: 1px solid var(--line); flex: none; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; margin-top: 8px; }
+.shots img {
+  width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block;
+  border-radius: 6px; cursor: zoom-in; border: 1px solid var(--line); transition: filter 0.15s;
+}
+.feed .shots { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.shots img:hover { filter: brightness(1.15); border-color: var(--water); }
 .muted { color: var(--muted); }
 
 .lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.9); display: grid; place-items: center; cursor: zoom-out; }
-.lightbox img { max-width: 96vw; max-height: 94vh; }
+.lightbox .lb-img { max-width: 90vw; max-height: 90vh; cursor: pointer; }
+.lb-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 72px;
+  border: 1px solid var(--line); border-radius: 10px; background: rgba(16, 35, 46, 0.8);
+  color: var(--text); font-size: 40px; line-height: 1; cursor: pointer;
+}
+.lb-nav:hover { background: var(--panel-2); color: var(--accent); }
+.lb-nav.prev { left: 16px; }
+.lb-nav.next { right: 16px; }
+.lb-count { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 14px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70;
@@ -228,7 +257,7 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .fishcard .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .fishcard h4 { margin: 0; font-size: 16px; }
 .fishcard .foot { border-top: 0; padding-top: 0; }
-.grid.feed { display: block; max-width: 860px; }
+.grid.feed { display: block; max-width: 1180px; }
 .spotstrip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .post-spot { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .coordbtn { border: 0; background: transparent; padding: 4px 0; cursor: pointer; font-weight: 600; display: inline-flex; gap: 8px; align-items: baseline; }
@@ -269,6 +298,24 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .mapcoord { top: 12px; }
 .mapcoord:empty { display: none; }
 .maplegend { bottom: 12px; display: flex; gap: 14px; }
+.mapme {
+  position: absolute; left: 12px; top: 52px; display: flex; gap: 6px; align-items: center;
+  background: rgba(11, 24, 32, 0.88); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 6px 4px 12px; font-size: 13px; color: var(--muted); cursor: default;
+}
+.mapme input {
+  margin-left: 6px; width: 80px; padding: 3px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.mapme input:focus { outline: none; border-color: #ff5a5f; }
+.memark {
+  position: absolute; z-index: 6; width: 26px; height: 26px; pointer-events: none;
+  transform: translate(-50%, -50%) scale(var(--ik, 1)); border-radius: 50%;
+  background: #ff5a5f; border: 3px solid #fff; display: grid; place-items: center;
+  font: 800 11px/1 var(--font); color: #fff; box-shadow: 0 0 0 0 rgba(255, 90, 95, 0.6);
+  animation: mepulse 1.8s ease-out infinite;
+}
+@keyframes mepulse { to { box-shadow: 0 0 0 16px rgba(255, 90, 95, 0); } }
 .maptip {
   position: absolute; z-index: 10; max-width: 300px; pointer-events: none;
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
@@ -292,4 +339,4 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .cc-none { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
 .cflags { display: inline-flex; gap: 0; padding: 2px 4px; background: rgba(5, 14, 20, 0.75); border-radius: 999px; }
 .cflags .cc { margin-right: 2px; }
-.shots img.broken { width: 84px; background: var(--panel-2); border-style: dashed; }
+.shots img.broken { background: var(--panel-2); border-style: dashed; }

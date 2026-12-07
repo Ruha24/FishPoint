@@ -4,11 +4,15 @@ const SRC = "https://rf4-map.ru";
 const PAGE = 48;
 const DAY = 86400000;
 const LABELS = {
-  gametime: "Время в игре", catchtime: "Время поимки", square: "Квадрат", clip: "Клипса", depth: "Глубина",
-  bait: "Наживка/приманка", lureset: "Сборка", dip: "Дип", speed: "Скорость", bite: "Клёв", method: "Вид ловли",
-  rig: "Оснастка", leader: "Поводок", hook: "Крючок", watertemp: "Темп. воды", temperature: "Темп.", author: "Автор",
+  square: "Квадрат", clip: "Клипса", depth: "Глубина", speed: "Скорость", retrieve: "Проводка", cast: "Заброс",
+  method: "Вид ловли", bite: "Клёв", catchtime: "Время поимки",
+  rig: "Оснастка", bait: "Наживка", dip: "Дип", lureset: "Сборка приманок", leader: "Поводок", hook: "Крючок",
+  gbase: "Основа", gadd: "Добавки", gflavor: "Ароматизатор", author: "Автор",
 };
 const LABEL_ORDER = Object.keys(LABELS);
+const RIG_KEYS = ["rig", "bait", "dip", "lureset", "leader", "hook"];
+const GROUND_KEYS = ["gbase", "gadd", "gflavor"];
+const HIDDEN_KEYS = new Set(["author", "gametime", "temperature", "watertemp", ...RIG_KEYS, ...GROUND_KEYS]);
 const NO_COUNTRY = "none";
 function cc(code) {
   if (!code || code === NO_COUNTRY) return '<span class="cc cc-none">?</span>';
@@ -413,7 +417,7 @@ function openSpot(id) {
     ["Клипса", mostCommon(s.posts, "clip") && mostCommon(s.posts, "clip") + " м"],
     ["Глубина", mostCommon(s.posts, "depth")],
     ["Скорость", mostCommon(s.posts, "speed")],
-    ["Темп.", mostCommon(s.posts, "temperature")],
+    ["Наживка", mostCommon(s.posts, "bait")],
     ["Постов", s.posts.length],
   ].filter(([, v]) => v);
   const label = s.isArea ? (s.label === "unlocated" ? "без координат" : "квадрат " + s.label) : s.label;
@@ -444,22 +448,42 @@ function postHtml(p, toks, spot) {
     ? `<div class="post-spot"><button class="coordbtn" data-spot="${esc(spot.id)}" title="Открыть точку">📍 ${esc(spot.waterbodyName)} <span class="coord">${esc(spotLabel(spot).replace(spot.waterbodyName + " ", ""))}</span></button>${spot.coord ? `<button class="btn ghost sm" data-copy="${esc(spot.coord)}">Копировать</button>` : ""}</div>`
     : "";
   const vals = Object.entries(p.values)
-    .filter(([k]) => k !== "author")
+    .filter(([k]) => !HIDDEN_KEYS.has(k))
     .sort(([a], [b]) => (LABEL_ORDER.indexOf(a) + 1 || 99) - (LABEL_ORDER.indexOf(b) + 1 || 99))
     .map(([k, v]) => `<span>${esc(LABELS[k] || k)}: <b>${esc(v.text)}${k === "clip" ? " м" : ""}</b></span>`)
     .join("");
   const author = p.values.author?.text;
+  const rig = rigHtml(p.values);
   return `<div class="post">${spotRow}
     <div class="ph"><span class="sp">${esc(p.species.join(", ") || "—")}</span>
       ${p.flags.map((f) => `<span class="tag t-${esc(f)}">${esc(f)}</span>`).join("")}
       <span class="origin">${p.country ? `${cc(p.country)}${esc(p.countryName || p.country)}` : '<span class="muted">страна не указана</span>'} · ${p.href ? `<a href="${esc(p.href)}" target="_blank" rel="noopener">${p.source === "farmtrof" ? "ФармТроф" : "rf4-map"}</a>` : p.source === "farmtrof" ? "ФармТроф" : "rf4-map"}</span>
       <span class="when">${p._ts ? new Date(p._ts).toLocaleString("ru-RU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span></div>
-    ${vals ? `<div class="vals">${vals}</div>` : ""}
-    ${p.comment ? `<div class="cm">${highlight(p.comment, toks)}</div>` : ""}
-    ${p.extra?.length ? `<div class="vals">${p.extra.map((e) => `<span>${esc(typeof e === "string" ? e : JSON.stringify(e))}</span>`).join("")}</div>` : ""}
-    ${p.media.length ? `<div class="shots">${p.media.map((m) => `<img loading="lazy" src="${img(m)}" alt="" data-full="${img(m)}" onerror="this.classList.add('broken')">`).join("")}</div>` : ""}
-    ${author ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(author)}</div>` : ""}
+    <div class="post-body ${rig ? "" : "solo"}">
+      <div class="post-main">
+        ${vals ? `<div class="vals">${vals}</div>` : ""}
+        ${p.comment ? `<div class="cm">${highlight(p.comment, toks)}</div>` : ""}
+        ${p.extra?.length ? `<div class="vals">${p.extra.map((e) => `<span>${esc(typeof e === "string" ? e : JSON.stringify(e))}</span>`).join("")}</div>` : ""}
+        ${p.media.length ? `<div class="shots">${p.media.map((m) => `<img loading="lazy" src="${img(m)}" alt="" data-full="${img(m)}" onerror="this.classList.add('broken')">`).join("")}</div>` : ""}
+        ${author ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(author)}</div>` : ""}
+      </div>
+      ${rig}
+    </div>
   </div>`;
+}
+
+function rigSection(title, keys, values) {
+  const rows = keys.filter((k) => values[k]?.text).map((k) => {
+    const parts = values[k].text.split(/\s+\+\s+/).filter(Boolean);
+    const val = parts.length > 1 ? `<ul>${parts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : esc(parts[0] || values[k].text);
+    return `<dt>${esc(LABELS[k])}</dt><dd>${val}</dd>`;
+  });
+  return rows.length ? `<section><h4>${title}</h4><dl>${rows.join("")}</dl></section>` : "";
+}
+
+function rigHtml(values) {
+  const html = rigSection("Снасть", RIG_KEYS, values) + rigSection("Прикормка", GROUND_KEYS, values);
+  return html ? `<aside class="rigbox">${html}</aside>` : "";
 }
 
 function closeDrawer() {
@@ -518,8 +542,30 @@ async function initConfig() {
   $("#refresh").title = CFG.collector ? "Собрать свежие точки с rf4-map.ru" : "Скачать общую базу и собрать свежие точки с rf4-map.ru (5–10 минут)";
   setInterval(ftStatus, 2500);
   ftStatus();
+  appStatus();
   if (!CFG.collector) runTask(null, "refresh", true);
 }
+
+async function appStatus() {
+  let st;
+  try { st = await (await fetch("/api/app", { cache: "no-store" })).json(); } catch { return; }
+  $("#stamp").title = "FishPoint " + st.version;
+  const b = $("#appUpdate");
+  if (st.state === "ready") {
+    b.hidden = false;
+    b.textContent = `Обновить до ${st.latest}`;
+    b.title = `Скачана новая версия FishPoint ${st.latest} (у вас ${st.version}). Приложение перезапустится. Если не нажимать, обновление встанет при следующем запуске.`;
+    return;
+  }
+  if (["idle", "checking", "downloading"].includes(st.state)) setTimeout(appStatus, 3000);
+}
+
+$("#appUpdate").addEventListener("click", async () => {
+  const b = $("#appUpdate");
+  b.disabled = true;
+  b.textContent = "Перезапуск…";
+  try { await fetch("/api/app/restart", { method: "POST" }); } catch {}
+});
 
 let qTimer;
 $("#q").addEventListener("input", (e) => {
@@ -612,7 +658,7 @@ $("#grid").addEventListener("click", async (e) => {
   const cp = e.target.closest("[data-copy]");
   if (cp) { copyText(cp.dataset.copy); return; }
   const im = e.target.closest("img[data-full]");
-  if (im) { openLightbox(im.dataset.full); return; }
+  if (im) { openLightbox(im); return; }
   const f = e.target.closest("[data-fav]");
   if (f) {
     e.stopPropagation();
@@ -637,7 +683,7 @@ $("#drawer").addEventListener("click", async (e) => {
   if (e.target.closest("[data-fav]")) { toggleFav(id); openSpot(id); render(true); return; }
   if (e.target.closest("[data-all]")) { e.preventDefault(); drawerAll = !drawerAll; openSpot(id); return; }
   const im = e.target.closest("img[data-full]");
-  if (im) openLightbox(im.dataset.full);
+  if (im) openLightbox(im);
 });
 
 async function copyText(t) {
@@ -645,14 +691,31 @@ async function copyText(t) {
   catch { toast(t); }
 }
 
-function openLightbox(src) {
-  const lb = $("#lightbox");
-  lb.querySelector("img")?.remove();
-  const big = document.createElement("img");
-  big.src = src;
-  big.alt = "скриншот улова";
-  lb.prepend(big);
-  lb.hidden = false;
+const LB = { list: [], i: 0 };
+
+function openLightbox(im) {
+  const root = im.closest("#drawer, #grid") || document;
+  const all = [...root.querySelectorAll("img[data-full]:not(.broken)")].map((x) => x.dataset.full);
+  LB.list = [...new Set(all)];
+  if (!LB.list.includes(im.dataset.full)) LB.list = [im.dataset.full];
+  LB.i = LB.list.indexOf(im.dataset.full);
+  showLightbox();
+  $("#lightbox").hidden = false;
+}
+
+function showLightbox() {
+  const lb = $("#lightbox"), n = LB.list.length;
+  const big = lb.querySelector(".lb-img");
+  big.src = LB.list[LB.i];
+  lb.querySelector(".lb-count").textContent = n > 1 ? `${LB.i + 1} / ${n}` : "";
+  lb.querySelectorAll(".lb-nav").forEach((b) => (b.hidden = n < 2));
+  for (const d of [1, -1]) if (n > 1) new Image().src = LB.list[(LB.i + d + n) % n];
+}
+
+function stepLightbox(d) {
+  if (LB.list.length < 2) return;
+  LB.i = (LB.i + d + LB.list.length) % LB.list.length;
+  showLightbox();
 }
 
 $("#count").addEventListener("click", (e) => {
@@ -663,7 +726,25 @@ $("#viewSwitch").addEventListener("click", (e) => {
   if (!b) return;
   S.view = b.dataset.view; openFish = null; save(); render();
 });
-$("#lightbox").addEventListener("click", () => ($("#lightbox").hidden = true));
+$("#lightbox").addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-lb]");
+  if (nav) return stepLightbox(+nav.dataset.lb);
+  if (e.target.classList.contains("lb-img")) return stepLightbox(1);
+  $("#lightbox").hidden = true;
+});
+$("#lightbox").addEventListener("wheel", (e) => { e.preventDefault(); stepLightbox(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+let lbSwipe = null;
+$("#lightbox").addEventListener("touchstart", (e) => { lbSwipe = e.touches[0].clientX; }, { passive: true });
+$("#lightbox").addEventListener("touchend", (e) => {
+  const dx = e.changedTouches[0].clientX - (lbSwipe ?? e.changedTouches[0].clientX);
+  lbSwipe = null;
+  if (Math.abs(dx) > 50) { e.preventDefault(); stepLightbox(dx < 0 ? 1 : -1); }
+});
+document.addEventListener("keydown", (e) => {
+  if ($("#lightbox").hidden) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); stepLightbox(1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); stepLightbox(-1); }
+});
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("#lightbox").hidden) $("#lightbox").hidden = true;
@@ -678,6 +759,43 @@ document.addEventListener("keydown", (e) => {
 load();
 
 const MAP = { wb: null, k: 1, tx: 0, ty: 0, drag: null };
+const ME = JSON.parse(localStorage.getItem("fp.me") || "{}");
+
+function parseCoord(t) {
+  const m = String(t).trim().match(/^(\d{1,3})\s*[:\-,.\s]\s*(\d{1,3})$/);
+  return m ? `${+m[1]}:${+m[2]}` : null;
+}
+
+function setMe(c) {
+  if (c) ME[MAP.wb] = c; else delete ME[MAP.wb];
+  localStorage.setItem("fp.me", JSON.stringify(ME));
+  const inp = $("#mapme input");
+  if (inp) inp.value = c || "";
+  drawMe();
+}
+
+function drawMe() {
+  const wb = DB.wbMap[MAP.wb], fit = wb?.mapFit, el = $("#memark");
+  const c = ME[MAP.wb];
+  if (!el) return;
+  if (!fit || !c) { el.hidden = true; return; }
+  const [x, y] = c.split(":").map(Number);
+  el.style.left = (fit.bx + fit.kx * x) * 100 + "%";
+  el.style.top = (fit.by + fit.ky * y) * 100 + "%";
+  el.title = "Я здесь: " + c;
+  el.hidden = false;
+}
+
+function mapCenterMe() {
+  const wb = DB.wbMap[MAP.wb], fit = wb?.mapFit, c = ME[MAP.wb];
+  if (!fit || !c) return toast("Введите свои координаты в поле «Я здесь» или кликните правой кнопкой по карте");
+  const [x, y] = c.split(":").map(Number);
+  const r = $("#mapwrap").getBoundingClientRect();
+  MAP.k = Math.max(MAP.k, 1);
+  MAP.tx = r.width / 2 - (fit.bx + fit.kx * x) * wb.mapW * MAP.k;
+  MAP.ty = r.height / 2 - (fit.by + fit.ky * y) * wb.mapH * MAP.k;
+  applyMapTransform();
+}
 
 function renderMap() {
   if (!S.wbs.includes(MAP.pick)) MAP.pick = S.wbs[0];
@@ -709,17 +827,24 @@ function renderMap() {
         <div class="mapstage" id="mapstage" style="width:${wb.mapW}px;height:${wb.mapH}px">
           <img src="${SRC + wb.mapImg}" alt="Карта: ${esc(wb.name)}" draggable="false" width="${wb.mapW}" height="${wb.mapH}">
           <div id="markers"></div>
+          <div id="memark" class="memark" hidden><span>Я</span></div>
         </div>
         <div class="mapctl">
           <button class="btn" data-zoom="1.4" aria-label="Приблизить">+</button>
           <button class="btn" data-zoom="0.714" aria-label="Отдалить">−</button>
           <button class="btn" data-zoom="fit" aria-label="Вся карта">⤢</button>
+          ${wb.mapFit ? `<button class="btn" data-mecenter aria-label="К моей позиции" title="К моей позиции">◎</button>` : ""}
         </div>
+        ${wb.mapFit ? `<form class="mapme" id="mapme" title="Координаты с экрана игры. Или правый клик по карте">
+          <label>Я здесь <input class="coord" placeholder="60:112" value="${esc(ME[wbSlug] || "")}" size="7"></label>
+          <button type="button" class="btn ghost sm" data-meclear aria-label="Убрать метку">✕</button>
+        </form>` : ""}
         <div class="mapcoord" id="mapcoord">${wb.mapFit ? "Наведите на карту — покажу координаты, клик скопирует" : ""}</div>
         <div class="maplegend"><span><i class="mk fresh"></i>сегодня–3 дня</span><span><i class="mk week"></i>до месяца</span><span><i class="mk old"></i>старше</span></div>
         <div class="maptip" id="maptip" hidden></div>
       </div>`;
     mapFit();
+    drawMe();
   } else if (picker) {
     $(".mappicker").innerHTML = picker;
   }
@@ -801,7 +926,7 @@ $("#grid").addEventListener("wheel", (e) => {
 
 $("#grid").addEventListener("pointerdown", (e) => {
   const wrap = e.target.closest("#mapwrap");
-  if (!wrap || e.button !== 0 || e.target.closest(".mapctl, .mk")) return;
+  if (!wrap || e.button !== 0 || e.target.closest(".mapctl, .mk, .mapme")) return;
   MAP.drag = { x: e.clientX, y: e.clientY, tx: MAP.tx, ty: MAP.ty, moved: false };
   wrap.setPointerCapture(e.pointerId);
   wrap.classList.add("dragging");
@@ -840,7 +965,7 @@ $("#grid").addEventListener("pointerup", (e) => {
   const moved = MAP.drag.moved;
   MAP.drag = null;
   wrap.classList.remove("dragging");
-  if (!moved && !e.target.closest(".mk, .mapctl")) {
+  if (!moved && !e.target.closest(".mk, .mapctl, .mapme")) {
     const c = mapGameCoord(e);
     if (c) copyText(c);
   }
@@ -849,10 +974,31 @@ $("#grid").addEventListener("pointerup", (e) => {
 $("#grid").addEventListener("click", (e) => {
   const z = e.target.closest("[data-zoom]");
   if (z) { z.dataset.zoom === "fit" ? mapFit() : mapZoom(parseFloat(z.dataset.zoom)); return; }
+  if (e.target.closest("[data-mecenter]")) { mapCenterMe(); return; }
+  if (e.target.closest("[data-meclear]")) { setMe(null); return; }
   const pk = e.target.closest("[data-mappick]");
   if (pk) { MAP.pick = pk.dataset.mappick; MAP.wb = null; render(true); }
 });
 $("#count").addEventListener("click", (e) => {
   if (e.target.closest("[data-fishclear]")) { openFish = null; render(); }
+});
+$("#grid").addEventListener("submit", (e) => {
+  if (e.target.id !== "mapme") return;
+  e.preventDefault();
+  const inp = e.target.querySelector("input");
+  const c = parseCoord(inp.value);
+  if (!inp.value.trim()) return setMe(null);
+  if (!c) return toast("Формат координат: 60:112");
+  setMe(c);
+  mapCenterMe();
+  inp.blur();
+});
+$("#grid").addEventListener("contextmenu", (e) => {
+  if (!e.target.closest("#mapwrap") || e.target.closest(".mapctl, .mapme")) return;
+  const c = mapGameCoord(e);
+  if (!c) return;
+  e.preventDefault();
+  setMe(c);
+  toast("Я здесь: " + c);
 });
 window.addEventListener("resize", () => { if (MAP.wb) mapFit(); });

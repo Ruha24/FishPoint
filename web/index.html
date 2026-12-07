@@ -15,6 +15,7 @@
   </div>
   <div class="meta">
     <span id="stamp">—</span>
+    <button id="appUpdate" class="btn primary" hidden>Обновить приложение</button>
     <button id="farmtrof" class="btn ghost" hidden title="Открыть ФармТроф в отдельном окне: точки, которые вы там просмотрите, сохранятся в FishPoint">ФармТроф <span id="ftCount" class="n"></span></button>
     <button id="ftCollect" class="btn primary" hidden title="Пройти всю ленту ФармТрофа в открытом окне и добавить посты в базу">Собрать с ФармТрофа</button>
     <button id="refresh" class="btn ghost" title="Скачать общую базу и собрать свежие точки с rf4-map.ru (5–10 минут)">Обновить базу</button>
@@ -96,7 +97,13 @@
   </article>
 </div>
 
-<div id="lightbox" class="lightbox" hidden><button class="x" aria-label="Закрыть">×</button></div>
+<div id="lightbox" class="lightbox" hidden>
+  <img class="lb-img" alt="скриншот улова">
+  <button class="lb-nav prev" data-lb="-1" aria-label="Предыдущий скриншот">‹</button>
+  <button class="lb-nav next" data-lb="1" aria-label="Следующий скриншот">›</button>
+  <div class="lb-count"></div>
+  <button class="x" aria-label="Закрыть">×</button>
+</div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="app.js"></script>

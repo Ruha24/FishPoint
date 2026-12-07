@@ -10,6 +10,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import appupdate
 import farmtrof_capture
 import updater
 
@@ -177,11 +178,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"collector": updater.is_collector(), "remote": bool(updater.base_url())})
         if self.path.startswith("/api/status"):
             return self.send_json(state)
+        if self.path.startswith("/api/app"):
+            return self.send_json(appupdate.status)
         if self.path.startswith("/api/farmtrof/status"):
             return self.send_json({"captured": farmtrof_capture.count(), **farmtrof_capture.status})
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith("/api/app/restart"):
+            if appupdate.status["state"] != "ready":
+                return self.send_json({"ok": False}, 409)
+            appupdate.restart_requested.set()
+            return self.send_json({"ok": True})
         if self.path.startswith("/api/farmtrof/collect"):
             from urllib.parse import parse_qs, urlparse
             q = parse_qs(urlparse(self.path).query)

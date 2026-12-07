@@ -22,6 +22,8 @@ TEXT_FIELDS = {
     "Вид ловли": "method", "Оснастка": "rig", "Поводок": "leader", "Шок-лидер": "leader",
     "Крючок": "hook", "Время поимки": "catchtime", "Время в игре": "gametime",
     "Температура воды": "watertemp", "Температура воздуха": "temperature", "Квадрат": "square",
+    "Основа": "gbase", "Добавки": "gadd", "Ароматизатор": "gflavor",
+    "Проводка": "retrieve", "Сила заброса": "cast", "Снасть": "method",
 }
 CYR2LAT = str.maketrans("АВСЕНКМОРТХ", "ABCEHKMOPTX")
 
