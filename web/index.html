@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FishPoint — точки клёва РР4</title>
+<link rel="icon" href="icon.ico" sizes="any">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"></span>FishPoint <small>точки клёва РР4</small></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Рыба, наживка, координаты 60:112, квадрат C5, автор…" autocomplete="off">
+  </div>
+  <div class="meta">
+    <span id="stamp">—</span>
+    <button id="farmtrof" class="btn ghost" hidden title="Открыть ФармТроф в отдельном окне: точки, которые вы там просмотрите, сохранятся в FishPoint">ФармТроф <span id="ftCount" class="n"></span></button>
+    <button id="ftCollect" class="btn primary" hidden title="Пройти всю ленту ФармТрофа в открытом окне и добавить посты в базу">Собрать с ФармТрофа</button>
+    <button id="refresh" class="btn ghost" title="Скачать свежую общую базу точек">Обновить базу</button>
+    <button id="publish" class="btn ghost" hidden title="Выложить текущую базу в GitHub Releases: у всех пользователей она обновится сама">Опубликовать</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="filters" id="filters">
+    <section>
+      <h3>Водоём</h3>
+      <div class="levelrow">
+        <label for="lvl">Мой уровень</label>
+        <input id="lvl" type="number" min="1" max="100" placeholder="любой">
+      </div>
+      <div id="wbList" class="chips col"></div>
+    </section>
+
+    <section>
+      <h3>Рыба</h3>
+      <input id="fishQ" type="search" class="mini" placeholder="Найти рыбу…">
+      <div id="fishList" class="checklist"></div>
+    </section>
+
+    <section>
+      <h3>Страна (сервер)</h3>
+      <div id="countryList" class="chips"></div>
+    </section>
+
+    <section>
+      <h3>Тип улова</h3>
+      <div id="flagList" class="chips"></div>
+    </section>
+
+    <section>
+      <h3>Период</h3>
+      <div class="seg" id="period">
+        <button data-v="1">Сутки</button><button data-v="7">Неделя</button><button data-v="30">Месяц</button><button data-v="0" class="on">Всё</button>
+      </div>
+    </section>
+
+    <section>
+      <h3>Условия</h3>
+      <label class="chk"><input type="checkbox" id="hasClip"> указана клипса</label>
+      <label class="chk"><input type="checkbox" id="hasDepth"> указана глубина</label>
+      <label class="chk"><input type="checkbox" id="favOnly"> только избранное ★</label>
+    </section>
+
+    <button id="reset" class="btn ghost wide">Сбросить фильтры</button>
+  </aside>
+
+  <main>
+    <div class="bar">
+      <div id="count" class="count"></div>
+      <div class="sort">
+        <div class="seg view" id="viewSwitch" hidden><button data-view="fish">По рыбе</button><button data-view="spots">По точкам</button><button data-view="map">Карта</button></div>
+        <button id="toggleFilters" class="btn ghost only-mobile">Фильтры</button>
+        <label for="sort">Сортировка</label>
+        <select id="sort">
+          <option value="recent">Свежие посты</option>
+          <option value="posts">Больше постов</option>
+          <option value="level">По уровню водоёма</option>
+          <option value="name">По водоёму и координатам</option>
+        </select>
+      </div>
+    </div>
+    <div id="active" class="active"></div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" hidden></div>
+    <button id="more" class="btn ghost wide" hidden>Показать ещё</button>
+  </main>
+</div>
+
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-back" data-close></div>
+  <article class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+    <button class="x" data-close aria-label="Закрыть">×</button>
+    <div id="dBody"></div>
+  </article>
+</div>
+
+<div id="lightbox" class="lightbox" hidden><button class="x" aria-label="Закрыть">×</button></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
