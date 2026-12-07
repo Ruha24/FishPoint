@@ -9,8 +9,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-RAW = ROOT / "data" / "farmtrof" / "raw"
+from paths import DATA
+
+RAW = DATA / "farmtrof" / "raw"
 HOSTS = ("https://rr4farmtrof.com/", "https://www.rr4farmtrof.com/")
 SKIP = ("chat_api", "presence_ping", "feedback_api", "community_widget", "metrika", "point_alerts", "favorites_api")
 STATIC_EXT = (".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".woff", ".woff2", ".ico", ".mp4")

@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 import server
+from paths import DATA
 
 
 def error(msg):
@@ -30,7 +31,7 @@ def main():
         error("Не найден Microsoft Edge или Google Chrome.\nОткройте в браузере: " + url)
         return
 
-    profile = ROOT / "data" / "window-profile"
+    profile = DATA / "window-profile"
     profile.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen([
         browser,

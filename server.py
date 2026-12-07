@@ -13,9 +13,10 @@ from pathlib import Path
 import farmtrof_capture
 import updater
 
-ROOT = Path(__file__).resolve().parent
-WEB = ROOT / "web"
-DATA = ROOT / "data"
+from paths import APP, DATA
+
+ROOT = APP
+WEB = APP / "web"
 PORT = 8765
 
 state = {"running": False, "log": "", "ok": None}
@@ -107,18 +108,40 @@ def start_task(fn, *a):
     return True
 
 
-def run_scraper():
-    state.update(running=True, log="", ok=None)
-    proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "scraper.py")],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace",
-        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"},
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
-    for line in proc.stdout:
-        state["log"] = (state["log"] + line)[-4000:]
-    state.update(running=False, ok=proc.wait() == 0)
+class _LogWriter:
+    def __init__(self, log):
+        self.log, self.buf = log, ""
+
+    def write(self, text):
+        self.buf += text
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            if line.strip():
+                self.log(line)
+
+    def flush(self):
+        pass
+
+
+def scrape(log):
+    import contextlib
+    import scraper
+    w = _LogWriter(log)
+    try:
+        with contextlib.redirect_stdout(w), contextlib.redirect_stderr(w):
+            scraper.main([])
+    except SystemExit as e:
+        raise RuntimeError(f"сбор прерван ({e.code})")
+    return "updated"
+
+
+def local_update(log):
+    try:
+        updater.update(log=log)
+    except Exception as e:
+        log(f"Общая база недоступна: {e}")
+    log("Собираю свежие точки с rf4-map.ru, это займёт 5–10 минут…")
+    return scrape(log)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -176,12 +199,7 @@ class Handler(SimpleHTTPRequestHandler):
             ok = open_farmtrof()
             return self.send_json({"ok": ok}, 200 if ok else 500)
         if self.path.startswith("/api/refresh"):
-            if updater.is_collector():
-                if not state["running"]:
-                    threading.Thread(target=run_scraper, daemon=True).start()
-                    state["running"] = True
-            else:
-                start_task(lambda log: updater.update(log=log))
+            start_task(scrape if updater.is_collector() else local_update)
             return self.send_json({"started": True})
         if self.path.startswith("/api/publish"):
             if not updater.is_collector():

@@ -5,10 +5,10 @@ import os
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "data"
+from paths import APP, DATA
+
 SPOTS = DATA / "spots.json"
-CONFIG = ROOT / "config.json"
+CONFIG = APP / "config.json"
 UA = "FishPoint-updater"
 
 

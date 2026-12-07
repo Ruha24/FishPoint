@@ -6,9 +6,10 @@ from pathlib import Path
 import farmtrof_parse
 from scraper import fill_missing_map
 
-ROOT = Path(__file__).resolve().parent
-RF4 = ROOT / "data" / "rf4map.json"
-OUT = ROOT / "data" / "spots.json"
+from paths import DATA
+
+RF4 = DATA / "rf4map.json"
+OUT = DATA / "spots.json"
 FT_BASE = "https://rr4farmtrof.com"
 
 COUNTRY_NAMES = {"ru": "Россия", "cn": "Китай", "de": "Германия", "pl": "Польша", "us": "США",
@@ -121,8 +122,52 @@ def most_common(posts, field):
     return max(cnt, key=cnt.get) if cnt else None
 
 
+def carry_farmtrof(spots, wbs):
+    if not OUT.exists():
+        return 0
+    try:
+        prev = json.loads(OUT.read_text(encoding="utf-8"))
+    except Exception:
+        return 0
+    for w in prev.get("waterbodies", []):
+        wbs.setdefault(w["slug"], w)
+    have = {p["id"] for s in spots.values() for p in s["posts"]}
+    carried = 0
+    for old in prev.get("spots", []):
+        for p in old.get("posts", []):
+            if p.get("source") != "farmtrof" or p["id"] in have:
+                continue
+            spot = spots.get(old["id"])
+            if not spot:
+                spot = spots[old["id"]] = {**old, "posts": []}
+            spot["posts"].append(p)
+            have.add(p["id"])
+            carried += 1
+    return carried
+
+
+def previous():
+    try:
+        return json.loads(OUT.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def rf4_from_previous(prev):
+    spots = []
+    for s in prev.get("spots", []):
+        posts = [p for p in s.get("posts", []) if p.get("source", "rf4map") != "farmtrof"]
+        if posts:
+            spots.append({**s, "posts": posts})
+    return {"generatedAt": prev.get("rf4mapAt"), "waterbodies": prev.get("waterbodies", []), "spots": spots}
+
+
 def build():
-    base = json.loads(RF4.read_text(encoding="utf-8")) if RF4.exists() else {"waterbodies": [], "spots": []}
+    base = json.loads(RF4.read_text(encoding="utf-8")) if RF4.exists() else None
+    prev = previous()
+    if prev and (base is None or (prev.get("rf4mapAt") or "") > (base.get("generatedAt") or "")):
+        base = rf4_from_previous(prev)
+    base = base or {"waterbodies": [], "spots": []}
     waterbodies = base["waterbodies"]
     wbs = {w["slug"]: w for w in waterbodies}
     spots = {s["id"]: s for s in base["spots"]}
@@ -162,6 +207,8 @@ def build():
         spot["posts"].append(p)
         added += 1
 
+    carried = carry_farmtrof(spots, wbs)
+
     spot_list = list(spots.values())
     for s in spot_list:
         s["posts"].sort(key=lambda q: q.get("date") or "", reverse=True)
@@ -184,7 +231,7 @@ def build():
     tmp = OUT.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUT)
-    return {"spots": len(spot_list), "farmtrofPosts": added,
+    return {"spots": len(spot_list), "farmtrofPosts": added + carried,
             "posts": sum(len(s["posts"]) for s in spot_list)}
 
 

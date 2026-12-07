@@ -12,8 +12,9 @@ from pathlib import Path
 
 BASE = "https://rf4-map.ru"
 UA = "Mozilla/5.0 (FishPoint personal viewer)"
-ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "data" / "rf4map.json"
+from paths import DATA
+
+OUT = DATA / "rf4map.json"
 
 _lock = threading.Lock()
 _last = [0.0]
@@ -248,12 +249,12 @@ def scrape_spot(path, wbs, max_pages=10):
     }
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None, help="максимум точек (для теста)")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--max-pages", type=int, default=10, help="страниц постов на точку (12 постов/стр.)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     print("Собираю список точек…")
     paths, wbs = list_spot_paths(args.limit)

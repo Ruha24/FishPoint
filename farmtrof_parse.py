@@ -1,8 +1,9 @@
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-RAW = ROOT / "data" / "farmtrof" / "raw"
+from paths import DATA
+
+RAW = DATA / "farmtrof" / "raw"
 
 
 def identity(r):
@@ -37,5 +38,20 @@ def raw_posts():
     return out
 
 
+def base_ids():
+    try:
+        db = json.loads((DATA / "spots.json").read_text(encoding="utf-8"))
+    except Exception:
+        return set()
+    out = set()
+    for s in db.get("spots", []):
+        for p in s.get("posts", []):
+            pid = str(p.get("id", ""))
+            if p.get("source") == "farmtrof" and pid.startswith("ft-"):
+                rest = pid[3:]
+                out.add(rest if ":" in rest else "post:" + rest)
+    return out
+
+
 def known_ids():
-    return list(raw_posts().keys())
+    return list(set(raw_posts()) | base_ids())

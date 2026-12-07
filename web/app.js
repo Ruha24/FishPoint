@@ -513,15 +513,12 @@ async function runTask(url, btnId, quiet = false) {
 
 async function initConfig() {
   try { CFG = await (await fetch("/api/config", { cache: "no-store" })).json(); } catch {}
-  $("#farmtrof").hidden = !CFG.collector;
+  $("#farmtrof").hidden = false;
   $("#publish").hidden = !CFG.collector;
-  $("#refresh").title = CFG.collector ? "Скачать свежие данные с rf4-map.ru" : "Скачать свежую общую базу точек";
-  if (CFG.collector) {
-    setInterval(ftStatus, 2500);
-    ftStatus();
-  } else {
-    runTask(null, "refresh", true);
-  }
+  $("#refresh").title = CFG.collector ? "Собрать свежие точки с rf4-map.ru" : "Скачать общую базу и собрать свежие точки с rf4-map.ru (5–10 минут)";
+  setInterval(ftStatus, 2500);
+  ftStatus();
+  if (!CFG.collector) runTask(null, "refresh", true);
 }
 
 let qTimer;
