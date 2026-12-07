@@ -1,6 +1,7 @@
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -22,8 +23,26 @@ def gh():
     return exe
 
 
+def git_token():
+    p = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=github.com\n\n",
+                       capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    for line in p.stdout.splitlines():
+        if line.startswith("password="):
+            return line[len("password="):]
+    return None
+
+
+def gh_env():
+    env = dict(os.environ)
+    if not env.get("GH_TOKEN"):
+        token = git_token()
+        if token:
+            env["GH_TOKEN"] = token
+    return env
+
+
 def run(*args, check=True):
-    p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=gh_env(),
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if check and p.returncode:
         raise RuntimeError((p.stderr or p.stdout).strip())
