@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import farmtrof_parse
+import gametime
 from scraper import fill_missing_map
 
 from paths import DATA
@@ -213,6 +214,12 @@ def build():
 
     spot_list = list(spots.values())
     for s in spot_list:
+        for p in s["posts"]:
+            hrs, src = gametime.hours(p.get("values"), p.get("comment"))
+            p.pop("hours", None)
+            p.pop("hoursFrom", None)
+            if hrs:
+                p["hours"], p["hoursFrom"] = hrs, src
         s["posts"].sort(key=lambda q: q.get("date") or "", reverse=True)
         s["square"] = s.get("square") or most_common(s["posts"], "square")
         s["clip"] = most_common(s["posts"], "clip")

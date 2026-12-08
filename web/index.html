@@ -58,10 +58,17 @@
     </section>
 
     <section>
+      <h3>Время в игре</h3>
+      <div id="todList" class="chips"></div>
+      <p class="hint">Время клёва указано не во всех постах: фильтр оставит только те, где оно есть.</p>
+    </section>
+
+    <section>
       <h3>Условия</h3>
       <label class="chk"><input type="checkbox" id="hasClip"> указана клипса</label>
       <label class="chk"><input type="checkbox" id="hasDepth"> указана глубина</label>
       <label class="chk"><input type="checkbox" id="favOnly"> только избранное ★</label>
+      <label class="chk"><input type="checkbox" id="noteOnly"> только с моей заметкой 📝</label>
     </section>
 
     <button id="reset" class="btn ghost wide">Сбросить фильтры</button>
@@ -75,6 +82,7 @@
         <button id="toggleFilters" class="btn ghost only-mobile">Фильтры</button>
         <label for="sort">Сортировка</label>
         <select id="sort">
+          <option value="hot" title="Свежие посты весят больше старых: пост месячной давности считается за половину">Активные сейчас</option>
           <option value="recent">Свежие посты</option>
           <option value="posts">Больше постов</option>
           <option value="level">По уровню водоёма</option>

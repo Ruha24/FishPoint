@@ -249,6 +249,27 @@ def scrape_spot(path, wbs, max_pages=10):
     }
 
 
+def previous_posts():
+    try:
+        old = json.loads(OUT.read_text(encoding="utf-8"))
+        return sum(len(s.get("posts", [])) for s in old.get("spots", []))
+    except Exception:
+        return 0
+
+
+def check_result(spots, n_paths, prev_posts=None):
+    """Не даёт затереть базу, если сайт поменял разметку и парсер вернул пустоту."""
+    posts = sum(len(s["posts"]) for s in spots)
+    if n_paths and len(spots) < n_paths * 0.5:
+        raise RuntimeError(f"rf4-map.ru: открылось только {len(spots)} из {n_paths} точек. Оставлена прежняя база")
+    if spots and posts == 0:
+        raise RuntimeError("rf4-map.ru: на страницах точек не нашлось постов, похоже, сайт изменил разметку. Оставлена прежняя база")
+    prev_posts = previous_posts() if prev_posts is None else prev_posts
+    if prev_posts >= 200 and posts < prev_posts * 0.5:
+        raise RuntimeError(f"rf4-map.ru: собрано {posts} постов, а в прежней базе {prev_posts}. "
+                           "Похоже, сайт изменил разметку. Оставлена прежняя база")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=None, help="максимум точек (для теста)")
@@ -258,6 +279,8 @@ def main(argv=None):
 
     print("Собираю список точек…")
     paths, wbs = list_spot_paths(args.limit)
+    if not paths:
+        raise RuntimeError("rf4-map.ru не отдал список точек: сайт недоступен или изменил разметку. Оставлена прежняя база")
     print(f"Точек: {len(paths)}. Загружаю страницы точек…")
 
     done = [0]
@@ -272,6 +295,7 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         spots = [s for s in ex.map(job, paths) if s]
 
+    check_result(spots, len(paths), prev_posts=0 if args.limit else None)
     fill_missing_map(spots, wbs)
     for s in spots:
         wb = wbs.setdefault(s["waterbody"], {"slug": s["waterbody"], "name": s["waterbodyName"], "level": None})

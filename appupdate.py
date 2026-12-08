@@ -103,6 +103,17 @@ def apply_on_exit():
             pass
 
 
+def check_download(info, data):
+    """Обновление ставится только с контрольной суммой из version.json."""
+    want = str(info.get("sha256") or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", want):
+        raise RuntimeError("в описании обновления нет контрольной суммы, обновление пропущено")
+    if info.get("size") is not None and len(data) != int(info["size"]):
+        raise RuntimeError("файл обновления скачался не полностью")
+    if hashlib.sha256(data).hexdigest() != want:
+        raise RuntimeError("файл обновления повреждён при загрузке")
+
+
 def _download(log=lambda s: None):
     info_url = latest_url("version.json")
     if not info_url:
@@ -120,8 +131,7 @@ def _download(log=lambda s: None):
         return
     status["state"] = "downloading"
     data = updater._get(latest_url(info.get("file", "FishPoint.exe")), timeout=600)
-    if info.get("sha256") and hashlib.sha256(data).hexdigest() != info["sha256"]:
-        raise RuntimeError("файл обновления повреждён при загрузке")
+    check_download(info, data)
     part = NEW.with_suffix(".part")
     part.write_bytes(data)
     os.replace(part, NEW)

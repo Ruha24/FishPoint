@@ -61,7 +61,7 @@ def update(log=print, force=False):
         return "current"
     log(f"Скачиваю базу ({m.get('size', 0) // 1024} КБ)…")
     gz = _get(base_url() + m.get("file", "spots.json.gz"), timeout=120)
-    if hashlib.sha256(gz).hexdigest() != m["sha256"]:
+    if not m.get("sha256") or hashlib.sha256(gz).hexdigest() != m["sha256"]:
         raise RuntimeError("Файл базы повреждён при загрузке, попробуйте ещё раз")
     raw = gzip.decompress(gz)
     db = json.loads(raw)
