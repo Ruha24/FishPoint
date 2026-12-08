@@ -5,14 +5,14 @@ const PAGE = 48;
 const DAY = 86400000;
 const LABELS = {
   square: "Квадрат", clip: "Клипса", depth: "Глубина", speed: "Скорость", retrieve: "Проводка", cast: "Заброс",
-  method: "Вид ловли", bite: "Клёв", catchtime: "Время поимки",
+  method: "Вид ловли", bite: "Клёв", catchtime: "Время поимки", watertemp: "Темп. воды",
   rig: "Оснастка", bait: "Наживка", dip: "Дип", lureset: "Сборка приманок", leader: "Поводок", hook: "Крючок",
   gbase: "Основа", gadd: "Добавки", gflavor: "Ароматизатор", author: "Автор",
 };
 const LABEL_ORDER = Object.keys(LABELS);
 const RIG_KEYS = ["rig", "bait", "dip", "lureset", "leader", "hook"];
 const GROUND_KEYS = ["gbase", "gadd", "gflavor"];
-const HIDDEN_KEYS = new Set(["author", "gametime", "temperature", "watertemp", ...RIG_KEYS, ...GROUND_KEYS]);
+const HIDDEN_KEYS = new Set(["author", "gametime", "temperature", ...RIG_KEYS, ...GROUND_KEYS]);
 const TOD = [
   ["morning", "Утро", "4–9"],
   ["day", "День", "10–16"],
@@ -30,6 +30,15 @@ function cc(code) {
   return `<span class="cc cc-${esc(code)}">${esc(code.toUpperCase())}</span>`;
 }
 const FLAG_ORDER = ["трофей", "фарм", "квалификация", "уникальная", "разнорыбица", "задания"];
+const FLAG_HINT = {
+  "трофей": "Поймана трофейная рыба",
+  "уникальная": "Поймана уникальная рыба — самая редкая",
+  "фарм": "Место для заработка: много рыбы подряд",
+  "квалификация": "Рыба для квалификации в соревнованиях",
+  "разнорыбица": "Клюёт много разных видов",
+  "задания": "Рыба для заданий",
+};
+const flagTag = (f) => `<span class="tag t-${esc(f)}" title="${esc(FLAG_HINT[f] || f)}">${esc(f)}</span>`;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (s) => String(s ?? "").toLowerCase().replace(/ё/g, "е");
@@ -48,6 +57,7 @@ const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level:
 let S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("fp.filters") || "{}") };
 if (!Array.isArray(S.tod)) S.tod = [];
 let shown = PAGE;
+if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
 let fishQuery = "";
 
 async function load() {
@@ -55,6 +65,7 @@ async function load() {
     const r = await fetch("/data/spots.json", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     DB = prepare(await r.json());
+    S.fish = [...new Set(S.fish.map(DB.fishName))];
   } catch (e) {
     DB = null;
     $("#grid").innerHTML = "";
@@ -72,7 +83,7 @@ async function load() {
   if (h.get("wb")) {
     S.wbs = h.get("wb").split(",").filter((w) => DB.wbMap[w]);
     S.view = ["fish", "spots", "map"].includes(h.get("view")) ? h.get("view") : "fish";
-    openFish = h.get("fish") || null;
+    openFish = h.get("fish") ? DB.fishName(h.get("fish")) : null;
     save();
     render();
   }
@@ -81,6 +92,23 @@ async function load() {
 
 function prepare(db) {
   const wbMap = Object.fromEntries(db.waterbodies.map((w) => [w.slug, w]));
+  // Одна рыба под разными написаниями («Карп Кои Хи Уцури» / «Карп кои хи уцури», «Орендзи» / «орэндзи»):
+  // сводим к самому частому варианту, при равенстве — к варианту с меньшим числом заглавных.
+  const fishKey = (f) => norm(f).replace(/э/g, "е").replace(/[\s\-–—]+/g, " ").trim();
+  const variants = new Map();
+  for (const s of db.spots) for (const p of s.posts) for (const f of p.species) {
+    const k = fishKey(f);
+    if (!k) continue;
+    const m = variants.get(k) || new Map();
+    const name = String(f).replace(/\s+/g, " ").trim();
+    m.set(name, (m.get(name) || 0) + 1);
+    variants.set(k, m);
+  }
+  const caps = (x) => (x.match(/\p{Lu}/gu) || []).length;
+  const canon = new Map([...variants].map(([k, m]) =>
+    [k, [...m].sort((a, b) => b[1] - a[1] || caps(a[0]) - caps(b[0]) || a[0].localeCompare(b[0]))[0][0]]));
+  for (const s of db.spots) for (const p of s.posts)
+    p.species = [...new Set(p.species.map((f) => canon.get(fishKey(f))).filter(Boolean))];
   for (const s of db.spots) {
     s.level = s.level ?? wbMap[s.waterbody]?.level ?? null;
     const coordAlt = s.coord ? [s.coord, s.coord.replace(":", "-"), s.coord.replace(":", " ")].join(" ") : "";
@@ -94,6 +122,7 @@ function prepare(db) {
     s.posts.sort((a, b) => b._ts - a._ts);
   }
   db.wbMap = wbMap;
+  db.fishName = (f) => canon.get(fishKey(f)) || f;
   return db;
 }
 
@@ -104,7 +133,7 @@ function tokens() {
 function postPasses(p, s, toks, skip) {
   if (skip !== "fish" && S.fish.length && !p.species.some((f) => S.fish.includes(f))) return false;
   if (skip !== "flags" && S.flags.length && !p.flags.some((f) => S.flags.includes(f))) return false;
-  if (S.days && p._ts < Date.now() - S.days * DAY) return false;
+  if (skip !== "days" && S.days && p._ts < Date.now() - S.days * DAY) return false;
   if (S.hasClip && !p.values.clip) return false;
   if (S.hasDepth && !p.values.depth) return false;
   if (skip !== "countries" && S.countries?.length && !S.countries.includes(p.country || NO_COUNTRY)) return false;
@@ -347,10 +376,19 @@ function buildStatic() {
   $("#favOnly").checked = S.favOnly;
   $("#noteOnly").checked = S.noteOnly;
   $("#sort").value = S.sort;
-  document.querySelectorAll("#period button").forEach((b) => b.classList.toggle("on", +b.dataset.v === S.days));
 }
 
+const PERIODS = [[1, "Сутки"], [3, "3 дня"], [7, "Неделя"], [14, "2 недели"], [0, "Всё время"]];
+
 function renderFacets() {
+  const now = Date.now();
+  const dayCounts = facet("days", (s, posts) => {
+    const newest = Math.max(0, ...posts.map((p) => p._ts));
+    return PERIODS.filter(([d]) => !d || newest >= now - d * DAY).map(([d]) => d);
+  });
+  $("#period").innerHTML = PERIODS
+    .map(([d, name]) => `<button class="chip ${S.days === d ? "on" : ""}" data-v="${d}" title="${d ? `Точки, где были посты за ${name.toLowerCase()}` : "Без ограничения по дате"}">${name} <span class="n">${dayCounts.get(d) || 0}</span></button>`)
+    .join("");
   const wbCounts = facet("wbs", (s) => [s.waterbody]);
   const lvl = parseInt(S.level, 10);
   $("#wbList").innerHTML = [...DB.waterbodies]
@@ -392,7 +430,7 @@ function renderFacets() {
   const flagCounts = facet("flags", (s, posts) => posts.flatMap((p) => p.flags));
   const flags = FLAG_ORDER.filter((f) => flagCounts.has(f) || S.flags.includes(f)).concat([...flagCounts.keys()].filter((f) => !FLAG_ORDER.includes(f)));
   $("#flagList").innerHTML = flags
-    .map((f) => `<button class="chip ${S.flags.includes(f) ? "on" : ""}" data-flag="${esc(f)}">${esc(f)} <span class="n">${flagCounts.get(f) || 0}</span></button>`)
+    .map((f) => `<button class="chip ${S.flags.includes(f) ? "on" : ""}" data-flag="${esc(f)}" title="${esc(FLAG_HINT[f] || "")}">${esc(f)} <span class="n">${flagCounts.get(f) || 0}</span></button>`)
     .join("");
 }
 
@@ -428,10 +466,10 @@ function card({ s, posts }) {
   const label = s.isArea ? (s.label === "unlocated" ? "без координат" : `квадрат ${esc(s.label)}`) : esc(s.label);
   const stale = isStale(s);
   return `<div class="card ${stale ? "stale" : ""}" tabindex="0" role="button" data-id="${esc(s.id)}">
-    <div class="thumb" style="${thumb ? `background-image:url('${img(thumb)}')` : ""}">
+    <div class="thumb ${thumb ? "" : "noimg"}" style="${thumb ? `background-image:url('${img(thumb)}')` : ""}">
       <button class="fav ${favs.has(s.id) ? "on" : ""}" data-fav="${esc(s.id)}" aria-label="В избранное">★</button>
       ${notes[s.id] ? `<span class="notemark" title="${esc("Моя заметка: " + notes[s.id].t)}">📝</span>` : ""}
-      <div class="flags">${flagsOf(use).slice(0, 3).map((f) => `<span class="tag t-${esc(f)}">${esc(f)}</span>`).join("")}${countryFlags(use)}</div>
+      <div class="flags">${flagsOf(use).slice(0, 3).map(flagTag).join("")}${countryFlags(use)}</div>
     </div>
     <div class="body">
       <h4>${esc(s.waterbodyName)} <span class="coord">${label}</span><span class="lvl">${s.level ? s.level + " ур." : ""}</span></h4>
@@ -461,6 +499,7 @@ function render(keepShown) {
   lastRes = compute();
   renderFacets();
   renderActive();
+  $("#reset").disabled = !(postFiltersActive() || S.wbs.length || S.level || S.favOnly || S.noteOnly);
   const mapMode = S.wbs.length > 0 && S.view === "map";
   const fishMode = S.wbs.length > 0 && S.view === "fish";
   const mode = mapMode ? "map" : fishMode ? "fish" : "spots";
@@ -469,7 +508,7 @@ function render(keepShown) {
   $("#grid").classList.toggle("fishgrid", fishMode && !openFish);
   $("#grid").classList.toggle("feed", fishMode && !!openFish);
   $("#grid").classList.toggle("mapmode", mapMode);
-  if (!mapMode) MAP.wb = null;
+  if (!mapMode) { MAP.wb = null; MAP.prevWbs = null; }
   const e = $("#empty");
   e.hidden = true;
 
@@ -518,8 +557,8 @@ function renderFishGrid() {
     .map((r) => {
       const fl = FLAG_ORDER.filter((f) => r.flags.has(f)).slice(0, 3);
       return `<button class="fishcard" data-fishopen="${esc(r.name)}">
-        <div class="thumb" style="${r.thumb ? `background-image:url('${img(r.thumb)}')` : ""}">
-          <div class="flags">${fl.map((f) => `<span class="tag t-${esc(f)}">${esc(f)}</span>`).join("")}</div>
+        <div class="thumb ${r.thumb ? "" : "noimg"}" style="${r.thumb ? `background-image:url('${img(r.thumb)}')` : ""}">
+          <div class="flags">${fl.map(flagTag).join("")}</div>
         </div>
         <div class="body">
           <h4>${esc(r.name)}</h4>
@@ -553,14 +592,20 @@ function spotLabel(s) {
 }
 
 let drawerAll = false;
+// рыбы, выбранные в самой карточке точки: фильтр только для её постов
+let drawerFish = [], drawerFor = null;
 function openSpot(id) {
   const s = DB.spots.find((x) => x.id === id);
   if (!s) return;
+  if (drawerFor !== id) { drawerFor = id; drawerFish = []; }
   flushNote();
   const toks = tokens();
   const matched = s.posts.filter((p) => postPasses(p, s, toks));
   const filtered = postFiltersActive() && matched.length && matched.length !== s.posts.length;
-  const posts = filtered && !drawerAll ? matched : s.posts;
+  // рыба, выбранная в карточке, показывает все свои посты на точке: числа на кнопках считаются так же
+  const posts = drawerFish.length
+    ? s.posts.filter((p) => p.species.some((f) => drawerFish.includes(f)))
+    : filtered && !drawerAll ? matched : s.posts;
   const ranked = speciesRank(s.posts);
   const pass = [
     ["Квадрат", mostCommon(s.posts, "square") || s.square],
@@ -594,8 +639,10 @@ function openSpot(id) {
       <textarea id="noteTa" rows="2" maxlength="2000" placeholder="Например: проверил 12.12, ночью не клюёт, лучше клипса 22">${esc(note?.t || "")}</textarea>
       <div class="muted note-ts" id="noteTs">${note ? "сохранено " + when(note.ts) : ""}</div>
     </div>
-    <div class="d-fish">${ranked.map(([f, n]) => `<span class="chip ${S.fish.includes(f) ? "on" : ""}">${esc(f)} <span class="n">${n}</span></span>`).join("")}</div>
-    ${filtered ? `<p class="muted">Показаны посты под фильтр: ${matched.length} из ${s.posts.length}. <a href="#" data-all>${drawerAll ? "Только подходящие" : "Показать все"}</a></p>` : ""}
+    ${ranked.length ? `<div class="d-fish-h">Рыба на точке <span class="muted">· нажмите, чтобы показать только её посты</span></div>
+    <div class="d-fish">${ranked.length > 1 ? `<button type="button" class="chip ${drawerFish.length ? "" : "on"}" data-dfish="">Все <span class="n">${s.posts.length}</span></button>` : ""}${ranked.map(([f, n]) => `<button type="button" class="chip ${drawerFish.includes(f) ? "on" : ""}" data-dfish="${esc(f)}">${esc(f)} <span class="n">${n}</span></button>`).join("")}</div>` : ""}
+    ${drawerFish.length ? `<p class="muted d-fish-sum">${esc(drawerFish.join(", "))}: ${posts.length} ${plural(posts.length, "пост", "поста", "постов")}</p>` : ""}
+    ${filtered && !drawerFish.length ? `<p class="muted">Показаны посты под фильтр: ${matched.length} из ${s.posts.length}. <a href="#" data-all>${drawerAll ? "Только подходящие" : "Показать все"}</a></p>` : ""}
     ${posts.map((p) => postHtml(p, toks, null, s)).join("") || '<p class="muted">Постов нет.</p>'}
   `;
   $("#drawer").hidden = false;
@@ -679,6 +726,7 @@ function closeDrawer() {
   if (noteChanged) { noteChanged = false; render(true); }
   $("#drawer").hidden = true;
   drawerAll = false;
+  drawerFor = null; drawerFish = [];
   document.body.style.overflow = "";
   history.replaceState(null, "", location.pathname);
 }
@@ -773,7 +821,6 @@ $("#period").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   S.days = +b.dataset.v;
-  document.querySelectorAll("#period button").forEach((x) => x.classList.toggle("on", x === b));
   save(); render();
 });
 $("#reset").addEventListener("click", () => { S = { ...DEFAULTS, sort: S.sort, view: S.view }; openFish = null; fishQuery = ""; $("#fishQ").value = ""; save(); buildStatic(); render(); });
@@ -887,6 +934,8 @@ $("#drawer").addEventListener("click", async (e) => {
   if (sh) return sharePost(sh.dataset.sid, sh.dataset.sharepost);
   if (e.target.closest("[data-fav]")) { toggleFav(id); openSpot(id); render(true); return; }
   if (e.target.closest("[data-all]")) { e.preventDefault(); drawerAll = !drawerAll; openSpot(id); return; }
+  const df = e.target.closest("[data-dfish]");
+  if (df) { const f = df.dataset.dfish; drawerFish = f ? toggleIn(drawerFish, f) : []; openSpot(id); return; }
   const im = e.target.closest("img[data-full]");
   if (im) openLightbox(im);
 });
@@ -1060,6 +1109,10 @@ function mapCenterMe() {
 }
 
 function renderMap() {
+  // только что добавленный водоём сразу открываем на карте
+  const added = MAP.prevWbs ? S.wbs.filter((w) => !MAP.prevWbs.includes(w)) : [];
+  MAP.prevWbs = [...S.wbs];
+  if (added.length) MAP.pick = added[added.length - 1];
   if (!S.wbs.includes(MAP.pick)) MAP.pick = S.wbs[0];
   const wbSlug = MAP.pick;
   const wb = DB.wbMap[wbSlug];
@@ -1076,7 +1129,7 @@ function renderMap() {
     (unplaced ? ` <span class="muted">· ${unplaced} без координат</span>` : "");
 
   if (!wb?.mapImg) {
-    $("#grid").innerHTML = picker ? `<div class="chips mappicker">${picker}</div>` : "";
+    $("#grid").innerHTML = `<div class="chips mappicker">${picker}</div>`;
     showEmpty("Карты нет", "Для этого водоёма в базе нет картинки карты. Обновите базу.");
     return;
   }
@@ -1084,7 +1137,7 @@ function renderMap() {
   if (MAP.wb !== wbSlug || !$("#mapstage")) {
     MAP.wb = wbSlug;
     $("#grid").innerHTML = `
-      ${picker ? `<div class="chips mappicker">${picker}</div>` : ""}
+      <div class="chips mappicker">${picker}</div>
       <div class="mapwrap" id="mapwrap">
         <div class="mapstage" id="mapstage" style="width:${wb.mapW}px;height:${wb.mapH}px">
           <img src="${SRC + wb.mapImg}" alt="Карта: ${esc(wb.name)}" draggable="false" width="${wb.mapW}" height="${wb.mapH}">
@@ -1104,12 +1157,12 @@ function renderMap() {
           <button type="button" class="btn ghost sm" data-meclear aria-label="Убрать метку">✕</button>
         </form>` : ""}
         <div class="mapcoord" id="mapcoord">${wb.mapFit ? "Наведите на карту — покажу координаты, клик скопирует" : ""}</div>
-        <div class="maplegend"><span><i class="mk fresh"></i>сегодня–3 дня</span><span><i class="mk week"></i>до месяца</span><span><i class="mk old"></i>старше</span></div>
+        ${legendHtml(!!wb.mapFit)}
         <div class="maptip" id="maptip" hidden></div>
       </div>`;
     mapFit();
     drawMe();
-  } else if (picker) {
+  } else {
     $(".mappicker").innerHTML = picker;
   }
 
@@ -1122,13 +1175,39 @@ function renderMap() {
       const age = now - (use[0]?._ts || 0);
       const cls = age < 3 * DAY ? "fresh" : age < 30 * DAY ? "week" : "old";
       const size = 16 + Math.round(14 * Math.sqrt(use.length / max));
-      return `<button class="mk ${cls} ${s.isArea ? "area" : ""} ${favs.has(s.id) ? "fav" : ""}" data-spot="${esc(s.id)}"
+      const tr = use.some((p) => p.flags.includes("трофей")) ? "tr" : "";
+      const uq = use.some((p) => p.flags.includes("уникальная")) ? "uq" : "";
+      return `<button class="mk ${cls} ${tr} ${uq} ${s.isArea ? "area" : ""} ${favs.has(s.id) ? "mfav" : ""}" data-spot="${esc(s.id)}"
         style="left:${s.map.fx * 100}%;top:${s.map.fy * 100}%;--sz:${size}px" aria-label="${esc(spotLabel(s))}">${use.length > 1 ? use.length : ""}</button>`;
     })
     .join("");
   MAP.last = { items, fish };
+  document.querySelectorAll("[data-legflag]").forEach((b) => b.classList.toggle("on", S.flags.includes(b.dataset.legflag)));
   drawHeat(items, fish);
   applyMapTransform();
+}
+
+function legendHtml(hasFit) {
+  const pref = localStorage.getItem("fp.legend");
+  const open = pref ? pref === "1" : window.innerWidth > 900;
+  return `<details class="maplegend" id="maplegend" ${open ? "open" : ""}>
+    <summary>Обозначения</summary>
+    <div class="lg-body">
+      <div class="lg-h">Последний пост</div>
+      <div class="lg-row"><i class="mk fresh"></i>до 3 дней</div>
+      <div class="lg-row"><i class="mk week"></i>до месяца</div>
+      <div class="lg-row"><i class="mk old"></i>больше месяца</div>
+      <div class="lg-h">Улов <span class="muted">· нажмите, чтобы оставить только их</span></div>
+      <button type="button" class="lg-row lg-btn" data-legflag="трофей"><i class="mk old tr"></i>трофей</button>
+      <button type="button" class="lg-row lg-btn" data-legflag="уникальная"><i class="mk old uq"></i>уникальная</button>
+      <div class="lg-h">Точка</div>
+      <div class="lg-row"><i class="mk old big">5</i>размер и цифра — число постов</div>
+      <div class="lg-row"><i class="mk old area"></i>известен только квадрат</div>
+      <div class="lg-row"><i class="mk old mfav"></i>в избранном</div>
+      ${hasFit ? `<div class="lg-row"><i class="memark lg-me"><span>Я</span></i>вы, метка «Я здесь»</div>` : ""}
+      <div class="lg-tip">Колесо — масштаб · тянуть — двигать карту${hasFit ? " · клик — скопировать координаты · правый клик — «Я здесь»" : ""}</div>
+    </div>
+  </details>`;
 }
 
 function mapFit() {
@@ -1177,14 +1256,15 @@ function spotTip(s) {
   const posts = r ? r.posts : s.posts;
   const fish = speciesRank(posts).slice(0, 4).map(([f]) => f).join(" · ");
   const clip = mostCommon(posts, "clip"), depth = mostCommon(posts, "depth");
-  return `<b>${esc(s.waterbodyName)} <span class="coord">${esc(spotLabel(s).replace(s.waterbodyName + " ", ""))}</span></b>
+  const fl = flagsOf(posts).slice(0, 4);
+  return `${fl.length ? `<div class="tipflags">${fl.map(flagTag).join("")}</div>` : ""}<b>${esc(s.waterbodyName)} <span class="coord">${esc(spotLabel(s).replace(s.waterbodyName + " ", ""))}</span></b>
     <div>${esc(fish || "рыба не указана")}</div>
     <div class="muted">${posts.length} ${plural(posts.length, "пост", "поста", "постов")} · ${when(posts[0]?._ts)}${clip ? ` · клипса ${esc(clip)} м` : ""}${depth ? ` · глубина ${esc(depth)}` : ""}</div>`;
 }
 
 $("#grid").addEventListener("wheel", (e) => {
   const wrap = e.target.closest("#mapwrap");
-  if (!wrap) return;
+  if (!wrap || e.target.closest(".maplegend")) return;
   e.preventDefault();
   const r = wrap.getBoundingClientRect();
   mapZoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top);
@@ -1192,7 +1272,7 @@ $("#grid").addEventListener("wheel", (e) => {
 
 $("#grid").addEventListener("pointerdown", (e) => {
   const wrap = e.target.closest("#mapwrap");
-  if (!wrap || e.button !== 0 || e.target.closest(".mapctl, .mk, .mapme")) return;
+  if (!wrap || e.button !== 0 || e.target.closest(".mapctl, .mk, .mapme, .maplegend")) return;
   MAP.drag = { x: e.clientX, y: e.clientY, tx: MAP.tx, ty: MAP.ty, moved: false };
   wrap.setPointerCapture(e.pointerId);
   wrap.classList.add("dragging");
@@ -1231,7 +1311,7 @@ $("#grid").addEventListener("pointerup", (e) => {
   const moved = MAP.drag.moved;
   MAP.drag = null;
   wrap.classList.remove("dragging");
-  if (!moved && !e.target.closest(".mk, .mapctl, .mapme")) {
+  if (!moved && !e.target.closest(".mk, .mapctl, .mapme, .maplegend")) {
     const c = mapGameCoord(e);
     if (c) copyText(c);
   }
@@ -1248,9 +1328,14 @@ $("#grid").addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("[data-meclear]")) { setMe(null); return; }
+  const lf = e.target.closest("[data-legflag]");
+  if (lf) { S.flags = toggleIn(S.flags, lf.dataset.legflag); save(); render(true); return; }
   const pk = e.target.closest("[data-mappick]");
   if (pk) { MAP.pick = pk.dataset.mappick; MAP.wb = null; render(true); }
 });
+$("#grid").addEventListener("toggle", (e) => {
+  if (e.target.id === "maplegend") try { localStorage.setItem("fp.legend", e.target.open ? "1" : "0"); } catch {}
+}, true);
 $("#count").addEventListener("click", (e) => {
   if (e.target.closest("[data-fishclear]")) { openFish = null; render(); }
 });
@@ -1266,7 +1351,7 @@ $("#grid").addEventListener("submit", (e) => {
   inp.blur();
 });
 $("#grid").addEventListener("contextmenu", (e) => {
-  if (!e.target.closest("#mapwrap") || e.target.closest(".mapctl, .mapme")) return;
+  if (!e.target.closest("#mapwrap") || e.target.closest(".mapctl, .mapme, .maplegend")) return;
   const c = mapGameCoord(e);
   if (!c) return;
   e.preventDefault();
@@ -1293,6 +1378,7 @@ function applyUser(u) {
   favs = new Set(Array.isArray(u.favs) ? u.favs : []);
   notes = u.notes && typeof u.notes === "object" ? u.notes : {};
   S = { ...DEFAULTS, ...(u.filters || {}) };
+  if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
   if (!Array.isArray(S.tod)) S.tod = [];
   for (const k of Object.keys(ME)) delete ME[k];
   Object.assign(ME, u.me || {});
