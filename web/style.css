@@ -404,3 +404,9 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .mapstage.heaton .mk { opacity: 0.55; }
 .mapstage.heaton .mk:hover { opacity: 1; }
 .mapctl .btn.on { border-color: var(--accent); background: rgba(233, 180, 76, 0.25); }
+
+/* мои данные */
+.mydata { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.mydata .hint { margin: 0 0 10px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.row2 .btn { font-size: 12px; padding: 7px 6px; }

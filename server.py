@@ -145,6 +145,41 @@ def local_update(log):
     return scrape(log)
 
 
+USER = DATA / "user.json"
+USER_BACKUPS = DATA / "backup"
+USER_MAX = 5 * 1024 * 1024
+_user_lock = threading.Lock()
+
+
+def read_user():
+    try:
+        return json.loads(USER.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def write_user(obj):
+    """Избранное, заметки и настройки игрока. Раз в день старая версия уходит в backup/, хранится 14 копий."""
+    if not isinstance(obj, dict):
+        raise ValueError("ожидался объект")
+    body = json.dumps(obj, ensure_ascii=False, indent=1)
+    if len(body.encode("utf-8")) > USER_MAX:
+        raise ValueError("слишком большой файл")
+    with _user_lock:
+        DATA.mkdir(parents=True, exist_ok=True)
+        if USER.exists():
+            from datetime import date
+            USER_BACKUPS.mkdir(exist_ok=True)
+            day = USER_BACKUPS / f"user-{date.today().isoformat()}.json"
+            if not day.exists():
+                shutil.copy2(USER, day)
+                for old in sorted(USER_BACKUPS.glob("user-*.json"))[:-14]:
+                    old.unlink(missing_ok=True)
+        tmp = USER.with_suffix(".tmp")
+        tmp.write_text(body, encoding="utf-8")
+        os.replace(tmp, USER)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(WEB), **kw)
@@ -174,6 +209,19 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/user/export"):
+            from datetime import date
+            body = json.dumps(read_user() or {}, ensure_ascii=False, indent=1).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="fishpoint-data-{date.today().isoformat()}.json"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/user"):
+            u = read_user()
+            return self.send_json(u if u is not None else {"empty": True})
         if self.path.startswith("/api/config"):
             return self.send_json({"collector": updater.is_collector(), "remote": bool(updater.base_url())})
         if self.path.startswith("/api/status"):
@@ -185,6 +233,18 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith("/api/user"):
+            if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_address[1]}",
+                                                   f"http://localhost:{self.server.server_address[1]}"):
+                return self.send_json({"ok": False}, 403)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > USER_MAX:
+                    raise ValueError("слишком большой файл")
+                write_user(json.loads(self.rfile.read(n).decode("utf-8")))
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)}, 400)
+            return self.send_json({"ok": True})
         if self.path.startswith("/api/app/restart"):
             if appupdate.status["state"] != "ready":
                 return self.send_json({"ok": False}, 409)

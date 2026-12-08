@@ -35,6 +35,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const norm = (s) => String(s ?? "").toLowerCase().replace(/ё/g, "е");
 
 let DB = null;
+// Личные данные хранятся в файле %LOCALAPPDATA%\FishPoint\user.json (через /api/user).
+// localStorage только кэш: у exe порт меняется при каждом запуске, а вместе с ним и хранилище браузера.
+let userTimer = null, userReady = false;
+function lsSet(k, v) {
+  try { localStorage.setItem(k, v); } catch {}
+  if (userReady) { clearTimeout(userTimer); userTimer = setTimeout(pushUser, 400); }
+}
 let favs = new Set(JSON.parse(localStorage.getItem("fp.favs") || "[]"));
 let notes = JSON.parse(localStorage.getItem("fp.notes") || "{}");
 const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level: "", hasClip: false, hasDepth: false, favOnly: false, noteOnly: false, sort: "hot", view: "fish", countries: [] };
@@ -135,7 +142,7 @@ function setNote(id, text) {
   text = text.trim();
   if (text) notes[id] = { t: text, ts: Date.now() };
   else delete notes[id];
-  localStorage.setItem("fp.notes", JSON.stringify(notes));
+  lsSet("fp.notes", JSON.stringify(notes));
 }
 
 function hotScore(posts, now) {
@@ -315,7 +322,7 @@ function highlight(text, toks) {
 }
 
 function save() {
-  localStorage.setItem("fp.filters", JSON.stringify(S));
+  lsSet("fp.filters", JSON.stringify(S));
 }
 
 function toast(msg, ms = 2500) {
@@ -678,7 +685,7 @@ function closeDrawer() {
 
 function toggleFav(id) {
   favs.has(id) ? favs.delete(id) : favs.add(id);
-  localStorage.setItem("fp.favs", JSON.stringify([...favs]));
+  lsSet("fp.favs", JSON.stringify([...favs]));
 }
 
 let CFG = { collector: false };
@@ -962,7 +969,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
 });
 
-load();
 
 const MAP = { wb: null, k: 1, tx: 0, ty: 0, drag: null, heat: localStorage.getItem("fp.heat") === "1" };
 
@@ -1024,7 +1030,7 @@ function parseCoord(t) {
 
 function setMe(c) {
   if (c) ME[MAP.wb] = c; else delete ME[MAP.wb];
-  localStorage.setItem("fp.me", JSON.stringify(ME));
+  lsSet("fp.me", JSON.stringify(ME));
   const inp = $("#mapme input");
   if (inp) inp.value = c || "";
   drawMe();
@@ -1237,7 +1243,7 @@ $("#grid").addEventListener("click", (e) => {
   if (e.target.closest("[data-mecenter]")) { mapCenterMe(); return; }
   if (e.target.closest("[data-heat]")) {
     MAP.heat = !MAP.heat;
-    localStorage.setItem("fp.heat", MAP.heat ? "1" : "0");
+    lsSet("fp.heat", MAP.heat ? "1" : "0");
     if (MAP.last) drawHeat(MAP.last.items, MAP.last.fish);
     return;
   }
@@ -1268,3 +1274,76 @@ $("#grid").addEventListener("contextmenu", (e) => {
   toast("Я здесь: " + c);
 });
 window.addEventListener("resize", () => { if (MAP.wb) mapFit(); });
+
+function userSnapshot() {
+  return { v: 1, savedAt: new Date().toISOString(), favs: [...favs], notes, me: ME, filters: S, heat: !!MAP.heat };
+}
+
+async function pushUser() {
+  clearTimeout(userTimer);
+  try {
+    const r = await fetch("/api/user", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(userSnapshot()) });
+    if (!r.ok) throw new Error(r.status);
+  } catch {
+    toast("Не удалось сохранить избранное и заметки в файл", 5000);
+  }
+}
+
+function applyUser(u) {
+  favs = new Set(Array.isArray(u.favs) ? u.favs : []);
+  notes = u.notes && typeof u.notes === "object" ? u.notes : {};
+  S = { ...DEFAULTS, ...(u.filters || {}) };
+  if (!Array.isArray(S.tod)) S.tod = [];
+  for (const k of Object.keys(ME)) delete ME[k];
+  Object.assign(ME, u.me || {});
+  MAP.heat = !!u.heat;
+  noteNormCache.clear();
+}
+
+async function pullUser() {
+  let u = null;
+  try {
+    const r = await fetch("/api/user", { cache: "no-store" });
+    if (r.ok) u = await r.json();
+  } catch {}
+  if (u && u.v) applyUser(u);
+  userReady = true;
+  // файла ещё нет: переносим то, что было в браузере
+  if (u && u.empty && (favs.size || Object.keys(notes).length || Object.keys(ME).length)) pushUser();
+}
+
+function mergeUser(inc) {
+  let nNotes = 0, nFavs = 0;
+  for (const id of Array.isArray(inc.favs) ? inc.favs : []) if (!favs.has(id)) { favs.add(id); nFavs++; }
+  for (const [id, n] of Object.entries(inc.notes || {})) {
+    if (!n?.t) continue;
+    if (!notes[id] || (n.ts || 0) > (notes[id].ts || 0)) { notes[id] = { t: String(n.t), ts: n.ts || Date.now() }; nNotes++; }
+  }
+  for (const [wb, c] of Object.entries(inc.me || {})) if (!ME[wb] && parseCoord(c)) ME[wb] = parseCoord(c);
+  noteNormCache.clear();
+  return [nFavs, nNotes];
+}
+
+$("#exportUser").addEventListener("click", async () => {
+  await pushUser();
+  location.href = "/api/user/export";
+  toast("Файл сохранён в папку «Загрузки»", 4000);
+});
+$("#importUser").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  let inc;
+  try { inc = JSON.parse(await f.text()); } catch { return toast("Это не файл FishPoint", 4000); }
+  if (!inc || typeof inc !== "object" || (!inc.favs && !inc.notes)) return toast("В файле нет избранного и заметок FishPoint", 4000);
+  const [nf, nn] = mergeUser(inc);
+  await pushUser();
+  render(true);
+  toast(`Добавлено: ${nf} в избранное, ${nn} ${plural(nn, "заметка", "заметки", "заметок")}`, 5000);
+});
+
+pullUser().finally(() => {
+  buildStatic();
+  load();
+});
