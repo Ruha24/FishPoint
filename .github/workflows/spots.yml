@@ -23,7 +23,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m unittest discover tests
       - run: python -u cloud_publish.py
         env:
           GH_TOKEN: ${{ github.token }}

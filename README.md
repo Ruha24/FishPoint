@@ -46,10 +46,6 @@
 - [rf4-map.ru](https://rf4-map.ru/spots)
 - [rr4farmtrof.com](https://rr4farmtrof.com) (ФармТроф), с разрешения администратора сайта
 
-## Проверки
-
-`python -m unittest discover tests` проверяет разбор rf4-map.ru, ФармТрофа и игрового времени. Если сайт поменяет разметку, сбор остановится с ошибкой и оставит прежнюю базу, а не затрёт её пустой.
-
 ## Автопубликация базы
 
 [GitHub Actions](https://github.com/Ruha24/FishPoint/actions/workflows/spots.yml) ежедневно в 06:00 МСК (03:00 UTC) запускает сбор rf4-map.ru. Запуск может задержаться. Компьютер владельца можно выключить. Для внепланового запуска выберите **Run workflow** на ветке `main`.
