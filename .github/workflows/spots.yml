@@ -1,0 +1,29 @@
+name: FishPoint database
+
+on:
+  schedule:
+    - cron: '0 3 * * *'  # 06:00 МСК
+  workflow_dispatch:
+
+concurrency:
+  group: fishpoint-db
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'Ruha24/FishPoint' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover tests
+      - run: python -u cloud_publish.py
+        env:
+          GH_TOKEN: ${{ github.token }}
