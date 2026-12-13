@@ -125,12 +125,10 @@ def most_common(posts, field):
     return max(cnt, key=cnt.get) if cnt else None
 
 
-def carry_farmtrof(spots, wbs):
-    if not OUT.exists():
-        return 0
-    try:
-        prev = json.loads(OUT.read_text(encoding="utf-8"))
-    except Exception:
+def carry_farmtrof(spots, wbs, prev=None):
+    if prev is None:
+        prev = previous()
+    if not prev:
         return 0
     for w in prev.get("waterbodies", []):
         wbs.setdefault(w["slug"], w)
@@ -165,11 +163,13 @@ def rf4_from_previous(prev):
     return {"generatedAt": prev.get("rf4mapAt"), "waterbodies": prev.get("waterbodies", []), "spots": spots}
 
 
-def build():
+def build(remote=None):
     base = json.loads(RF4.read_text(encoding="utf-8")) if RF4.exists() else None
     prev = previous()
     if prev and (base is None or (prev.get("rf4mapAt") or "") > (base.get("generatedAt") or "")):
         base = rf4_from_previous(prev)
+    if remote and (base is None or (remote.get("rf4mapAt") or "") > (base.get("generatedAt") or "")):
+        base = rf4_from_previous(remote)
     base = base or {"waterbodies": [], "spots": []}
     waterbodies = base["waterbodies"]
     wbs = {w["slug"]: w for w in waterbodies}
@@ -210,7 +210,9 @@ def build():
         spot["posts"].append(p)
         added += 1
 
-    carried = carry_farmtrof(spots, wbs)
+    carried = carry_farmtrof(spots, wbs, prev)
+    if remote:
+        carried += carry_farmtrof(spots, wbs, remote)
 
     spot_list = list(spots.values())
     for s in spot_list:

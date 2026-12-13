@@ -1,7 +1,28 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import cloud_publish as cloud
+import merge
+
+
+class CollectorSync(unittest.TestCase):
+    def test_merge_keeps_local_and_remote_farmtrof(self):
+        def db(version, *ids):
+            return {"rf4mapAt": version, "waterbodies": [{"slug": "sura", "name": "Сура"}],
+                    "spots": [{"id": "sura:1-2", "waterbody": "sura", "x": 1, "y": 2,
+                               "posts": [{"id": key, "source": "farmtrof" if key.startswith("ft") else "rf4map",
+                                          "values": {}} for key in ids]}]}
+
+        with tempfile.TemporaryDirectory() as d, patch.object(merge, "OUT", Path(d) / "spots.json"), \
+                patch.object(merge, "RF4", Path(d) / "rf4map.json"), \
+                patch.object(merge.farmtrof_parse, "raw_posts", return_value={}):
+            merge.OUT.write_text(json.dumps(db("1", "old", "ft1")), encoding="utf-8")
+            merge.build(remote=db("2", "new", "ft1", "ft2"))
+            posts = merge.previous()["spots"][0]["posts"]
+            self.assertCountEqual([p["id"] for p in posts], ["new", "ft1", "ft2"])
 
 
 class CloudPublish(unittest.TestCase):

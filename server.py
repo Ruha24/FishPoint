@@ -280,7 +280,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def make_server(port=PORT):
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    if not updater.is_collector() and updater.base_url():
+    if updater.base_url():
         start_task(lambda log: updater.update(log=log))
     return srv
 

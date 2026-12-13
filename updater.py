@@ -68,6 +68,11 @@ def update(log=print, force=False):
     if not isinstance(db.get("spots"), list):
         raise RuntimeError("В релизе не база точек")
     DATA.mkdir(parents=True, exist_ok=True)
+    if is_collector() and SPOTS.exists():
+        import merge
+        result = merge.build(remote=db)
+        log(f"Общая база объединена с местными данными: {result['spots']} точек")
+        return "updated"
     tmp = SPOTS.with_suffix(".json.tmp")
     tmp.write_bytes(raw)
     os.replace(tmp, SPOTS)
