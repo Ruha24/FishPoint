@@ -493,6 +493,25 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .b-rig dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .b-spots { display: flex; flex-wrap: wrap; gap: 6px; }
 .b-spots .chip { font-size: 12px; padding: 4px 10px; }
+.example-spot { align-items: center; justify-content: space-between; }
+.example-spot > span, .other-spots { color: var(--muted); font-size: 12px; }
+.other-spots { width: 100%; }
+.gear-list { font-size: 13px; border-block: 1px solid var(--line); padding-top: 6px; }
+.gear-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 4px 0; }
+.gear-row strong { overflow-wrap: anywhere; font-weight: 600; }
+.gear-row strong .muted { font-weight: 400; }
+.gear-row a, .gear-sum b, #gearCalc output { font-variant-numeric: tabular-nums; color: var(--accent); }
+.gear-row a { text-decoration: underline dotted; text-underline-offset: 3px; white-space: nowrap; }
+.gear-sum { margin-top: 6px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 9px 0; gap: 6px; }
+.post > [data-calc] { margin-bottom: 8px; }
+#gearCalc { width: min(94vw, 560px); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+#gearCalc::backdrop { background: #041018bc; }
+#gearCalc form { float: right; }
+#gearCalc h2 { font-size: 19px; margin: 0 0 14px; }
+#gearCalc p { line-height: 1.5; font-size: 13px; }
+#gearCalc label { display: grid; gap: 5px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+#gearCalc select { width: 100%; min-width: 0; padding: 8px; border-radius: 6px; background: var(--panel-2); color: var(--text); }
+#gearCalc output { display: block; font-size: 17px; font-weight: 600; margin-top: 20px; }
 .build .foot { margin-top: auto; }
 .bfilters {
   grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px;

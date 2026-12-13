@@ -1,0 +1,69 @@
+"""Справочник цен RF4Map для сборок. python shop.py --refresh обновляет кэш."""
+import json
+import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+import scraper
+from paths import APP, DATA
+
+CACHE = DATA / "shop" / "items"
+OUTPUT = APP / "web" / "shop.json"
+BASE = "/shops/fishing"
+KINDS = {"Удилища": "rod", "Катушки": "reel", "Крючки": "hook", "Леска": "line"}
+
+
+def refresh():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    home = scraper.fetch(BASE)
+    pages = max(map(int, re.findall(r'/shops/fishing\?page=(\d+)', home)))
+    links = set()
+    for n in range(1, pages + 1):
+        html = home if n == 1 else scraper.fetch(f"{BASE}?page={n}")
+        for slug in re.findall(r'href="/shops/fishing/([a-z0-9-]+)"', html):
+            if n <= 13 or "leadcore" in slug or "leader" in slug:
+                links.add(slug)
+
+    def download(slug):
+        html = scraper.fetch(f"{BASE}/{slug}")
+        if html and '"series"' in scraper.rsc_payload(html):
+            (CACHE / f"{slug}.html").write_text(html, encoding="utf-8")
+
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(download, sorted(links)))
+
+
+def build():
+    series = []
+    for path in sorted(CACHE.glob("*.html")):
+        payload = scraper.rsc_payload(path.read_text(encoding="utf-8"))
+        match = re.search(r'"placeholderKey":"([^"]+)","series":', payload)
+        if not match:
+            continue
+        kind = KINDS.get(match[1])
+        if match[1] == "Оснастка":
+            kind = "leadcore" if "leadcore" in path.stem else "leader" if "leader" in path.stem else None
+        if not kind:
+            continue
+        data, _ = json.JSONDecoder().raw_decode(payload, match.end())
+        models = []
+        for item in data["models"]:
+            price = item.get("silver")
+            if price and item["availability"] == "priced":
+                models.append([item["name"], price])
+        if models:
+            series.append([kind, path.stem, data["brandName"], models])
+    if not set(KINDS.values()).union({"leader", "leadcore"}) <= {s[0] for s in series}:
+        raise RuntimeError("Неполный каталог магазина")
+    result = {"date": datetime.now(timezone(timedelta(hours=3))).date().isoformat(), "series": series}
+    tmp = OUTPUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(OUTPUT)
+    print(len(series), sum(len(s[3]) for s in series))
+
+
+if __name__ == "__main__":
+    if "--refresh" in sys.argv:
+        refresh()
+    build()

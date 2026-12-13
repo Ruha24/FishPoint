@@ -20,7 +20,9 @@ COUNTRY_FLAGS = {"ru": "🇷🇺", "cn": "🇨🇳", "de": "🇩🇪", "pl": "�
 TEXT_FIELDS = {
     "Глубина": "depth", "Скорость": "speed", "Наживка": "bait", "Приманка": "bait",
     "Сборка приманок": "lureset", "Дип": "dip", "Клёв": "bite", "Клев": "bite",
-    "Вид ловли": "method", "Оснастка": "rig", "Поводок": "leader", "Шок-лидер": "leader",
+    "Вид ловли": "method", "Оснастка": "rig", "Поводок": "leader", "Шок-лидер": "shockleader",
+    "Лидкор": "leadcore", "Лид-кор": "leadcore", "Леска": "line", "Основная леска": "line",
+    "Удилище": "rod", "Катушка": "reel", "Шнур": "line",
     "Крючок": "hook", "Время поимки": "catchtime", "Время в игре": "gametime",
     "Температура воды": "watertemp", "Температура воздуха": "temperature", "Квадрат": "square",
     "Основа": "gbase", "Добавки": "gadd", "Ароматизатор": "gflavor",
@@ -223,7 +225,7 @@ def attach_rods(spot_list):
                     n += 1
                 continue
             out = {"name": canon.get(("name", rodocr.name_key(rod["name"])), rod["name"])}
-            for k in ("type", "test"):
+            for k in ("type", "test", "line", "leadcore", "leader", "hook"):
                 if rod.get(k):
                     out[k] = rod[k]
             if rod.get("reel"):

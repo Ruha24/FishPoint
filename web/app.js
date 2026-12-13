@@ -4,6 +4,7 @@ const SRC = "https://rf4-map.ru";
 const PAGE = 48;
 const DAY = 86400000;
 const LABELS = {
+  line: "Леска", leadcore: "Лидкор", shockleader: "Шок-лидер", rod: "Удилище", reel: "Катушка",
   square: "Квадрат", clip: "Клипса", depth: "Глубина", speed: "Скорость", retrieve: "Проводка", cast: "Заброс",
   method: "Вид ловли", bite: "Клёв", catchtime: "Время поимки", watertemp: "Темп. воды",
   rig: "Оснастка", bait: "Наживка", dip: "Дип", lureset: "Сборка приманок", leader: "Поводок", hook: "Крючок",
@@ -120,7 +121,7 @@ function prepare(db) {
     for (const p of s.posts) {
       p._ts = p.date ? Date.parse(p.date) : 0;
       const vals = Object.values(p.values).map((v) => v.text).join(" ");
-      p._t = norm([p.species.join(" "), p.comment, vals, p.flags.join(" "), (p.extra || []).join(" "), p.rod?.name, p.rod?.reel].join(" "));
+      p._t = norm([p.species.join(" "), p.comment, vals, p.flags.join(" "), (p.extra || []).join(" "), p.rod?.name, p.rod?.reel, p.rod?.line, p.rod?.leadcore, p.rod?.leader, p.rod?.hook].join(" "));
       p._parts = Array.isArray(p.hours) ? [...new Set(p.hours.map(hourPart))] : [];
     }
     s.posts.sort((a, b) => b._ts - a._ts);
@@ -625,7 +626,7 @@ function renderCafe() {
 let openBuild = null;
 let buildSort = localStorage.getItem("fp.bsort") === "farm" ? "farm" : "hot";
 const BUILD_DETAIL = [
-  ["hook", "Крючок"], ["leader", "Поводок"], ["dip", "Дип"], ["lureset", "Сборка приманок"],
+  ["shockleader", "Шок-лидер"], ["dip", "Дип"], ["lureset", "Сборка приманок"],
   ["clip", "Клипса"], ["depth", "Глубина"], ["speed", "Скорость"], ["retrieve", "Проводка"], ["cast", "Заброс"],
 ];
 const vtext = (p, k) => (p.values[k]?.text || "").trim();
@@ -757,20 +758,25 @@ function buildCard(b) {
   const posts = b.items.map((x) => x.p);
   const fish = speciesRank(posts);
   const title = buildTitle(b);
-  const sub = [b.method, b.rig && !title.includes(b.rig) ? b.rig : ""].filter(Boolean).join(" · ");
+  // Одна карточка — один реальный пример снасти. Остальные посты объединяет наживка.
+  let sample, best = -1;
+  for (const x of b.items) {
+    const score = gear.parts(x.p).reduce((n, r) => n + (r.name ? 10 : 0) + (r.item ? 1 : 0), x.s.coord ? 4 : 0);
+    if (score > best || (score === best && x.p._ts > sample.p._ts)) { best = score; sample = x; }
+  }
+  const {p, s} = sample;
+  const sub = [vtext(p, "method"), rigOf(p)].filter(v => v && !title.includes(v)).join(" · ");
+  const ground = ["gbase", "gadd", "gflavor"].map(k => vtext(p, k)).filter(Boolean).join(" + ");
   const rows = BUILD_DETAIL.map(([k, name]) => {
-    const v = topVal(posts, (p) => vtext(p, k));
-    return v ? `<dt>${name}</dt><dd>${esc(v)}${k === "clip" ? " м" : ""}</dd>` : "";
-  }).join("") + (b.ground ? `<dt>Прикормка</dt><dd>${esc(b.ground)}</dd>` : "");
-  const rodName = topVal(posts, (p) => p.rod?.name), reel = topVal(posts, (p) => p.rod?.reel);
-  const withRod = posts.filter((p) => p.rod).length;
-  const rodNote = withRod ? ` <span class="muted" title="Удочка видна на скриншоте снасти не во всех постах">· по ${withRod} ${plural(withRod, "посту", "постам", "постам")} из ${posts.length}</span>` : "";
-  const rodRows = (rodName ? `<dt>Удилище</dt><dd>${esc(rodName)}${rodNote}</dd>` : "") + (reel ? `<dt>Катушка</dt><dd>${esc(reel)}</dd>` : "");
-  const spots = [...b.spots].sort((a, c) => c[1] - a[1]).slice(0, 4)
-    .map(([id, n]) => DB.spots.find((x) => x.id === id))
-    .filter(Boolean)
-    .map((sp) => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">📍 ${S.wbs.length !== 1 ? esc(sp.waterbodyName) + " " : ""}<span class="coord">${esc(spotLabel(sp).replace(sp.waterbodyName + " ", ""))}</span></button>`)
-    .join("");
+    const v = vtext(p, k);
+    return v && v !== "-" ? `<dt>${name}</dt><dd>${esc(v)}${k === "clip" ? " м" : ""}</dd>` : "";
+  }).join("") + (ground ? `<dt>Прикормка</dt><dd>${esc(ground)}</dd>` : "");
+  const chip = sp => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">${esc(sp.waterbodyName)} <span class="coord">${esc(sp.coord || (sp.label === "unlocated" ? "без координат" : "кв. " + sp.label))}</span></button>`;
+  const others = [...new Map(b.items.filter(x => x.s.coord && x.s.id !== s.id).map(x => [x.s.id, x.s])).values()]
+    .sort((a,c) => b.spots.get(c.id) - b.spots.get(a.id));
+  const expanded = openBuild === b.key;
+  const spots = others.slice(0, expanded ? others.length : 3).map(chip).join("") +
+    (!expanded && others.length > 3 ? `<button class="chip" data-morepoints>ещё ${others.length-3}</button>` : "");
   const tags = [b.farm && `<span class="tag t-фарм" title="${esc(FLAG_HINT["фарм"])}">фарм ${b.farm}</span>`,
     b.trophy && `<span class="tag t-трофей" title="${esc(FLAG_HINT["трофей"])}">трофей ${b.trophy}</span>`,
     b.unique && `<span class="tag t-уникальная" title="${esc(FLAG_HINT["уникальная"])}">уникальная ${b.unique}</span>`].filter(Boolean).join("");
@@ -781,8 +787,10 @@ function buildCard(b) {
       ${tags ? `<div class="b-tags">${tags}</div>` : ""}
     </div>
     <div class="b-fish">${fish.slice(0, 5).map(([f, n]) => `<span>${esc(f)} <span class="n">${n}</span></span>`).join("")}${fish.length > 5 ? `<span class="muted">+${fish.length - 5}</span>` : ""}</div>
-    ${rows || rodRows ? `<dl class="b-rig">${rodRows}${rows}</dl>` : ""}
-    ${spots ? `<div class="b-spots">${spots}</div>` : ""}
+    <div class="b-spots example-spot"><span>Снасть из поста</span>${chip(s)}</div>
+    ${gear.quote(p)}
+    ${rows ? `<dl class="b-rig">${rows}</dl>` : ""}
+    ${spots ? `<div class="b-spots"><span class="other-spots">Другие точки · ${b.bait ? "та же наживка" : "та же оснастка"}</span>${spots}</div>` : ""}
     <div class="foot"><span>${b.items.length} ${plural(b.items.length, "пост", "поста", "постов")} · ${b.spots.size} ${plural(b.spots.size, "точка", "точки", "точек")}</span><span>${when(b.last)}</span></div>
   </article>`;
 }
@@ -795,7 +803,7 @@ function renderBuilds() {
         <button data-bsort="hot" class="${buildSort === "hot" ? "on" : ""}" title="Чаще всего и свежее всего ловят на эту сборку">Популярные</button>
         <button data-bsort="farm" class="${buildSort === "farm" ? "on" : ""}" title="Сборки с точек, которые игроки отмечают как фарм, и из постов, где говорят про фарм или серебро">Для фарма</button>
       </div>
-      <span class="hint">Собрано из постов, где указана снасть. Нажмите сборку, чтобы увидеть посты со скриншотами.</span>
+      <span class="hint">Цены в серебре из каталога RF4Map. Нажмите на цену, чтобы открыть товар. Прочерк — цена неизвестна.</span>
     </div>`;
   $("#grid").innerHTML = sw + buildFilterHtml() + list.slice(0, shown).map(buildCard).join("");
   $("#more").hidden = list.length <= shown;
@@ -943,7 +951,9 @@ function postHtml(p, toks, spot, owner = spot) {
     .join("");
   const author = p.values.author?.text;
   const rig = rigHtml(p.values, p.rod);
-  return `<div class="post">${spotRow}
+  const price = spot && S.tab === "builds" && gear.parts(p).some(r => r.name)
+    ? `<button class="btn ghost sm" data-calc="${esc(p.id)}">Стоимость снасти</button>` : "";
+  return `<div class="post">${spotRow}${price}
     <div class="ph"><span class="sp">${esc(p.species.join(", ") || "—")}</span>
       ${p.flags.map((f) => `<span class="tag t-${esc(f)}">${esc(f)}</span>`).join("")}
       <span class="origin">${p.country ? `${cc(p.country)}${esc(p.countryName || p.country)}` : '<span class="muted">страна не указана</span>'} · ${p.href ? `<a href="${esc(p.href)}" target="_blank" rel="noopener">${p.source === "farmtrof" ? "ФармТроф" : "rf4-map"}</a>` : p.source === "farmtrof" ? "ФармТроф" : "rf4-map"}</span>
@@ -973,7 +983,7 @@ function rigSection(title, keys, values) {
 
 function rodSection(rod) {
   if (!rod) return "";
-  const rows = [["Удилище", rod.name], ["Тип", rod.type], ["Тест", rod.test], ["Катушка", rod.reel]]
+  const rows = [["Удилище", rod.name], ["Тип", rod.type], ["Тест", rod.test], ["Катушка", rod.reel], ["Леска", rod.line], ["Лидкор", rod.leadcore], ["Поводок", rod.leader], ["Крючок", rod.hook]]
     .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
   return `<section><h4 title="Прочитано со скриншота снасти: в названии возможна ошибка">Удочка</h4><dl>${rows}</dl></section>`;
 }
@@ -1186,6 +1196,14 @@ $("#active").addEventListener("click", (e) => {
 });
 
 $("#grid").addEventListener("click", async (e) => {
+  const calc = e.target.closest("[data-calc]");
+  if (calc) {
+    for (const {posts} of lastRes) {
+      const post = posts.find(p => String(p.id) === calc.dataset.calc);
+      if (post) return gear.open(post);
+    }
+    return;
+  }
   const fo = e.target.closest("[data-fishopen]");
   if (fo) { openFish = fo.dataset.fishopen; render(); window.scrollTo(0, 0); return; }
   const fw = e.target.closest("[data-fishwb]");
@@ -1659,7 +1677,7 @@ $("#grid").addEventListener("toggle", (e) => {
   if (e.target.id === "maplegend") try { localStorage.setItem("fp.legend", e.target.open ? "1" : "0"); } catch {}
 }, true);
 $("#grid").addEventListener("click", (e) => {
-  if (e.target.closest("[data-spot], [data-copy], [data-bsort], [data-bf], img[data-full]")) return;
+  if (e.target.closest("a, [data-calc], [data-spot], [data-copy], [data-bsort], [data-bf], img[data-full]")) return;
   const bo = e.target.closest("[data-buildopen]");
   if (bo) { openBuild = bo.dataset.buildopen; render(); window.scrollTo(0, 0); }
 });
@@ -1759,7 +1777,7 @@ $("#importFile").addEventListener("change", async (e) => {
   toast(`Добавлено: ${nf} в избранное, ${nn} ${plural(nn, "заметка", "заметки", "заметок")}`, 5000);
 });
 
-pullUser().finally(() => {
+Promise.all([pullUser(), gear.load()]).finally(() => {
   buildStatic();
   load();
 });

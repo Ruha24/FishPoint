@@ -23,7 +23,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from paths import DATA
+from paths import APP, DATA
+from functools import lru_cache
 
 SPOTS = DATA / "spots.json"
 RODS = DATA / "rods.json"
@@ -172,6 +173,53 @@ def reparse(state):
 
 
 
+def catalog_key(value):
+    value = fix_name(value).translate(LAT).lower()
+    value = value.replace("beлидa", "beluga").replace("ka тa ", "kama ").replace("kaтa ", "kama ").replace("lmpuls", "impuls")
+    value = value.replace("oпeдa rods", "onega rods")
+    value = value.replace("maдтa", "magma").replace("bjade", "blade").replace("meдa pirk", "mega pirk")
+    value = value.replace("caтp", "carp").replace("caгp", "carp").replace("caтo", "camo")
+    value = value.replace("b1ack", "black").replace("pигe fcarbon", "pure fcarbon")
+    value = value.replace("lndiana", "indiana").replace("lnferno", "inferno")
+    value = value.replace("m1 oohh", "m100hh")
+    value = re.sub(r"([зб])(?=[o0]{2}[тm]\b)", lambda m: "3" if m[1]=="з" else "6", value)
+    value = re.sub(r"(\d)[o0]{2}[тm]\b", r"\g<1>00m", value)
+    value = re.sub(r"(?<=\d)т\b", "m", value)
+    return re.sub(r"[^a-zа-я0-9/]", "", value)
+
+
+@lru_cache(maxsize=1)
+def catalog():
+    result = {}
+    path = APP / "web" / "shop.json"
+    if not path.exists():
+        return result
+    for kind, _, brand, models in json.loads(path.read_text(encoding="utf-8"))["series"]:
+        for model, _price in models:
+            name = brand + " " + model
+            for label in (name, model):
+                key = catalog_key(label)
+                item = (kind, name)
+                if key in result and result[key] != item:
+                    result[key] = None
+                else:
+                    result[key] = item
+    return result
+
+
+def equipment(rod, lines):
+    lookup = catalog()
+    for field in ("name", "reel"):
+        match = lookup.get(catalog_key(rod.get(field, "")))
+        if match and match[0] == ("rod" if field == "name" else field):
+            rod[field] = match[1]
+    for line in lines:
+        match = lookup.get(catalog_key(line))
+        if match and match[0] in ("line", "leadcore", "leader", "hook", "reel"):
+            rod.setdefault(*match)
+    return rod
+
+
 def parse(text):
     """Удочка с текста скриншота снасти или None, если это другой экран."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -222,7 +270,7 @@ def parse(text):
                     rod["reel"] = fix_name(cand)
                     break
             break
-    return rod
+    return equipment(rod, lines)
 
 
 # ---------- прогон ----------
