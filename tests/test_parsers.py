@@ -17,6 +17,16 @@ import gametime  # noqa: E402
 import merge  # noqa: E402
 import scraper  # noqa: E402
 
+
+class SpotLinks(unittest.TestCase):
+    def test_strip_period_before_building_spot_urls(self):
+        html = ('href="/waterbodies/sura/29-100?period=all" '
+                'href="/waterbodies/sura/areas/A1?period=all&amp;page=2" '
+                'href="/waterbodies/sura/30-101"')
+        self.assertEqual([m[1] for m in scraper.SPOT_HREF.finditer(html)], [
+            "/waterbodies/sura/29-100", "/waterbodies/sura/areas/A1", "/waterbodies/sura/30-101"])
+
+
 WATERBODIES = [
     {"slug": "akhtuba", "name": "Ахтуба", "level": 14},
     {"slug": "ladoga", "name": "Ладожское озеро", "level": 26},

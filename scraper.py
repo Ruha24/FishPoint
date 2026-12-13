@@ -69,7 +69,7 @@ def parse_waterbodies(page_html):
     return wbs
 
 
-SPOT_HREF = re.compile(r'href="(/waterbodies/([a-z_]+)/((?:areas/)?[A-Za-z0-9_-]+))"')
+SPOT_HREF = re.compile(r'href="(/waterbodies/([a-z_]+)/((?:areas/)?[A-Za-z0-9_-]+))(?:\?[^"]*)?"')
 
 
 def list_spot_paths(limit=None):
