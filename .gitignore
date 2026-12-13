@@ -1,5 +1,6 @@
 # локальные данные: база скачивается из Releases, профили браузера — личные
 data/
+farmtrof-account.ini*
 dist/
 __pycache__/
 *.lnk
