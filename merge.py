@@ -163,6 +163,76 @@ def rf4_from_previous(prev):
     return {"generatedAt": prev.get("rf4mapAt"), "waterbodies": prev.get("waterbodies", []), "spots": spots}
 
 
+def attach_rods(spot_list):
+    """Удочка со скриншота снасти (rodocr.py → rods.json) в посты ФармТрофа.
+
+    Одна модель, прочитанная с разными ошибками, сводится к самому частому написанию."""
+    import difflib
+    import rodocr
+    prev = {}   # у игроков нет rods.json: удочки берём из прошлой (скачанной) базы
+    try:
+        for s in json.loads(OUT.read_text(encoding="utf-8")).get("spots", []):
+            for p in s.get("posts", []):
+                if p.get("rod"):
+                    prev[p["id"]] = p["rod"]
+    except Exception:
+        pass
+    found = {}
+    try:
+        found = {k: v["rod"] for k, v in json.loads(rodocr.RODS.read_text(encoding="utf-8")).get("posts", {}).items()
+                 if v.get("rod")}
+    except Exception:
+        pass
+    if not found:
+        n = 0
+        for s in spot_list:
+            for p in s["posts"]:
+                if p["id"] in prev:
+                    p["rod"] = prev[p["id"]]
+                    n += 1
+        return n
+    canon = {}
+    for field in ("name", "reel"):
+        counts = {}
+        for rod in found.values():
+            if rod.get(field):
+                k = rodocr.name_key(rod[field])
+                counts.setdefault(k, {}).setdefault(rod[field], 0)
+                counts[k][rod[field]] += 1
+        keys = sorted(counts, key=lambda k: -sum(counts[k].values()))
+        head = {}
+        for k in keys:   # редкое написание с одной-двумя ошибками распознавания — к частому
+            near = difflib.get_close_matches(k, list(head), n=1, cutoff=0.94)
+            head[near[0] if near else k] = head.get(near[0] if near else k, []) + [k]
+        for main, group in head.items():
+            total = {}
+            for k in group:
+                for name, n in counts[k].items():
+                    total[name] = total.get(name, 0) + n
+            best = max(total, key=total.get)
+            for k in group:
+                canon[(field, k)] = best
+    n = 0
+    for s in spot_list:
+        for p in s["posts"]:
+            p.pop("rod", None)
+            rod = found.get(p["id"])
+            if not rod:
+                if p["id"] in prev:
+                    p["rod"] = prev[p["id"]]
+                    n += 1
+                continue
+            out = {"name": canon.get(("name", rodocr.name_key(rod["name"])), rod["name"])}
+            for k in ("type", "test"):
+                if rod.get(k):
+                    out[k] = rod[k]
+            if rod.get("reel"):
+                out["reel"] = canon.get(("reel", rodocr.name_key(rod["reel"])), rod["reel"])
+            p["rod"] = out
+            n += 1
+    return n
+
+
 def build(remote=None):
     base = json.loads(RF4.read_text(encoding="utf-8")) if RF4.exists() else None
     prev = previous()
@@ -231,6 +301,7 @@ def build(remote=None):
         if not s.get("url") and s["posts"] and s["posts"][0].get("href"):
             s["url"] = s["posts"][0]["href"]
     fill_missing_map(spot_list, wbs)
+    rods = attach_rods(spot_list)
 
     data = {
         "sources": ["https://rf4-map.ru/spots", FT_BASE + "/pages/points.php"],
@@ -243,7 +314,7 @@ def build(remote=None):
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUT)
     return {"spots": len(spot_list), "farmtrofPosts": added + carried,
-            "posts": sum(len(s["posts"]) for s in spot_list)}
+            "posts": sum(len(s["posts"]) for s in spot_list), "rods": rods}
 
 
 if __name__ == "__main__":

@@ -9,13 +9,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+import cafe
 from paths import DATA
 
 RAW = DATA / "farmtrof" / "raw"
 HOSTS = ("https://rr4farmtrof.com/", "https://www.rr4farmtrof.com/")
-SKIP = ("chat_api", "presence_ping", "feedback_api", "community_widget", "metrika", "point_alerts", "favorites_api")
-STATIC_EXT = (".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".woff", ".woff2", ".ico", ".mp4")
-
 _seen = set()
 status = {"connected": False, "captured": 0, "error": None,
           "collecting": False, "pages": 0, "posts": 0, "result": None}
@@ -144,7 +142,7 @@ class WS:
 
 class Watcher:
     def collect(self, max_pages=400, delay_ms=2500, known_ids=()):
-        if status["collecting"] or not self.ws:
+        if status["collecting"] or cafe.status["running"] or not self.ws:
             return False
         status.update(collecting=True, pages=0, posts=0, result=None)
         expr = f"{COLLECT_JS}({int(max_pages)}, {int(delay_ms)}, {json.dumps(list(known_ids))})"
@@ -152,6 +150,18 @@ class Watcher:
                                        "userGesture": True}, ("collect", "collect"))
         threading.Thread(target=self._progress, daemon=True).start()
         return True
+
+    def collect_cafe(self):
+        if status["collecting"] or cafe.status["running"] or not self.ws:
+            return False
+        cafe.status.update(running=True, error=None)
+        try:
+            self.call("Runtime.evaluate", {"expression": cafe.COLLECT, "awaitPromise": True,
+                                           "returnByValue": True}, ("cafe", "cafe"))
+            return True
+        except OSError:
+            cafe.finish(None)
+            return False
 
     def _progress(self):
         while status["collecting"]:
@@ -206,6 +216,8 @@ class Watcher:
                     self.handle(json.loads(self.ws.recv()))
             except Exception as e:
                 status.update(connected=False, error=str(e), collecting=False)
+                if cafe.status["running"]:
+                    cafe.finish(None)
                 self.ws = None
                 time.sleep(2)
 
@@ -213,6 +225,9 @@ class Watcher:
         if "id" in msg:
             meta = self.pending.pop(msg["id"], None)
             res = msg.get("result") or {}
+            if meta and meta[0] == "cafe":
+                cafe.finish((res.get("result") or {}).get("value"))
+                return
             if meta and meta[0] == "progress":
                 v = (res.get("result") or {}).get("value")
                 if isinstance(v, dict):
@@ -234,31 +249,23 @@ class Watcher:
                     except Exception:
                         body = None
                 if isinstance(body, str):
-                    save(url, body, kind)
+                    if url.endswith("/pages/cafe_data.php"):
+                        cafe.capture(body)
+                    else:
+                        save(url, body, kind)
             return
         method, p = msg.get("method"), msg.get("params") or {}
         if method == "Network.responseReceived":
             url = p["response"]["url"]
             rtype = p.get("type")
-            low = url.split("?", 1)[0].lower()
-            if (url.startswith(HOSTS) and rtype in ("XHR", "Fetch", "Document")
-                    and not any(s in url for s in SKIP) and not low.endswith(STATIC_EXT)):
-                self.requests[p["requestId"]] = (url, rtype)
+            clean = url.split("?", 1)[0]
+            if rtype in ("XHR", "Fetch") and clean.startswith(HOSTS) and clean.endswith(
+                    ("/pages/cafe_data.php", "/assets/data/points-page-v1.json")):
+                self.requests[p["requestId"]] = (clean, rtype)
         elif method == "Network.loadingFinished":
             meta = self.requests.pop(p["requestId"], None)
             if meta:
                 self.call("Network.getResponseBody", {"requestId": p["requestId"]}, (meta[0], meta[1].lower()))
-        elif method == "Page.loadEventFired":
-            threading.Timer(10, self.snapshot).start()
-
-    def snapshot(self):
-        try:
-            self.call("Runtime.evaluate",
-                      {"expression": "location.href.startsWith('https://rr4farmtrof.com') ? (document.querySelector('main')||document.body).outerHTML : ''",
-                       "returnByValue": True},
-                      ("https://rr4farmtrof.com/#dom-snapshot", "dom"))
-        except Exception:
-            pass
 
 
 on_collect_done = None

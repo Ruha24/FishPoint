@@ -9,7 +9,12 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>FishPoint <small>точки клёва РР4</small></div>
+  <div class="brand"><span class="dot"></span>FishPoint <span id="appVersion"></span><small>точки клёва РР4</small></div>
+  <nav class="tabs" id="tabs" aria-label="Разделы">
+    <button data-tab="spots" class="on">Точки</button>
+    <button data-tab="builds" title="Какие снасти, наживки и удочки работают на водоёмах">Сборки</button>
+    <button data-tab="cafe" title="Заказы кафе на водоёмах">Кафе</button>
+  </nav>
   <div class="search">
     <input id="q" type="search" placeholder="Рыба, наживка, координаты 60:112, квадрат C5, автор…" autocomplete="off">
   </div>
@@ -88,14 +93,14 @@
       <div class="sort">
         <div class="seg view" id="viewSwitch" hidden><button data-view="fish">По рыбе</button><button data-view="spots">По точкам</button><button data-view="map">Карта</button></div>
         <button id="toggleFilters" class="btn ghost only-mobile">Фильтры</button>
-        <label for="sort">Сортировка</label>
+        <span id="sortBox" class="sortbox"><label for="sort">Сортировка</label>
         <select id="sort">
           <option value="hot" title="Свежие посты весят больше старых: пост месячной давности считается за половину">Активные сейчас</option>
           <option value="recent">Свежие посты</option>
           <option value="posts">Больше постов</option>
           <option value="level">По уровню водоёма</option>
           <option value="name">По водоёму и координатам</option>
-        </select>
+        </select></span>
       </div>
     </div>
     <div id="active" class="active"></div>

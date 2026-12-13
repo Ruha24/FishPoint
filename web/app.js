@@ -53,11 +53,13 @@ function lsSet(k, v) {
 }
 let favs = new Set(JSON.parse(localStorage.getItem("fp.favs") || "[]"));
 let notes = JSON.parse(localStorage.getItem("fp.notes") || "{}");
-const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level: "", hasClip: false, hasDepth: false, favOnly: false, noteOnly: false, sort: "hot", view: "fish", countries: [] };
+const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level: "", hasClip: false, hasDepth: false, favOnly: false, noteOnly: false, sort: "hot", view: "fish", countries: [], tab: "spots" };
 let S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("fp.filters") || "{}") };
 if (!Array.isArray(S.tod)) S.tod = [];
 let shown = PAGE;
 if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
+if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
+if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
 let fishQuery = "";
 
 async function load() {
@@ -82,11 +84,13 @@ async function load() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("wb")) {
     S.wbs = h.get("wb").split(",").filter((w) => DB.wbMap[w]);
-    S.view = ["fish", "spots", "map"].includes(h.get("view")) ? h.get("view") : "fish";
+    if (h.get("view") === "builds") S.tab = "builds";
+    else { S.tab = "spots"; S.view = ["fish", "spots", "map"].includes(h.get("view")) ? h.get("view") : "fish"; }
     openFish = h.get("fish") ? DB.fishName(h.get("fish")) : null;
     save();
     render();
   }
+  if (["spots", "builds", "cafe"].includes(h.get("tab"))) { S.tab = h.get("tab"); save(); render(); }
   if (h.get("spot")) openSpot(h.get("spot"));
 }
 
@@ -116,7 +120,7 @@ function prepare(db) {
     for (const p of s.posts) {
       p._ts = p.date ? Date.parse(p.date) : 0;
       const vals = Object.values(p.values).map((v) => v.text).join(" ");
-      p._t = norm([p.species.join(" "), p.comment, vals, p.flags.join(" "), (p.extra || []).join(" ")].join(" "));
+      p._t = norm([p.species.join(" "), p.comment, vals, p.flags.join(" "), (p.extra || []).join(" "), p.rod?.name, p.rod?.reel].join(" "));
       p._parts = Array.isArray(p.hours) ? [...new Set(p.hours.map(hourPart))] : [];
     }
     s.posts.sort((a, b) => b._ts - a._ts);
@@ -494,26 +498,35 @@ function plural(n, one, few, many) {
 
 let lastRes = [];
 function render(keepShown) {
-  if (!DB) return;
+  if (!DB) { if (S.tab === "cafe") renderCafe(); return; }
   if (!keepShown) shown = PAGE;
   lastRes = compute();
   renderFacets();
   renderActive();
   $("#reset").disabled = !(postFiltersActive() || S.wbs.length || S.level || S.favOnly || S.noteOnly);
-  const mapMode = S.wbs.length > 0 && S.view === "map";
-  const fishMode = S.wbs.length > 0 && S.view === "fish";
+  const tab = S.tab;
+  document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  const cafeMode = tab === "cafe";
+  const buildMode = tab === "builds";
+  const mapMode = tab === "spots" && S.wbs.length > 0 && S.view === "map";
+  const fishMode = tab === "spots" && S.wbs.length > 0 && S.view === "fish";
   const mode = mapMode ? "map" : fishMode ? "fish" : "spots";
-  $("#viewSwitch").hidden = !S.wbs.length;
+  $("#viewSwitch").hidden = tab !== "spots" || !S.wbs.length;
+  $("#sortBox").hidden = tab !== "spots" || mapMode || fishMode;
   document.querySelectorAll("#viewSwitch button").forEach((b) => b.classList.toggle("on", b.dataset.view === mode));
   $("#grid").classList.toggle("fishgrid", fishMode && !openFish);
-  $("#grid").classList.toggle("feed", fishMode && !!openFish);
+  $("#grid").classList.toggle("feed", (fishMode && !!openFish) || (buildMode && !!openBuild));
+  $("#grid").classList.toggle("buildgrid", buildMode && !openBuild);
   $("#grid").classList.toggle("mapmode", mapMode);
+  $("#grid").classList.toggle("cafegrid", cafeMode);
   if (!mapMode) { MAP.wb = null; MAP.prevWbs = null; }
   const e = $("#empty");
   e.hidden = true;
 
+  if (cafeMode) return renderCafe();
   if (mapMode) return renderMap();
   if (fishMode) return openFish ? renderFishPosts() : renderFishGrid();
+  if (buildMode) return openBuild ? renderBuildPosts() : renderBuilds();
 
   const totalPosts = lastRes.reduce((a, r) => a + r.posts.length, 0);
   $("#count").innerHTML = `<b>${lastRes.length}</b> ${plural(lastRes.length, "точка", "точки", "точек")} · ${totalPosts} ${plural(totalPosts, "пост", "поста", "постов")}`;
@@ -530,6 +543,253 @@ function render(keepShown) {
 }
 
 let openFish = null;
+
+/* ---------- кафе ---------- */
+let CAFE = null, cafeLoading = false;
+async function loadCafe() {
+  if (cafeLoading) return;
+  cafeLoading = true;
+  try {
+    const r = await fetch("/api/cafe", { cache: "no-store" });
+    const data = await r.json();
+    if (!Array.isArray(data.groups)) throw Error();
+    CAFE = data;
+  } catch {
+    CAFE = { groups: [], error: "Перезапустите FishPoint, чтобы подключить сбор кафе." };
+  } finally { cafeLoading = false; }
+  if (S.tab === "cafe") renderCafe();
+}
+setInterval(() => { if (S.tab === "cafe" && !document.hidden) loadCafe(); }, 5000);
+
+function renderCafe() {
+  $("#more").hidden = true;
+  if (!CAFE) {
+    $("#grid").innerHTML = '<p class="muted">Загружаю заказы…</p>';
+    loadCafe();
+    return;
+  }
+  const shortName = s => norm(s).replace(/^(оз|р|м)\.\s*/, "").replace(/ оз\.$/, " озеро");
+  const waters = S.wbs.map(slug => shortName(DB?.wbMap[slug]?.name));
+  const query = norm(S.q).trim();
+  const now = Date.now();
+  let total = 0, html = "";
+  for (const g of CAFE.groups) {
+    if (waters.length && !waters.includes(shortName(g.name))) continue;
+    const orders = g.orders.filter(o => o.expires > now &&
+      (!S.fish.length || S.fish.some(f => norm(f) === norm(o.fish))) &&
+      norm([g.name, o.fish, o.details].join(" ")).includes(query)).sort((a,b) => a.expires - b.expires);
+    if (!orders.length) continue;
+    total += orders.length;
+    const at = new Date(g.at).toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
+    html += `<section class="cafe-box"><h3>${esc(g.name)} <small class="muted">· ${orders.length} · обновлено в ${at}</small></h3>
+      ${orders.map(o => {
+        const mins = Math.ceil((o.expires - now) / 60000);
+        const left = mins >= 60 ? Math.floor(mins/60) + " ч " + mins%60 + " мин" : mins + " мин";
+        return `<div class="cafe-row"><div><strong>${esc(o.fish)}</strong><div class="muted">${esc(o.details)}</div></div>
+          <b>${esc(o.price)} серебра</b><span class="${mins <= 5 ? "urgent" : ""}">${left}</span></div>`;
+      }).join("")}</section>`;
+  }
+  $("#count").textContent = "Заказы кафе · " + total;
+  $("#grid").innerHTML = `<div class="cafe-box">
+    <button class="btn primary" data-cafeopen ${CAFE.running ? "disabled" : ""}>Открыть кафе ФармТрофа</button>
+    <button class="btn ghost" data-cafecollect ${CAFE.running ? "disabled" : ""}>${CAFE.running ? "Собираю заказы…" : "Собрать все водоёмы"}</button>
+    <p>${CAFE.running ? "Оставьте окно кафе открытым. Водоёмы переключаются автоматически." :
+      CAFE.sharedAt ? "Общие заказы от " + new Date(CAFE.sharedAt).toLocaleString("ru-RU") + ". Остаток времени указан в реальных минутах." :
+      "Проверяю общую базу кафе. Для ручного сбора войдите на ФармТроф."}</p>
+    ${CAFE.error ? `<p role="alert">${esc(CAFE.error)}</p>` : ""}</div>` +
+    (html || `<p class="muted">${waters.length || S.fish.length || query ? "По выбранным фильтрам заказов нет." : "Активных заказов пока нет. Откройте кафе и запустите сбор."}</p>`);
+}
+
+/* ---------- сборки: что работает на водоёме ---------- */
+let openBuild = null;
+let buildSort = localStorage.getItem("fp.bsort") === "farm" ? "farm" : "hot";
+const BUILD_DETAIL = [
+  ["hook", "Крючок"], ["leader", "Поводок"], ["dip", "Дип"], ["lureset", "Сборка приманок"],
+  ["clip", "Клипса"], ["depth", "Глубина"], ["speed", "Скорость"], ["retrieve", "Проводка"], ["cast", "Заброс"],
+];
+const vtext = (p, k) => (p.values[k]?.text || "").trim();
+const cleanBait = (x) => {
+  x = x.replace(/\(([^()]*)$/, "($1)").trim();
+  return (x.match(/"/g) || []).length % 2 ? x + '"' : x;
+};
+function buildKey(p) {
+  const bait = vtext(p, "bait") || vtext(p, "lureset");
+  if (bait) return "b:" + bait.split(/\s+\+\s+/).map((x) => norm(cleanBait(x))).filter(Boolean).sort().join(" + ");
+  const rig = vtext(p, "rig");
+  return rig ? "r:" + norm(vtext(p, "method")) + "|" + norm(rig) : null;
+}
+function topVal(items, fn) {
+  const c = new Map();
+  for (const it of items) { const v = fn(it); if (v && v !== "-") c.set(v, (c.get(v) || 0) + 1); }
+  let best = null, n = 0;
+  for (const [v, k] of c) if (k > n) { best = v; n = k; }
+  return best;
+}
+// В постах со снастью (ФармТроф) нет меток «фарм»/«трофей», а в постах с метками (rf4-map) нет снасти.
+// Поэтому пост считается фармовым/трофейным, если так помечена его точка или об этом сказано в комментарии.
+const FARM_RE = /фарм|серебр|заработ|фарми/i, TROPHY_RE = /трофе/i, UNIQUE_RE = /уникальн/i;
+const spotFlagCache = new WeakMap();
+function spotFlags(s) {
+  let f = spotFlagCache.get(s);
+  if (!f) {
+    // только метки, которые на точке преобладают: на людной точке со временем набираются все подряд
+    const tagged = s.posts.filter((p) => p.flags.length);
+    const c = new Map();
+    for (const p of tagged) for (const x of p.flags) c.set(x, (c.get(x) || 0) + 1);
+    f = new Set([...c].filter(([, n]) => n >= Math.max(2, tagged.length * 0.4)).map(([x]) => x));
+    spotFlagCache.set(s, f);
+  }
+  return f;
+}
+function postIs(p, s, flag, re) {
+  // метки берём только у настоящих точек: в «квадрате» и «без координат» смешаны чужие места
+  return p.flags.includes(flag) || (!s.isArea && spotFlags(s).has(flag)) || re.test(p.comment || "");
+}
+// фильтры сборок: удочка (вид ловли), оснастка, прочность поводка
+const ROD_NAME = {
+  "Спиннинговая ловля": "Спиннинг", "Поплавочная ловля": "Поплавок", "Доночная ловля": "Донка / фидер / карп",
+  "Донная ловля": "Донка / фидер / карп", "Морская ловля в отвес": "Морская в отвес",
+};
+const LEAD = [["0-5", "до 5 кг", 0, 5], ["5-10", "5–10 кг", 5, 10], ["10-20", "10–20 кг", 10, 20], ["20-40", "20–40 кг", 20, 40], ["40-", "от 40 кг", 40, Infinity]];
+let BF = { rod: "", model: "", rig: "", lead: "" };
+try { BF = { ...BF, ...JSON.parse(localStorage.getItem("fp.bfilter") || "{}") }; } catch {}
+const rodOf = (p) => ROD_NAME[vtext(p, "method")] || vtext(p, "method");
+const rigOf = (p) => { const r = vtext(p, "rig"); return /^на скрине$/i.test(r) ? "" : r; };
+function leadKg(p) {
+  const t = vtext(p, "leader");
+  const m = t.match(/([\d]+(?:[.,]\d+)?)\s*кг/) || t.match(/^([\d]+(?:[.,]\d+)?)$/);
+  return m ? parseFloat(m[1].replace(",", ".")) : null;
+}
+const leadBucket = (p) => { const kg = leadKg(p); return kg == null ? "" : LEAD.find(([, , a, b]) => kg >= a && kg < b)[0]; };
+function buildPasses(p, skip) {
+  if (skip !== "rod" && BF.rod && rodOf(p) !== BF.rod) return false;
+  if (skip !== "model" && BF.model && p.rod?.name !== BF.model) return false;
+  if (skip !== "rig" && BF.rig && rigOf(p) !== BF.rig) return false;
+  if (skip !== "lead" && BF.lead && leadBucket(p) !== BF.lead) return false;
+  return true;
+}
+function buildFacet(skip, fn) {
+  const c = new Map();
+  for (const { posts } of lastRes) for (const p of posts) {
+    if (!buildKey(p) || !buildPasses(p, skip)) continue;
+    const v = fn(p);
+    if (v) c.set(v, (c.get(v) || 0) + 1);
+  }
+  return c;
+}
+function buildFilterHtml() {
+  const chip = (k, v, label, n, title = "") =>
+    `<button class="chip ${BF[k] === v ? "on" : ""}" data-bf="${k}" data-v="${esc(v)}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)} <span class="n">${n}</span></button>`;
+  const rods = [...buildFacet("rod", rodOf)].sort((a, b) => b[1] - a[1]);
+  const rigs = [...buildFacet("rig", rigOf)].sort((a, b) => b[1] - a[1]);
+  const models = [...buildFacet("model", (p) => p.rod?.name)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const leads = buildFacet("lead", leadBucket);
+  const row = (title, items, k) => items.length || BF[k]
+    ? `<div class="bf-row"><span class="bf-h">${title}</span><div class="chips">${chip(k, "", "Все", "", "Сбросить")}${items.join("")}</div></div>` : "";
+  return `<div class="bfilters">
+    ${row("Вид ловли", rods.map(([v, n]) => chip("rod", v, v, n)), "rod")}
+    ${row("Удилище", models.slice(0, BF.modelAll ? 200 : 12).map(([v, n]) => chip("model", v, v, n, "Модель прочитана со скриншота снасти в посте"))
+      .concat(models.length > 12 && !BF.modelAll ? [`<button class="chip ghost" data-bfmore>ещё ${models.length - 12}…</button>`] : []), "model")}
+    ${row("Оснастка", rigs.slice(0, 14).map(([v, n]) => chip("rig", v, v, n)), "rig")}
+    ${row("Поводок", LEAD.filter(([v]) => leads.get(v) || BF.lead === v).map(([v, name]) => chip("lead", v, name, leads.get(v) || 0, "Прочность поводка: чем мощнее удочка, тем прочнее можно ставить")), "lead")}
+  </div>`;
+}
+function buildIndex() {
+  const idx = new Map();
+  for (const { s, posts } of lastRes) {
+    for (const p of posts) {
+      const k = buildKey(p);
+      if (!k || !buildPasses(p)) continue;
+      let b = idx.get(k);
+      if (!b) idx.set(k, (b = { key: k, items: [], spots: new Map(), last: 0, farm: 0, trophy: 0, unique: 0 }));
+      b.items.push({ p, s });
+      b.spots.set(s.id, (b.spots.get(s.id) || 0) + 1);
+      if (p._ts > b.last) b.last = p._ts;
+      if (postIs(p, s, "фарм", FARM_RE)) b.farm++;
+      if (postIs(p, s, "трофей", TROPHY_RE)) b.trophy++;
+      if (postIs(p, s, "уникальная", UNIQUE_RE)) b.unique++;
+    }
+  }
+  const now = Date.now();
+  for (const b of idx.values()) {
+    const posts = b.items.map((x) => x.p);
+    b.hot = hotScore(posts, now);
+    b.bait = topVal(posts, (p) => vtext(p, "bait")) || "";
+    b.method = topVal(posts, (p) => vtext(p, "method")) || "";
+    b.rig = topVal(posts, (p) => vtext(p, "rig")) || "";
+    b.ground = topVal(posts, (p) => [vtext(p, "gbase"), vtext(p, "gadd"), vtext(p, "gflavor")].filter(Boolean).join(" + "));
+    b.thumb = posts.find((p) => p.media.length)?.media[0] || null;
+  }
+  return idx;
+}
+function sortedBuilds() {
+  const list = [...buildIndex().values()];
+  return buildSort === "farm"
+    ? list.filter((b) => b.farm).sort((a, b) => b.farm - a.farm || b.hot - a.hot)
+    : list.sort((a, b) => b.hot - a.hot || b.items.length - a.items.length);
+}
+function buildTitle(b) {
+  const parts = (b.bait || "").split(/\s+\+\s+/).map(cleanBait).filter(Boolean);
+  return parts.length ? parts : [b.rig || b.method || "Без названия"];
+}
+function buildCard(b) {
+  const posts = b.items.map((x) => x.p);
+  const fish = speciesRank(posts);
+  const title = buildTitle(b);
+  const sub = [b.method, b.rig && !title.includes(b.rig) ? b.rig : ""].filter(Boolean).join(" · ");
+  const rows = BUILD_DETAIL.map(([k, name]) => {
+    const v = topVal(posts, (p) => vtext(p, k));
+    return v ? `<dt>${name}</dt><dd>${esc(v)}${k === "clip" ? " м" : ""}</dd>` : "";
+  }).join("") + (b.ground ? `<dt>Прикормка</dt><dd>${esc(b.ground)}</dd>` : "");
+  const rodName = topVal(posts, (p) => p.rod?.name), reel = topVal(posts, (p) => p.rod?.reel);
+  const withRod = posts.filter((p) => p.rod).length;
+  const rodNote = withRod ? ` <span class="muted" title="Удочка видна на скриншоте снасти не во всех постах">· по ${withRod} ${plural(withRod, "посту", "постам", "постам")} из ${posts.length}</span>` : "";
+  const rodRows = (rodName ? `<dt>Удилище</dt><dd>${esc(rodName)}${rodNote}</dd>` : "") + (reel ? `<dt>Катушка</dt><dd>${esc(reel)}</dd>` : "");
+  const spots = [...b.spots].sort((a, c) => c[1] - a[1]).slice(0, 4)
+    .map(([id, n]) => DB.spots.find((x) => x.id === id))
+    .filter(Boolean)
+    .map((sp) => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">📍 ${S.wbs.length !== 1 ? esc(sp.waterbodyName) + " " : ""}<span class="coord">${esc(spotLabel(sp).replace(sp.waterbodyName + " ", ""))}</span></button>`)
+    .join("");
+  const tags = [b.farm && `<span class="tag t-фарм" title="${esc(FLAG_HINT["фарм"])}">фарм ${b.farm}</span>`,
+    b.trophy && `<span class="tag t-трофей" title="${esc(FLAG_HINT["трофей"])}">трофей ${b.trophy}</span>`,
+    b.unique && `<span class="tag t-уникальная" title="${esc(FLAG_HINT["уникальная"])}">уникальная ${b.unique}</span>`].filter(Boolean).join("");
+  return `<article class="build" data-buildopen="${esc(b.key)}" tabindex="0" role="button">
+    <div class="b-head">
+      <div class="b-title">${title.map((t) => `<b>${esc(t)}</b>`).join('<span class="plus">+</span>')}</div>
+      ${sub ? `<div class="b-sub">${esc(sub)}</div>` : ""}
+      ${tags ? `<div class="b-tags">${tags}</div>` : ""}
+    </div>
+    <div class="b-fish">${fish.slice(0, 5).map(([f, n]) => `<span>${esc(f)} <span class="n">${n}</span></span>`).join("")}${fish.length > 5 ? `<span class="muted">+${fish.length - 5}</span>` : ""}</div>
+    ${rows || rodRows ? `<dl class="b-rig">${rodRows}${rows}</dl>` : ""}
+    ${spots ? `<div class="b-spots">${spots}</div>` : ""}
+    <div class="foot"><span>${b.items.length} ${plural(b.items.length, "пост", "поста", "постов")} · ${b.spots.size} ${plural(b.spots.size, "точка", "точки", "точек")}</span><span>${when(b.last)}</span></div>
+  </article>`;
+}
+function renderBuilds() {
+  const list = sortedBuilds();
+  const wbNames = S.wbs.length ? S.wbs.map((w) => DB.wbMap[w]?.name || w).join(", ") : "Все водоёмы";
+  $("#count").innerHTML = `${esc(wbNames)}: <b>${list.length}</b> ${plural(list.length, "сборка", "сборки", "сборок")}`;
+  const sw = `<div class="b-bar">
+      <div class="seg bsort">
+        <button data-bsort="hot" class="${buildSort === "hot" ? "on" : ""}" title="Чаще всего и свежее всего ловят на эту сборку">Популярные</button>
+        <button data-bsort="farm" class="${buildSort === "farm" ? "on" : ""}" title="Сборки с точек, которые игроки отмечают как фарм, и из постов, где говорят про фарм или серебро">Для фарма</button>
+      </div>
+      <span class="hint">Собрано из постов, где указана снасть. Нажмите сборку, чтобы увидеть посты со скриншотами.</span>
+    </div>`;
+  $("#grid").innerHTML = sw + buildFilterHtml() + list.slice(0, shown).map(buildCard).join("");
+  $("#more").hidden = list.length <= shown;
+  if (!list.length) showEmpty("Сборок нет", BF.rod || BF.model || BF.rig || BF.lead ? "Под выбранную удочку, оснастку и поводок сборок нет. Нажмите «Все» в одной из строк." : buildSort === "farm" ? "Среди сборок нет ни одной с фармовых точек. Переключитесь на «Популярные»." : "В постах на этом водоёме под текущие фильтры не указана снасть.");
+}
+function renderBuildPosts() {
+  const b = buildIndex().get(openBuild);
+  if (!b) { openBuild = null; return renderBuilds(); }
+  const items = [...b.items].sort((x, y) => y.p._ts - x.p._ts);
+  const toks = tokens();
+  $("#count").innerHTML = `<button class="btn ghost" data-buildback>← Все сборки</button> <b>${esc(buildTitle(b).join(" + "))}</b> · ${items.length} ${plural(items.length, "пост", "поста", "постов")}`;
+  $("#grid").innerHTML = buildCard(b).replace('class="build"', 'class="build open"') +
+    items.slice(0, shown).map(({ p, s }) => postHtml(p, toks, s)).join("");
+  $("#more").hidden = items.length <= shown;
+}
 
 function fishIndex() {
   const idx = new Map();
@@ -661,7 +921,7 @@ function postHtml(p, toks, spot, owner = spot) {
     .map(([k, v]) => `<span>${esc(LABELS[k] || k)}: <b>${esc(v.text)}${k === "clip" ? " м" : ""}</b></span>`)
     .join("");
   const author = p.values.author?.text;
-  const rig = rigHtml(p.values);
+  const rig = rigHtml(p.values, p.rod);
   return `<div class="post">${spotRow}
     <div class="ph"><span class="sp">${esc(p.species.join(", ") || "—")}</span>
       ${p.flags.map((f) => `<span class="tag t-${esc(f)}">${esc(f)}</span>`).join("")}
@@ -690,8 +950,14 @@ function rigSection(title, keys, values) {
   return rows.length ? `<section><h4>${title}</h4><dl>${rows.join("")}</dl></section>` : "";
 }
 
-function rigHtml(values) {
-  const html = rigSection("Снасть", RIG_KEYS, values) + rigSection("Прикормка", GROUND_KEYS, values);
+function rodSection(rod) {
+  if (!rod) return "";
+  const rows = [["Удилище", rod.name], ["Тип", rod.type], ["Тест", rod.test], ["Катушка", rod.reel]]
+    .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+  return `<section><h4 title="Прочитано со скриншота снасти: в названии возможна ошибка">Удочка</h4><dl>${rows}</dl></section>`;
+}
+function rigHtml(values, rod) {
+  const html = rodSection(rod) + rigSection("Снасть", RIG_KEYS, values) + rigSection("Прикормка", GROUND_KEYS, values);
   return html ? `<aside class="rigbox">${html}</aside>` : "";
 }
 
@@ -784,13 +1050,16 @@ async function initConfig() {
   setInterval(ftStatus, 2500);
   ftStatus();
   appStatus();
-  if (!CFG.collector) runTask(null, "refresh", true);
+  if (CFG.remote) runTask(null, "refresh", true);
 }
 
 async function appStatus() {
   let st;
   try { st = await (await fetch("/api/app", { cache: "no-store" })).json(); } catch { return; }
   $("#stamp").title = "FishPoint " + st.version;
+  const label = "v" + st.version + (st.state === "dev" ? " dev" : "");
+  $("#appVersion").textContent = label;
+  document.title = "FishPoint " + label + " — точки клёва РР4";
   const b = $("#appUpdate");
   if (st.state === "ready") {
     b.hidden = false;
@@ -823,7 +1092,7 @@ $("#period").addEventListener("click", (e) => {
   S.days = +b.dataset.v;
   save(); render();
 });
-$("#reset").addEventListener("click", () => { S = { ...DEFAULTS, sort: S.sort, view: S.view }; openFish = null; fishQuery = ""; $("#fishQ").value = ""; save(); buildStatic(); render(); });
+$("#reset").addEventListener("click", () => { S = { ...DEFAULTS, sort: S.sort, view: S.view, tab: S.tab }; openFish = null; openBuild = null; fishQuery = ""; $("#fishQ").value = ""; save(); buildStatic(); render(); });
 $("#more").addEventListener("click", () => { shown += PAGE; render(true); });
 $("#refresh").addEventListener("click", () => runTask("/api/refresh", "refresh"));
 $("#publish").addEventListener("click", () => runTask("/api/publish", "publish"));
@@ -902,6 +1171,28 @@ $("#grid").addEventListener("click", async (e) => {
   }
   const sh = e.target.closest("[data-sharepost]");
   if (sh) { sharePost(sh.dataset.sid, sh.dataset.sharepost); return; }
+  if (e.target.closest("[data-bfmore]")) { BF.modelAll = true; render(true); return; }
+  if (e.target.closest("[data-cafeopen]")) {
+    const r = await fetch("/api/farmtrof/open?page=cafe", { method: "POST" }).catch(() => null);
+    toast(r?.ok ? "Открываю кафе ФармТрофа. Войдите в аккаунт, если попросит" : "Не удалось открыть окно: нужен Chrome или Edge");
+    return;
+  }
+  if (e.target.closest("[data-cafecollect]")) {
+    const r = await fetch("/api/cafe/collect", { method: "POST" }).catch(() => null);
+    if (!r?.ok) return toast("Откройте кафе ФармТрофа через FishPoint и дождитесь завершения других сборов.", 6000);
+    loadCafe();
+    return;
+  }
+  const bf = e.target.closest("[data-bf]");
+  if (bf) {
+    const k = bf.dataset.bf, v = bf.dataset.v;
+    BF[k] = BF[k] === v ? "" : v;
+    if (k === "rod") { BF.rig = ""; BF.model = ""; }
+    try { localStorage.setItem("fp.bfilter", JSON.stringify(BF)); } catch {}
+    openBuild = null; render(true); return;
+  }
+  const bs = e.target.closest("[data-bsort]");
+  if (bs) { buildSort = bs.dataset.bsort; lsSet("fp.bsort", buildSort); render(true); return; }
   const sp = e.target.closest("[data-spot]");
   if (sp) { openSpot(sp.dataset.spot); return; }
   const cp = e.target.closest("[data-copy]");
@@ -922,6 +1213,8 @@ $("#grid").addEventListener("click", async (e) => {
 $("#grid").addEventListener("keydown", (e) => {
   const c = e.target.closest(".card");
   if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSpot(c.dataset.id); }
+  const bc = e.target.closest(".build[data-buildopen]");
+  if (bc && e.target === bc && !openBuild && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openBuild = bc.dataset.buildopen; render(); }
 });
 
 $("#drawer").addEventListener("click", async (e) => {
@@ -983,10 +1276,15 @@ function stepLightbox(d) {
 $("#count").addEventListener("click", (e) => {
   if (e.target.closest("[data-fishback]")) { openFish = null; render(); }
 });
+$("#tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tab]");
+  if (!b || b.dataset.tab === S.tab) return;
+  S.tab = b.dataset.tab; openFish = null; openBuild = null; save(); render(); window.scrollTo(0, 0);
+});
 $("#viewSwitch").addEventListener("click", (e) => {
   const b = e.target.closest("[data-view]");
   if (!b) return;
-  S.view = b.dataset.view; openFish = null; save(); render();
+  S.view = b.dataset.view; openFish = null; openBuild = null; save(); render();
 });
 $("#lightbox").addEventListener("click", (e) => {
   const nav = e.target.closest("[data-lb]");
@@ -1336,7 +1634,13 @@ $("#grid").addEventListener("click", (e) => {
 $("#grid").addEventListener("toggle", (e) => {
   if (e.target.id === "maplegend") try { localStorage.setItem("fp.legend", e.target.open ? "1" : "0"); } catch {}
 }, true);
+$("#grid").addEventListener("click", (e) => {
+  if (e.target.closest("[data-spot], [data-copy], [data-bsort], [data-bf], img[data-full]")) return;
+  const bo = e.target.closest("[data-buildopen]");
+  if (bo) { openBuild = bo.dataset.buildopen; render(); window.scrollTo(0, 0); }
+});
 $("#count").addEventListener("click", (e) => {
+  if (e.target.closest("[data-buildback]")) { openBuild = null; render(); return; }
   if (e.target.closest("[data-fishclear]")) { openFish = null; render(); }
 });
 $("#grid").addEventListener("submit", (e) => {
@@ -1379,6 +1683,8 @@ function applyUser(u) {
   notes = u.notes && typeof u.notes === "object" ? u.notes : {};
   S = { ...DEFAULTS, ...(u.filters || {}) };
   if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
+  if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
+  if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
   if (!Array.isArray(S.tod)) S.tod = [];
   for (const k of Object.keys(ME)) delete ME[k];
   Object.assign(ME, u.me || {});

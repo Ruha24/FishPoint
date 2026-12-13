@@ -5,12 +5,14 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import appupdate
+import cafe
 import farmtrof_capture
 import updater
 
@@ -37,6 +39,7 @@ def _merge_after_collect():
 farmtrof_capture.on_collect_done = _merge_after_collect
 
 FT_URL = "https://rr4farmtrof.com/pages/points.php"
+FT_PAGES = {"points": FT_URL, "cafe": "https://rr4farmtrof.com/pages/cafe.php"}
 
 
 def find_browser():
@@ -59,13 +62,24 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def open_farmtrof():
+def open_farmtrof(page="points"):
+    url = FT_PAGES.get(page, FT_URL)
     saved = DATA / "farmtrof" / "window.json"
     try:
         old = json.loads(saved.read_text(encoding="utf-8"))["port"]
         urllib.request.urlopen(f"http://127.0.0.1:{old}/json/version", timeout=2).read()
         if not (farmtrof_capture.current and farmtrof_capture.current.port == old and farmtrof_capture.status["connected"]):
             farmtrof_capture.start(old)
+        if page != "points":   # окно уже открыто: переходим на нужную страницу
+            for _ in range(20):
+                w = farmtrof_capture.current
+                if w and farmtrof_capture.status.get("connected"):
+                    try:
+                        w.call("Page.navigate", {"url": url})
+                    except Exception:
+                        pass
+                    break
+                time.sleep(0.25)
         return True
     except Exception:
         pass
@@ -78,7 +92,7 @@ def open_farmtrof():
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_text(json.dumps({"port": port}), encoding="utf-8")
     subprocess.Popen([
-        browser, f"--app={FT_URL}", f"--user-data-dir={profile}",
+        browser, f"--app={url}", f"--user-data-dir={profile}",
         f"--remote-debugging-port={port}", "--remote-allow-origins=http://127.0.0.1",
         "--window-size=1400,920", "--no-first-run", "--no-default-browser-check",
     ])
@@ -228,6 +242,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(state)
         if self.path.startswith("/api/app"):
             return self.send_json(appupdate.status)
+        if self.path.startswith("/api/cafe"):
+            return self.send_json(cafe.current())
         if self.path.startswith("/api/farmtrof/status"):
             return self.send_json({"captured": farmtrof_capture.count(), **farmtrof_capture.status})
         return super().do_GET()
@@ -250,6 +266,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": False}, 409)
             appupdate.restart_requested.set()
             return self.send_json({"ok": True})
+        if self.path == "/api/cafe/collect":
+            if self.headers.get("Origin") not in (f"http://127.0.0.1:{self.server.server_port}",
+                                                   f"http://localhost:{self.server.server_port}"):
+                return self.send_json({"ok": False}, 403)
+            w = farmtrof_capture.current
+            ok = bool(w and farmtrof_capture.status["connected"] and w.collect_cafe())
+            return self.send_json({"ok": ok}, 200 if ok else 409)
         if self.path.startswith("/api/farmtrof/collect"):
             from urllib.parse import parse_qs, urlparse
             q = parse_qs(urlparse(self.path).query)
@@ -264,7 +287,8 @@ class Handler(SimpleHTTPRequestHandler):
             ok = w.collect(max_pages=int(q.get("max_pages", ["400"])[0]), known_ids=known)
             return self.send_json({"ok": ok})
         if self.path.startswith("/api/farmtrof/open"):
-            ok = open_farmtrof()
+            from urllib.parse import parse_qs, urlparse
+            ok = open_farmtrof(parse_qs(urlparse(self.path).query).get("page", ["points"])[0])
             return self.send_json({"ok": ok}, 200 if ok else 500)
         if self.path.startswith("/api/refresh"):
             start_task(scrape if updater.is_collector() else local_update)
