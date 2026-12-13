@@ -546,10 +546,24 @@ let openFish = null;
 
 /* ---------- кафе ---------- */
 let CAFE = null, cafeLoading = false;
+let cafeImages;
+const failedFish = new Set();
+function cafePicture(name) {
+  const file = cafeImages?.[name];
+  if (!file || failedFish.has(file)) return '<span class="cafe-photo" aria-hidden="true">🐟</span>';
+  return `<span class="cafe-photo"><img loading="lazy" decoding="async" referrerpolicy="no-referrer"
+    alt="" src="https://rr4farmtrof.com/cafe_img/static/fish_render/${encodeURIComponent(file)}"></span>`;
+}
+$("#grid").addEventListener("error", e => {
+  if (!e.target.matches(".cafe-photo img")) return;
+  failedFish.add(decodeURIComponent(e.target.src.split("/").pop()));
+  e.target.parentNode.textContent = "🐟";
+}, true);
 async function loadCafe() {
   if (cafeLoading) return;
   cafeLoading = true;
   try {
+    cafeImages ??= await fetch("/cafe-fish.json").then(r => r.json()).catch(() => ({}));
     const r = await fetch("/api/cafe", { cache: "no-store" });
     const data = await r.json();
     if (!Array.isArray(data.groups)) throw Error();
@@ -585,19 +599,26 @@ function renderCafe() {
       ${orders.map(o => {
         const mins = Math.ceil((o.expires - now) / 60000);
         const left = mins >= 60 ? Math.floor(mins/60) + " ч " + mins%60 + " мин" : mins + " мин";
-        return `<div class="cafe-row"><div><strong>${esc(o.fish)}</strong><div class="muted">${esc(o.details)}</div></div>
+        return `<div class="cafe-row">${cafePicture(o.fish)}<div><strong>${esc(o.fish)}</strong><div class="muted">${esc(o.details)}</div></div>
           <b>${esc(o.price)} серебра</b><span class="${mins <= 5 ? "urgent" : ""}">${left}</span></div>`;
       }).join("")}</section>`;
   }
   $("#count").textContent = "Заказы кафе · " + total;
-  $("#grid").innerHTML = `<div class="cafe-box">
+  const controls = CFG.collector ? `<div class="cafe-box">
     <button class="btn primary" data-cafeopen ${CAFE.running ? "disabled" : ""}>Открыть кафе ФармТрофа</button>
     <button class="btn ghost" data-cafecollect ${CAFE.running ? "disabled" : ""}>${CAFE.running ? "Собираю заказы…" : "Собрать все водоёмы"}</button>
     <p>${CAFE.running ? "Оставьте окно кафе открытым. Водоёмы переключаются автоматически." :
       CAFE.sharedAt ? "Общие заказы от " + new Date(CAFE.sharedAt).toLocaleString("ru-RU") + ". Остаток времени указан в реальных минутах." :
       "Проверяю общую базу кафе. Для ручного сбора войдите на ФармТроф."}</p>
-    ${CAFE.error ? `<p role="alert">${esc(CAFE.error)}</p>` : ""}</div>` +
-    (html || `<p class="muted">${waters.length || S.fish.length || query ? "По выбранным фильтрам заказов нет." : "Активных заказов пока нет. Откройте кафе и запустите сбор."}</p>`);
+    ${CAFE.error ? `<p role="alert">${esc(CAFE.error)}</p>` : ""}</div>` : "";
+  const empty = waters.length || S.fish.length || query ? "По выбранным фильтрам заказов нет." :
+    CAFE.sharedAt ? "Активных заказов пока нет." : "Ожидаем обновления общей базы кафе.";
+  const content = controls + (html || `<p class="muted">${esc(CAFE.error || empty)}</p>`);
+  const grid = $("#grid");
+  if (grid.classList.contains("cafegrid") && grid.cafeHtml === content && grid.firstChild === grid.cafeFirst) return;
+  grid.innerHTML = content;
+  grid.cafeHtml = content;
+  grid.cafeFirst = grid.firstChild;
 }
 
 /* ---------- сборки: что работает на водоёме ---------- */
@@ -1044,11 +1065,14 @@ async function runTask(url, btnId, quiet = false) {
 
 async function initConfig() {
   try { CFG = await (await fetch("/api/config", { cache: "no-store" })).json(); } catch {}
-  $("#farmtrof").hidden = false;
+  $("#farmtrof").hidden = !CFG.collector;
   $("#publish").hidden = !CFG.collector;
-  $("#refresh").title = CFG.collector ? "Собрать свежие точки с rf4-map.ru" : "Скачать общую базу и собрать свежие точки с rf4-map.ru (5–10 минут)";
-  setInterval(ftStatus, 2500);
-  ftStatus();
+  if (CFG.collector) {
+    $("#refresh").title = "Собрать свежие точки с rf4-map.ru";
+    setInterval(ftStatus, 2500);
+    ftStatus();
+    if (S.tab === "cafe" && CAFE) renderCafe();
+  }
   appStatus();
   if (CFG.remote) runTask(null, "refresh", true);
 }

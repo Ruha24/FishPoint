@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 import cafe
+import cafe_collect
 from paths import DATA
 
 RAW = DATA / "farmtrof" / "raw"
@@ -156,7 +157,7 @@ class Watcher:
             return False
         cafe.status.update(running=True, error=None)
         try:
-            self.call("Runtime.evaluate", {"expression": cafe.COLLECT, "awaitPromise": True,
+            self.call("Runtime.evaluate", {"expression": cafe_collect.COLLECT, "awaitPromise": True,
                                            "returnByValue": True}, ("cafe", "cafe"))
             return True
         except OSError:

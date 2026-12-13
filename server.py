@@ -13,7 +13,6 @@ from pathlib import Path
 
 import appupdate
 import cafe
-import farmtrof_capture
 import updater
 
 from paths import APP, DATA
@@ -36,7 +35,10 @@ def _merge_after_collect():
         farmtrof_capture.status["merging"] = False
 
 
-farmtrof_capture.on_collect_done = _merge_after_collect
+COLLECTOR = updater.is_collector()
+if COLLECTOR:
+    import farmtrof_capture
+    farmtrof_capture.on_collect_done = _merge_after_collect
 
 FT_URL = "https://rr4farmtrof.com/pages/points.php"
 FT_PAGES = {"points": FT_URL, "cafe": "https://rr4farmtrof.com/pages/cafe.php"}
@@ -150,15 +152,6 @@ def scrape(log):
     return "updated"
 
 
-def local_update(log):
-    try:
-        updater.update(log=log)
-    except Exception as e:
-        log(f"Общая база недоступна: {e}")
-    log("Собираю свежие точки с rf4-map.ru, это займёт 5–10 минут…")
-    return scrape(log)
-
-
 USER = DATA / "user.json"
 USER_BACKUPS = DATA / "backup"
 USER_MAX = 5 * 1024 * 1024
@@ -237,18 +230,26 @@ class Handler(SimpleHTTPRequestHandler):
             u = read_user()
             return self.send_json(u if u is not None else {"empty": True})
         if self.path.startswith("/api/config"):
-            return self.send_json({"collector": updater.is_collector(), "remote": bool(updater.base_url())})
+            return self.send_json({"collector": COLLECTOR, "remote": bool(updater.base_url())})
         if self.path.startswith("/api/status"):
             return self.send_json(state)
         if self.path.startswith("/api/app"):
             return self.send_json(appupdate.status)
-        if self.path.startswith("/api/cafe"):
+        if self.path == "/api/cafe":
             return self.send_json(cafe.current())
         if self.path.startswith("/api/farmtrof/status"):
+            if not COLLECTOR:
+                return self.send_json({"ok": False}, 403)
             return self.send_json({"captured": farmtrof_capture.count(), **farmtrof_capture.status})
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith(("/api/cafe/", "/api/farmtrof/", "/api/publish")) and not COLLECTOR:
+            return self.send_json({"ok": False}, 403)
+        if self.path.startswith(("/api/cafe/", "/api/farmtrof/", "/api/publish", "/api/refresh")):
+            if self.headers.get("Origin") not in (f"http://127.0.0.1:{self.server.server_port}",
+                                                   f"http://localhost:{self.server.server_port}"):
+                return self.send_json({"ok": False}, 403)
         if self.path.startswith("/api/user"):
             if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_address[1]}",
                                                    f"http://localhost:{self.server.server_address[1]}"):
@@ -267,9 +268,6 @@ class Handler(SimpleHTTPRequestHandler):
             appupdate.restart_requested.set()
             return self.send_json({"ok": True})
         if self.path == "/api/cafe/collect":
-            if self.headers.get("Origin") not in (f"http://127.0.0.1:{self.server.server_port}",
-                                                   f"http://localhost:{self.server.server_port}"):
-                return self.send_json({"ok": False}, 403)
             w = farmtrof_capture.current
             ok = bool(w and farmtrof_capture.status["connected"] and w.collect_cafe())
             return self.send_json({"ok": ok}, 200 if ok else 409)
@@ -291,11 +289,9 @@ class Handler(SimpleHTTPRequestHandler):
             ok = open_farmtrof(parse_qs(urlparse(self.path).query).get("page", ["points"])[0])
             return self.send_json({"ok": ok}, 200 if ok else 500)
         if self.path.startswith("/api/refresh"):
-            start_task(scrape if updater.is_collector() else local_update)
+            start_task(scrape if COLLECTOR else updater.update)
             return self.send_json({"started": True})
         if self.path.startswith("/api/publish"):
-            if not updater.is_collector():
-                return self.send_json({"ok": False}, 403)
             import publish
             start_task(publish.publish)
             return self.send_json({"started": True})

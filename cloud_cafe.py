@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import cafe
+import cafe_collect
 
 SITE = "https://rr4farmtrof.com"
 
@@ -25,7 +25,7 @@ def collect(page, email, password):
     print("Открываю страницу кафе")
     page.goto(SITE + "/pages/cafe.php", wait_until="domcontentloaded")
     page.locator("button.wb-item[data-wb] .wb-count").first.wait_for(state="attached")
-    return page.evaluate(cafe.COLLECT)
+    return page.evaluate(cafe_collect.COLLECT)
 
 
 def export(result):

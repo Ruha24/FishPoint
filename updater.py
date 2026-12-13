@@ -5,7 +5,7 @@ import os
 import urllib.request
 from pathlib import Path
 
-from paths import APP, DATA
+from paths import APP, DATA, FROZEN
 
 SPOTS = DATA / "spots.json"
 CONFIG = APP / "config.json"
@@ -28,7 +28,7 @@ def base_url():
 
 
 def is_collector():
-    return (DATA / "collector").exists()
+    return not FROZEN and (DATA / "collector").is_file()
 
 
 def local_version():
