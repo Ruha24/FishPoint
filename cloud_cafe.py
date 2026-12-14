@@ -10,7 +10,7 @@ import cafe_collect
 SITE = "https://rr4farmtrof.com"
 
 
-def collect(page, email, password):
+def login(page, email, password):
     page.set_default_timeout(25000)
     page.goto(SITE + "/pages/login.php", wait_until="domcontentloaded")
     for selector, value, button in (("#login-email", email, "#email-next"),
@@ -22,6 +22,10 @@ def collect(page, email, password):
         page.locator(selector).fill(value)
         page.locator(button).click()
     page.wait_for_function("location.pathname !== '/pages/login.php'")
+
+
+def collect(page, email, password):
+    login(page, email, password)
     print("Открываю страницу кафе")
     page.goto(SITE + "/pages/cafe.php", wait_until="domcontentloaded")
     page.locator("button.wb-item[data-wb] .wb-count").first.wait_for(state="attached")

@@ -23,6 +23,22 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -u cloud_publish.py
+      - run: python -u cloud_publish.py --prepare
+      - name: Собрать новые точки ФармТрофа
+        id: farm
+        timeout-minutes: 22
+        continue-on-error: true
+        run: |
+          python -m pip install playwright==1.55.0
+          python -u cloud_points.py
+        env:
+          FARMTROF_EMAIL: ${{ secrets.FARMTROF_EMAIL }}
+          FARMTROF_PASSWORD: ${{ secrets.FARMTROF_PASSWORD }}
+      - name: Собрать RF4Map и опубликовать общую базу
+        run: python -u cloud_publish.py
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: steps.farm.outcome == 'failure'
+        run: |
+          echo "::error::Не удалось обновить ФармТроф. Сохранены предыдущие посты."
+          exit 1

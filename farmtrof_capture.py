@@ -21,8 +21,9 @@ status = {"connected": False, "captured": 0, "error": None,
 current = None
 
 COLLECT_JS = r"""
-(async (maxPages, delayMs, knownIds) => {
+(async (maxPages, delayMs, knownIds, collectPosts = false) => {
   const known = new Set(knownIds);
+  const posts = [];
   const id = (r) => r.site_post_id != null ? 'post:' + r.site_post_id : r.source_key ? 'source:' + r.source_key : r.sample_key ? 'sample:' + r.sample_key : null;
   let cursor = null, pages = 0, total = 0, knownStreak = 0;
   while (pages < maxPages) {
@@ -40,10 +41,11 @@ COLLECT_JS = r"""
     if (!res || !res.ok || !data || data.ok !== true) return { error: (data && (data.code || data.error)) || (res && res.status) || 'network', pages, total };
     pages++; total += data.posts.length;
     window.__fishpointProgress = { pages, total };
-    const fresh = data.posts.filter((r) => !known.has(id(r))).length;
-    knownStreak = fresh ? 0 : knownStreak + 1;
-    if (knownStreak >= 2) return { pages, total, done: true, reason: 'caught-up' };
-    if (!data.paging || !data.paging.has_more) return { pages, total, done: true, reason: 'end' };
+    const fresh = data.posts.filter((r) => !known.has(id(r)));
+    if (collectPosts) posts.push(...fresh);
+    knownStreak = fresh.length ? 0 : knownStreak + 1;
+    if (knownStreak >= 2) return { pages, total, posts, done: true, reason: 'caught-up' };
+    if (!data.paging || !data.paging.has_more) return { pages, total, posts, done: true, reason: 'end' };
     cursor = data.paging.next_cursor;
     await new Promise((r) => setTimeout(r, delayMs));
   }

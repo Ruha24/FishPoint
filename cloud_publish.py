@@ -1,6 +1,7 @@
 """Ежечасное обновление на чистом исполнителе GitHub Actions."""
 import json
 import os
+import sys
 
 import autopublish
 import publish
@@ -23,15 +24,20 @@ def inventory():
     return db["generatedAt"], rf4, farm
 
 
-def run():
+def run(prepare=False):
     repo = os.environ.get("GITHUB_REPOSITORY")
-    if not repo or repo != updater.config()["repo"] or updater.DATA.exists():
+    if not repo or repo != updater.config()["repo"] or os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("Нужен чистый каталог GitHub Actions в репозитории FishPoint")
-    updater.update(force=True)
+    if prepare:
+        if updater.DATA.exists():
+            raise RuntimeError("Каталог данных уже существует")
+        updater.update(force=True)
+        return
     version, count, farm = inventory()
     before = autopublish.content_hash()
     scraper.main([])
     new_version, new_count, new_farm = inventory()
+    print(f"Постов ФармТрофа: {len(farm)} → {len(new_farm)}")
     if farm - new_farm or new_count < count * 0.9:
         raise RuntimeError(f"Неполный сбор: rf4-map {count} → {new_count}, "
                            f"потеряно постов ФармТрофа: {len(farm - new_farm)}")
@@ -47,4 +53,4 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    run(prepare=sys.argv[1:] == ["--prepare"])
