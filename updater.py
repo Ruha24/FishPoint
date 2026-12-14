@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import ssl
 import urllib.error
 import urllib.request
@@ -33,12 +34,13 @@ def is_collector():
     return not FROZEN and (DATA / "collector").is_file()
 
 
-def local_version():
+def local_stats():
     try:
         with SPOTS.open(encoding="utf-8") as f:
-            return json.load(f).get("generatedAt", "")
+            db = json.load(f)
+            return db.get("generatedAt", ""), len(db["spots"])
     except Exception:
-        return ""
+        return "", 0
 
 
 def _get(url, timeout=30):
@@ -69,8 +71,11 @@ def remote_manifest():
 def update(log=print, force=False):
     log("Проверяю обновления базы…")
     m = remote_manifest()
-    local = local_version()
-    if not force and local and m["generatedAt"] <= local:
+    local, count = local_stats()
+    expected = m.get("spots", 0)
+    # A partial snapshot can carry a later timestamp than the shared release.
+    repair = bool(local and not is_collector() and count < expected * 0.9)
+    if not force and not repair and local and m["generatedAt"] <= local:
         log("База актуальна")
         return "current"
     log(f"Скачиваю базу ({m.get('size', 0) // 1024} КБ)…")
@@ -79,14 +84,22 @@ def update(log=print, force=False):
         raise RuntimeError("Файл базы повреждён при загрузке, попробуйте ещё раз")
     raw = gzip.decompress(gz)
     db = json.loads(raw)
-    if not isinstance(db.get("spots"), list):
+    if not isinstance(db.get("spots"), list) or not db["spots"]:
         raise RuntimeError("В релизе не база точек")
+    if db.get("generatedAt") != m["generatedAt"] or (expected and len(db["spots"]) != expected):
+        raise RuntimeError("База не совпадает с описанием релиза. Повторите обновление позже.")
+    if not is_collector() and len(db["spots"]) < count * 0.9:
+        raise RuntimeError("В новой базе слишком мало точек. Сохранена текущая база.")
     DATA.mkdir(parents=True, exist_ok=True)
     if is_collector() and SPOTS.exists():
         import merge
         result = merge.build(remote=db)
         log(f"Общая база объединена с местными данными: {result['spots']} точек")
         return "updated"
+    if repair and local >= m["generatedAt"]:
+        backup = SPOTS.with_name(f"spots-backup-{SPOTS.stat().st_mtime_ns}.json")
+        shutil.copy2(SPOTS, backup)
+        log(f"Восстанавливаю базу: {count} → {expected} точек. Копия: {backup.name}")
     tmp = SPOTS.with_suffix(".json.tmp")
     tmp.write_bytes(raw)
     os.replace(tmp, SPOTS)

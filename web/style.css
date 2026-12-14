@@ -167,6 +167,8 @@ main { padding: 16px 22px 60px; min-width: 0; }
 .empty b { color: var(--text); display: block; font-size: 18px; margin-bottom: 6px; }
 
 .drawer { position: fixed; inset: 0; z-index: 50; }
+.post[data-post] { cursor: pointer; }
+.post[data-post]:hover, .post[data-post]:focus-within { border-color: var(--accent); }
 .drawer-back { position: absolute; inset: 0; background: rgba(3, 9, 13, 0.6); }
 .drawer-panel {
   position: absolute; right: 0; top: 0; bottom: 0; width: min(760px, 100%);
@@ -263,7 +265,10 @@ main { padding: 16px 22px 60px; min-width: 0; }
 }
 .fishcard:hover { border-color: var(--accent); transform: translateY(-2px); }
 .fishcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fishcard .thumb { aspect-ratio: 16/9; }
+.fishcard .thumb { display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 30%, #214353, #0d2230 85%); }
+.fishcard .cafe-photo { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); width: 100%; height: auto; aspect-ratio: 2.45; background: transparent; padding: 8px 12px 4px; }
+.fishcard .cafe-photo img { height: 100%; padding: 0; object-fit: contain; }
+.fishcard .thumb .flags { position: static; padding: 2px 9px 8px; min-height: 34px; }
 .fishcard .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .fishcard h4 { margin: 0; font-size: 16px; }
 .fishcard .foot { border-top: 0; padding-top: 0; }
