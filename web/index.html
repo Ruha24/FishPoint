@@ -20,6 +20,7 @@
   </div>
   <div class="meta">
     <span id="stamp">—</span>
+    <button id="updates" class="btn ghost" aria-haspopup="dialog">Обновления</button>
     <button id="appUpdate" class="btn primary" hidden>Обновить приложение</button>
     <button id="farmtrof" class="btn ghost" hidden title="Открыть ФармТроф в отдельном окне: точки, которые вы там просмотрите, сохранятся в FishPoint">ФармТроф <span id="ftCount" class="n"></span></button>
     <button id="ftCollect" class="btn primary" hidden title="Пройти всю ленту ФармТрофа в открытом окне и добавить посты в базу">Собрать с ФармТрофа</button>
@@ -27,6 +28,18 @@
     <button id="publish" class="btn ghost" hidden title="Выложить текущую базу в GitHub Releases: у всех пользователей она обновится сама">Опубликовать</button>
   </div>
 </header>
+<dialog id="changes" aria-labelledby="changesTitle">
+  <form method="dialog" class="bar"><strong id="changesTitle">Обновления</strong><button class="btn ghost">Закрыть</button></form>
+  <div id="versionStatus"></div>
+  <h3>База точек</h3>
+  <div id="dbStatus" role="status"></div>
+  <ol id="dbHistory"></ol>
+  <h3>Что изменилось в FishPoint</h3>
+  <p><b>1.6.2</b> Убрали фильтры «Время в игре» и «Условия». Добавили историю обновлений и дополнительные корневые сертификаты для загрузки базы и приложения.</p>
+  <p><b>1.6.1</b> При выборе водоёма предыдущий выбор снимается. Повторный клик показывает все водоёмы.</p>
+  <p><b>1.6</b> Добавили снасти из постов, точки клёва и калькулятор цен в серебре.</p>
+  <p><b>1.5.2</b> В заказах кафе появились изображения рыб.</p>
+</dialog>
 
 <div class="layout">
   <aside class="filters" id="filters">
@@ -58,20 +71,6 @@
     <section>
       <h3>Период</h3>
       <div class="chips" id="period"></div>
-    </section>
-
-    <section>
-      <h3>Время в игре</h3>
-      <div id="todList" class="chips"></div>
-      <p class="hint">Время клёва указано не во всех постах: фильтр оставит только те, где оно есть.</p>
-    </section>
-
-    <section>
-      <h3>Условия</h3>
-      <label class="chk"><input type="checkbox" id="hasClip"> указана клипса</label>
-      <label class="chk"><input type="checkbox" id="hasDepth"> указана глубина</label>
-      <label class="chk"><input type="checkbox" id="favOnly"> только избранное ★</label>
-      <label class="chk"><input type="checkbox" id="noteOnly"> только с моей заметкой 📝</label>
     </section>
 
     <button id="reset" class="btn ghost wide">Сбросить фильтры</button>

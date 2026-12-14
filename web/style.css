@@ -21,6 +21,14 @@
 }
 
 * { box-sizing: border-box; }
+#changes { width: min(520px, 94vw); max-height: 85vh; padding: 22px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
+#changes::backdrop { background: #0009; }
+#changesTitle { font-size: 20px; }
+#changes h3 { margin: 20px 0 8px; font-size: 16px; }
+#changes b { color: var(--accent); margin-right: 6px; }
+#dbHistory { list-style: none; padding: 0; max-height: 180px; overflow: auto; }
+#dbHistory li { padding: 8px 0; border-top: 1px solid var(--line); }
+#dbHistory small, #versionStatus { color: var(--muted); }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body {

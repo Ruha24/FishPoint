@@ -54,14 +54,17 @@ function lsSet(k, v) {
 }
 let favs = new Set(JSON.parse(localStorage.getItem("fp.favs") || "[]"));
 let notes = JSON.parse(localStorage.getItem("fp.notes") || "{}");
-const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level: "", hasClip: false, hasDepth: false, favOnly: false, noteOnly: false, sort: "hot", view: "fish", countries: [], tab: "spots" };
+const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], days: 0, level: "", sort: "hot", view: "fish", countries: [], tab: "spots" };
+const HIDDEN_POND = "strafnoi_prud";
 function restoreFilters(filters) {
-  const state = { ...DEFAULTS, ...filters };
-  state.wbs = Array.isArray(state.wbs) ? state.wbs.slice(-1) : [];
+  const state = { ...DEFAULTS };
+  for (const key of Object.keys(DEFAULTS)) {
+    if (filters?.[key] !== undefined) state[key] = filters[key];
+  }
+  state.wbs = Array.isArray(state.wbs) ? state.wbs.filter(w => w !== HIDDEN_POND).slice(-1) : [];
   return state;
 }
 let S = restoreFilters(JSON.parse(localStorage.getItem("fp.filters") || "{}"));
-if (!Array.isArray(S.tod)) S.tod = [];
 let shown = PAGE;
 if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
 if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
@@ -84,6 +87,7 @@ async function load() {
     return;
   }
   const d = new Date(DB.generatedAt);
+  recordDatabase(DB);
   $("#stamp").textContent = "база от " + d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   buildStatic();
   render();
@@ -101,6 +105,8 @@ async function load() {
 }
 
 function prepare(db) {
+  db.waterbodies = db.waterbodies.filter(w => w.slug !== HIDDEN_POND);
+  db.spots = db.spots.filter(s => s.waterbody !== HIDDEN_POND);
   const wbMap = Object.fromEntries(db.waterbodies.map((w) => [w.slug, w]));
   // Одна рыба под разными написаниями («Карп Кои Хи Уцури» / «Карп кои хи уцури», «Орендзи» / «орэндзи»):
   // сводим к самому частому варианту, при равенстве — к варианту с меньшим числом заглавных.
@@ -144,10 +150,7 @@ function postPasses(p, s, toks, skip) {
   if (skip !== "fish" && S.fish.length && !p.species.some((f) => S.fish.includes(f))) return false;
   if (skip !== "flags" && S.flags.length && !p.flags.some((f) => S.flags.includes(f))) return false;
   if (skip !== "days" && S.days && p._ts < Date.now() - S.days * DAY) return false;
-  if (S.hasClip && !p.values.clip) return false;
-  if (S.hasDepth && !p.values.depth) return false;
   if (skip !== "countries" && S.countries?.length && !S.countries.includes(p.country || NO_COUNTRY)) return false;
-  if (skip !== "tod" && S.tod.length && !p._parts.some((x) => S.tod.includes(x))) return false;
   if (toks.length) {
     const nt = noteNorm(s.id);
     for (const t of toks) if (!s._t.includes(t) && !p._t.includes(t) && !nt.includes(t)) return false;
@@ -159,13 +162,11 @@ function spotPasses(s, skip) {
   if (skip !== "wbs" && S.wbs.length && !S.wbs.includes(s.waterbody)) return false;
   const lvl = parseInt(S.level, 10);
   if (lvl && s.level && s.level > lvl) return false;
-  if (S.favOnly && !favs.has(s.id)) return false;
-  if (S.noteOnly && !notes[s.id]) return false;
   return true;
 }
 
 function postFiltersActive() {
-  return S.fish.length || S.flags.length || S.countries?.length || S.tod.length || S.days || S.hasClip || S.hasDepth || S.q.trim();
+  return S.fish.length || S.flags.length || S.countries?.length || S.days || S.q.trim();
 }
 
 const noteNormCache = new Map();
@@ -381,10 +382,6 @@ function showEmpty(title, text) {
 function buildStatic() {
   $("#q").value = S.q;
   $("#lvl").value = S.level;
-  $("#hasClip").checked = S.hasClip;
-  $("#hasDepth").checked = S.hasDepth;
-  $("#favOnly").checked = S.favOnly;
-  $("#noteOnly").checked = S.noteOnly;
   $("#sort").value = S.sort;
 }
 
@@ -432,11 +429,6 @@ function renderFacets() {
     .join("");
   COUNTRY_INFO = cInfo;
 
-  const todCounts = facet("tod", (s, posts) => posts.flatMap((p) => p._parts));
-  $("#todList").innerHTML = TOD
-    .map(([k, name, range]) => `<button class="chip ${S.tod.includes(k) ? "on" : ""}" data-tod="${k}" title="Игровое время ${range} ч">${name} <small>${range}</small> <span class="n">${todCounts.get(k) || 0}</span></button>`)
-    .join("");
-
   const flagCounts = facet("flags", (s, posts) => posts.flatMap((p) => p.flags));
   const flags = FLAG_ORDER.filter((f) => flagCounts.has(f) || S.flags.includes(f)).concat([...flagCounts.keys()].filter((f) => !FLAG_ORDER.includes(f)));
   $("#flagList").innerHTML = flags
@@ -450,7 +442,6 @@ function renderActive() {
   for (const w of S.wbs) chips.push(["wbs", w, DB.wbMap[w]?.name || w]);
   for (const f of S.fish) chips.push(["fish", f, f]);
   for (const f of S.flags) chips.push(["flags", f, f]);
-  for (const t of S.tod) chips.push(["tod", t, (TOD.find(([k]) => k === t) || [, t])[1]]);
   for (const c of S.countries || []) chips.push(["countries", c, (COUNTRY_INFO.get(c) || ["", c])[1]]);
   $("#active").innerHTML = chips.map(([k, v, l]) => `<button class="chip on" data-rm="${k}" data-v="${esc(v)}">${esc(l)} ✕</button>`).join("");
 }
@@ -509,7 +500,7 @@ function render(keepShown) {
   lastRes = compute();
   renderFacets();
   renderActive();
-  $("#reset").disabled = !(postFiltersActive() || S.wbs.length || S.level || S.favOnly || S.noteOnly);
+  $("#reset").disabled = !(postFiltersActive() || S.wbs.length || S.level);
   const tab = S.tab;
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   const cafeMode = tab === "cafe";
@@ -594,6 +585,7 @@ function renderCafe() {
   const now = Date.now();
   let total = 0, html = "";
   for (const g of CAFE.groups) {
+    if (shortName(g.name) === "штрафной пруд") continue;
     if (waters.length && !waters.includes(shortName(g.name))) continue;
     const orders = g.orders.filter(o => o.expires > now &&
       (!S.fish.length || S.fish.some(f => norm(f) === norm(o.fish))) &&
@@ -1039,6 +1031,41 @@ function toggleFav(id) {
 }
 
 let CFG = { collector: false };
+let dbHistory = [];
+try {
+  const saved = JSON.parse(localStorage.getItem("fp.dbHistory"));
+  if (Array.isArray(saved)) dbHistory = saved.filter(x => x && x.date).slice(0, 10);
+} catch {}
+
+function recordDatabase(db) {
+  if (!db.generatedAt || dbHistory[0]?.date === db.generatedAt) return;
+  const posts = db.spots.reduce((sum, spot) => sum + spot.posts.length, 0);
+  dbHistory.unshift({ date: db.generatedAt, spots: db.spots.length, posts });
+  dbHistory = dbHistory.slice(0, 10);
+  try { localStorage.setItem("fp.dbHistory", JSON.stringify(dbHistory)); } catch {}
+  if ($("#changes").open) showHistory();
+}
+
+function showHistory() {
+  const count = (value, previous) => {
+    const delta = value - previous;
+    return value.toLocaleString("ru-RU") + (delta ? ` (${delta > 0 ? "+" : ""}${delta})` : "");
+  };
+  $("#dbHistory").replaceChildren(...dbHistory.map((row, i) => {
+    const prev = dbHistory[i + 1] || row;
+    const entry = document.createElement("li");
+    const time = document.createElement("small");
+    time.textContent = new Date(row.date).toLocaleString("ru-RU");
+    entry.append(time, document.createElement("br"),
+      `Точек: ${count(row.spots, prev.spots)} · Постов: ${count(row.posts, prev.posts)}`);
+    return entry;
+  }));
+}
+
+$("#updates").addEventListener("click", () => {
+  showHistory();
+  $("#changes").showModal();
+});
 const BTN_TEXT = { refresh: "Обновить базу", publish: "Опубликовать" };
 
 async function runTask(url, btnId, quiet = false) {
@@ -1056,6 +1083,10 @@ async function runTask(url, btnId, quiet = false) {
     try {
       const st = await (await fetch("/api/status", { cache: "no-store" })).json();
       const lastLine = st.log.trim().split("\n").pop() || "запуск…";
+      if (btnId === "refresh") {
+        $("#dbStatus").textContent = st.running ? "Обновляем базу…" : !st.ok ? lastLine :
+          st.result === "current" ? "База актуальна" : "База обновлена";
+      }
       if (st.running) {
         b.disabled = true;
         b.textContent = busy;
@@ -1098,6 +1129,10 @@ async function appStatus() {
   $("#stamp").title = "FishPoint " + st.version;
   const label = "v" + st.version + (st.state === "dev" ? " dev" : "");
   $("#appVersion").textContent = label;
+  const states = { dev: "режим разработки", current: "последняя версия", checking: "проверяем обновления…",
+    downloading: "скачиваем обновление…", ready: `версия ${st.latest} готова к установке`,
+    error: "не удалось обновить приложение", off: "автообновление отключено" };
+  $("#versionStatus").textContent = "FishPoint " + st.version + " · " + (states[st.state] || "ожидаем проверки");
   document.title = "FishPoint " + label + " — точки клёва РР4";
   const b = $("#appUpdate");
   if (st.state === "ready") {
@@ -1123,7 +1158,6 @@ $("#q").addEventListener("input", (e) => {
 });
 $("#fishQ").addEventListener("input", (e) => { fishQuery = e.target.value; renderFacets(); });
 $("#lvl").addEventListener("input", (e) => { S.level = e.target.value; save(); render(); });
-for (const k of ["hasClip", "hasDepth", "favOnly", "noteOnly"]) $("#" + k).addEventListener("change", (e) => { S[k] = e.target.checked; save(); render(); });
 $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; save(); render(); });
 $("#period").addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -1189,8 +1223,6 @@ $("#filters").addEventListener("click", (e) => {
     render();
   }
   if (fl) { S.flags = toggleIn(S.flags, fl.dataset.flag); save(); render(); }
-  const td = e.target.closest("[data-tod]");
-  if (td) { S.tod = toggleIn(S.tod, td.dataset.tod); save(); render(); }
   const ct = e.target.closest("[data-country]");
   if (ct) { S.countries = toggleIn(S.countries || [], ct.dataset.country); save(); render(); }
 });
@@ -1256,7 +1288,6 @@ $("#grid").addEventListener("click", async (e) => {
     e.stopPropagation();
     toggleFav(f.dataset.fav);
     f.classList.toggle("on", favs.has(f.dataset.fav));
-    if (S.favOnly) render(true);
     return;
   }
   const c = e.target.closest(".card");
@@ -1737,7 +1768,6 @@ function applyUser(u) {
   if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
   if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
   if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
-  if (!Array.isArray(S.tod)) S.tod = [];
   for (const k of Object.keys(ME)) delete ME[k];
   Object.assign(ME, u.me || {});
   MAP.heat = !!u.heat;

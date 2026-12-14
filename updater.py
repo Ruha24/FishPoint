@@ -2,6 +2,8 @@ import gzip
 import hashlib
 import json
 import os
+import ssl
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -41,8 +43,20 @@ def local_version():
 
 def _get(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    context = ssl.create_default_context()
+    try:
+        import certifi
+    except ImportError:
+        pass  # Source installations can still use the system trust store.
+    else:
+        context.load_verify_locations(cafile=certifi.where())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=context) as r:
+            return r.read()
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, ssl.SSLCertVerificationError):
+            raise RuntimeError("Не удалось проверить сертификат сервера. Проверьте дату и время Windows, установите обновления системы или попробуйте другую сеть.") from exc
+        raise
 
 
 def remote_manifest():
