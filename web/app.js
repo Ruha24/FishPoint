@@ -55,7 +55,12 @@ function lsSet(k, v) {
 let favs = new Set(JSON.parse(localStorage.getItem("fp.favs") || "[]"));
 let notes = JSON.parse(localStorage.getItem("fp.notes") || "{}");
 const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], tod: [], days: 0, level: "", hasClip: false, hasDepth: false, favOnly: false, noteOnly: false, sort: "hot", view: "fish", countries: [], tab: "spots" };
-let S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("fp.filters") || "{}") };
+function restoreFilters(filters) {
+  const state = { ...DEFAULTS, ...filters };
+  state.wbs = Array.isArray(state.wbs) ? state.wbs.slice(-1) : [];
+  return state;
+}
+let S = restoreFilters(JSON.parse(localStorage.getItem("fp.filters") || "{}"));
 if (!Array.isArray(S.tod)) S.tod = [];
 let shown = PAGE;
 if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
@@ -84,7 +89,7 @@ async function load() {
   render();
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("wb")) {
-    S.wbs = h.get("wb").split(",").filter((w) => DB.wbMap[w]);
+    S.wbs = h.get("wb").split(",").filter((w) => DB.wbMap[w]).slice(-1);
     if (h.get("view") === "builds") S.tab = "builds";
     else { S.tab = "spots"; S.view = ["fish", "spots", "map"].includes(h.get("view")) ? h.get("view") : "fish"; }
     openFish = h.get("fish") ? DB.fishName(h.get("fish")) : null;
@@ -1177,7 +1182,12 @@ const toggleIn = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [..
 $("#filters").addEventListener("click", (e) => {
   const wb = e.target.closest("[data-wb]");
   const fl = e.target.closest("[data-flag]");
-  if (wb) { S.wbs = toggleIn(S.wbs, wb.dataset.wb); openFish = null; save(); render(); }
+  if (wb) {
+    S.wbs = S.wbs[0] === wb.dataset.wb ? [] : [wb.dataset.wb];
+    openFish = null;
+    save();
+    render();
+  }
   if (fl) { S.flags = toggleIn(S.flags, fl.dataset.flag); save(); render(); }
   const td = e.target.closest("[data-tod]");
   if (td) { S.tod = toggleIn(S.tod, td.dataset.tod); save(); render(); }
@@ -1723,7 +1733,7 @@ async function pushUser() {
 function applyUser(u) {
   favs = new Set(Array.isArray(u.favs) ? u.favs : []);
   notes = u.notes && typeof u.notes === "object" ? u.notes : {};
-  S = { ...DEFAULTS, ...(u.filters || {}) };
+  S = restoreFilters(u.filters);
   if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
   if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
   if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
