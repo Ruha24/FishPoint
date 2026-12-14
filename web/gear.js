@@ -35,7 +35,8 @@ const gear = (() => {
       const scan = p.rod?.[kind === "rod" ? "name" : kind] || "";
       const name = kind === "leader" && scan ? scan : value || scan;
       // Несколько одинаковых крючков требуют одной позиции в списке покупок.
-      const models = new Set((kind === "hook" ? name.split(/\s+\+\s+/) : [name]).map(key));
+      const model = kind === "line" ? name.replace(/,\s*[\d.,]+\s*мм.*$/i, "") : name;
+      const models = new Set((kind === "hook" ? model.split(/\s+\+\s+/) : [model]).map(key));
       const item = models.size === 1 ? lookup.get(kind + "|" + [...models][0]) : null;
       return { kind, label, name, item };
     });
@@ -44,11 +45,11 @@ const gear = (() => {
     const known = items.filter(Boolean);
     if (!known.length) return "Цена неизвестна";
     const sum = known.reduce((n, i) => n + Math.round(i.price * 100), 0) / 100;
-    return (known.length === slots.length ? "Итого" : "За " + known.length + " из " + slots.length) +
+    return (known.length === items.length ? "Итого" : "За " + known.length + " из " + items.length) +
       " · " + fmt.format(sum) + " серебра";
   }
   function quote(p) {
-    const rows = parts(p);
+    const rows = parts(p).filter(r => r.name && !/^[-—]$/.test(r.name));
     const html = rows.map(({label, name, item}) => {
       const price = item ? '<a href="' + url(item) + '" target="_blank" rel="noopener" title="Цена в серебре · RF4Map, ' +
         date + '">' + fmt.format(item.price) + '</a>' : '<span class="muted">—</span>';
@@ -73,7 +74,9 @@ const gear = (() => {
           esc(name ? name + " · без цены" : "Не учитывать") + '</option>' + options + '</select></label>';
       }).join("") + '<output></output>';
     const update = () => {
-      modal.querySelector("output").textContent = total([...modal.querySelectorAll("select")].map(s => catalog[s.value]));
+      const selected = [...modal.querySelectorAll("select")].map((s, i) =>
+        s.value ? catalog[s.value] : rows[i].name ? null : undefined);
+      modal.querySelector("output").textContent = total(selected.filter(x => x !== undefined));
     };
     modal.onchange = update;
     update();
