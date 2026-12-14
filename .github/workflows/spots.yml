@@ -2,7 +2,7 @@ name: FishPoint database
 
 on:
   schedule:
-    - cron: '0 3 * * *'  # 06:00 МСК
+    - cron: '7 * * * *'
   workflow_dispatch:
 
 concurrency:

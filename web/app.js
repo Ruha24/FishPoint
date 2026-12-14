@@ -72,7 +72,7 @@ if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
 if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
 let fishQuery = "";
 
-async function load() {
+async function load(applyLink = true) {
   try {
     const r = await fetch("/data/spots.json", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
@@ -92,6 +92,7 @@ async function load() {
   $("#stamp").textContent = "база от " + d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   buildStatic();
   render();
+  if (!applyLink) return;
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("wb")) {
     S.wbs = h.get("wb").split(",").filter((w) => DB.wbMap[w]).slice(-1);
@@ -1086,7 +1087,9 @@ const BTN_TEXT = { refresh: "Обновить базу", publish: "Опубли�
 async function runTask(url, btnId, quiet = false) {
   if (url) {
     try {
-      await fetch(url, { method: "POST" });
+      const response = await fetch(url, { method: "POST" });
+      if (!response.ok) throw new Error(response.status);
+      if (quiet && !(await response.json()).started) return;
     } catch {
       toast("FishPoint не запущен");
       return;
@@ -1116,7 +1119,7 @@ async function runTask(url, btnId, quiet = false) {
       }
       if (st.result === "current") { if (!quiet) toast("База уже актуальная", 3000); return; }
       toast(btnId === "publish" ? lastLine : "База обновлена", 4000);
-      if (btnId !== "publish") load();
+      if (btnId !== "publish") load(!quiet || !url);
     } catch {
       setTimeout(tick, 3000);
     }
@@ -1135,7 +1138,14 @@ async function initConfig() {
     if (S.tab === "cafe" && CAFE) renderCafe();
   }
   appStatus();
-  if (CFG.remote) runTask(null, "refresh", true);
+  if (CFG.remote) {
+    runTask(null, "refresh", true);
+    setInterval(() => {
+      if (!$("#refresh").disabled && !$("#publish").disabled) {
+        runTask("/api/refresh/shared", "refresh", true);
+      }
+    }, 15 * 60 * 1000);
+  }
 }
 
 async function appStatus() {

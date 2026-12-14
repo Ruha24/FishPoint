@@ -117,10 +117,14 @@ def run_task(fn, *a):
         state["running"] = False
 
 
+_task_lock = threading.Lock()
+
+
 def start_task(fn, *a):
-    if state["running"]:
-        return False
-    state["running"] = True
+    with _task_lock:
+        if state["running"]:
+            return False
+        state["running"] = True
     threading.Thread(target=run_task, args=(fn, *a), daemon=True).start()
     return True
 
@@ -288,6 +292,8 @@ class Handler(SimpleHTTPRequestHandler):
             from urllib.parse import parse_qs, urlparse
             ok = open_farmtrof(parse_qs(urlparse(self.path).query).get("page", ["points"])[0])
             return self.send_json({"ok": ok}, 200 if ok else 500)
+        if self.path == "/api/refresh/shared":
+            return self.send_json({"started": start_task(updater.update)})
         if self.path.startswith("/api/refresh"):
             start_task(scrape if COLLECTOR else updater.update)
             return self.send_json({"started": True})
