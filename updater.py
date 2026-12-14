@@ -43,8 +43,7 @@ def local_stats():
         return "", 0
 
 
-def _get(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+def _ssl_context():
     context = ssl.create_default_context()
     try:
         import certifi
@@ -52,13 +51,29 @@ def _get(url, timeout=30):
         pass  # Source installations can still use the system trust store.
     else:
         context.load_verify_locations(cafile=certifi.where())
+    return context
+
+
+def _get_with_headers(url, timeout=30, etag=None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+    if etag:
+        req.add_header("If-None-Match", etag)
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=context) as r:
-            return r.read()
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
+            return r.read(), r.headers
+    except urllib.error.HTTPError as exc:
+        if etag and exc.code == 304:
+            exc.close()
+            return None, exc.headers
+        raise
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, ssl.SSLCertVerificationError):
             raise RuntimeError("Не удалось проверить сертификат сервера. Проверьте дату и время Windows, установите обновления системы или попробуйте другую сеть.") from exc
         raise
+
+
+def _get(url, timeout=30):
+    return _get_with_headers(url, timeout)[0]
 
 
 def remote_manifest():

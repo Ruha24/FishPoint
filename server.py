@@ -8,6 +8,8 @@ import threading
 import time
 import urllib.request
 import webbrowser
+from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -42,6 +44,18 @@ if COLLECTOR:
 
 FT_URL = "https://rr4farmtrof.com/pages/points.php"
 FT_PAGES = {"points": FT_URL, "cafe": "https://rr4farmtrof.com/pages/cafe.php"}
+FT_CLOCK = "https://rr4farmtrof.com/assets/js/original-clock.js"
+
+
+def farmtrof_clock():
+    # Время даёт заголовок Date. Код с сайта не загружаем и не исполняем.
+    req = urllib.request.Request(FT_CLOCK, method="HEAD", headers={"Cache-Control": "no-cache"})
+    try:
+        with urllib.request.urlopen(req, timeout=5, context=updater._ssl_context()) as response:
+            stamp = parsedate_to_datetime(response.headers["Date"])
+            return {"utcMs": int(stamp.timestamp() * 1000)}
+    except (OSError, HTTPException, ValueError, TypeError, OverflowError):
+        return {"utcMs": None}
 
 
 def find_browser():
@@ -239,6 +253,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(state)
         if self.path.startswith("/api/app"):
             return self.send_json(appupdate.status)
+        if self.path == "/api/clock":
+            return self.send_json(farmtrof_clock())
         if self.path == "/api/cafe":
             return self.send_json(cafe.current())
         if self.path.startswith("/api/farmtrof/status"):
@@ -306,6 +322,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def make_server(port=PORT):
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    cafe.start()
     if updater.base_url():
         start_task(lambda log: updater.update(log=log))
     return srv
