@@ -1,5 +1,6 @@
 import json
 import os
+import select
 import shutil
 import socket
 import subprocess
@@ -205,6 +206,44 @@ def write_user(obj):
         os.replace(tmp, USER)
 
 
+class WindowSession:
+    """Edge может передать окно другому процессу и сразу завершить запускатель."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pages = 0
+        self.disconnected = None
+
+    def keep_alive(self, launched_at):
+        with self.lock:
+            if self.pages:
+                return True
+            # Первой загрузке нужно больше времени, чем переподключению при F5.
+            if self.disconnected is None:
+                return time.monotonic() - launched_at < 15
+            return time.monotonic() - self.disconnected < 5
+
+    def stream(self, handler):
+        with self.lock:
+            self.pages += 1
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.send_header("Cache-Control", "no-store")
+            handler.end_headers()
+            handler.wfile.write(b"retry: 1000\n\n")
+            # Закрытие страницы разрывает соединение даже при работающем в фоне Edge.
+            while not select.select([handler.connection], [], [], 10)[0]:
+                handler.wfile.write(b": keepalive\n\n")
+        except OSError:
+            pass
+        finally:
+            with self.lock:
+                self.pages -= 1
+                if not self.pages:
+                    self.disconnected = time.monotonic()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(WEB), **kw)
@@ -222,6 +261,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/api/window":
+            window = getattr(self.server, "window", None)
+            if window is None:
+                self.send_response(204)
+                self.end_headers()
+                return
+            return window.stream(self)
         if self.path.startswith("/data/spots.json"):
             f = DATA / "spots.json"
             if not f.exists():
