@@ -1,0 +1,698 @@
+{
+  "waters": {
+    "vyunok": [
+      [
+        "060",
+        null
+      ],
+      [
+        "075",
+        "Окунь"
+      ],
+      [
+        "031",
+        "Голавль"
+      ],
+      [
+        "040",
+        "Ёрш"
+      ]
+    ],
+    "komarinoe": [
+      [
+        "001",
+        "Ротан"
+      ],
+      [
+        "002",
+        "Линь"
+      ],
+      [
+        "031",
+        "Карась серебряный"
+      ],
+      [
+        "040",
+        "Лещ"
+      ]
+    ],
+    "losinoe": [
+      [
+        "075",
+        "rod"
+      ],
+      [
+        "001",
+        "method"
+      ],
+      [
+        "076",
+        "method"
+      ],
+      [
+        "064",
+        "rod"
+      ]
+    ],
+    "old_burg": [
+      [
+        "031",
+        "Лещ"
+      ],
+      [
+        "040",
+        "Лещ"
+      ],
+      [
+        "032",
+        "Амур белый"
+      ],
+      [
+        "100",
+        "Щука обыкновенная"
+      ]
+    ],
+    "belaya": [
+      [
+        "070",
+        null
+      ],
+      [
+        "076",
+        "Форель ручьевая"
+      ],
+      [
+        "080",
+        "Налим"
+      ],
+      [
+        "089",
+        "Форель ручьевая"
+      ]
+    ],
+    "kuori": [
+      [
+        "061",
+        null
+      ],
+      [
+        "068",
+        null
+      ],
+      [
+        "062",
+        "Голец Куорский"
+      ],
+      [
+        "100",
+        "Щука обыкновенная"
+      ]
+    ],
+    "bear": [
+      [
+        "032",
+        "Амур белый"
+      ],
+      [
+        "033",
+        "Амур чёрный"
+      ],
+      [
+        "055",
+        "Карп зеркальный"
+      ],
+      [
+        "051",
+        "Карп голый"
+      ]
+    ],
+    "volkhov": [
+      [
+        "031",
+        "Угорь"
+      ],
+      [
+        "042",
+        "Синец"
+      ],
+      [
+        "062",
+        "Лосось ладожский"
+      ],
+      [
+        "080",
+        "Судак"
+      ]
+    ],
+    "donets": [
+      [
+        "010",
+        "Тарань"
+      ],
+      [
+        "031",
+        "Линь"
+      ],
+      [
+        "035",
+        "Вырезуб"
+      ],
+      [
+        "055",
+        "Амур белый"
+      ]
+    ],
+    "sura": [
+      [
+        "021",
+        "Толстолобик белый"
+      ],
+      [
+        "062",
+        "Жерех"
+      ],
+      [
+        "080",
+        "Судак"
+      ],
+      [
+        "069",
+        "Сом"
+      ]
+    ],
+    "ladoga": [
+      [
+        "072",
+        null
+      ],
+      [
+        "085",
+        null
+      ],
+      [
+        "092",
+        null
+      ],
+      [
+        "062",
+        "Лосось ладожский"
+      ]
+    ],
+    "amber": [
+      [
+        "050",
+        null
+      ],
+      [
+        "052",
+        "Карп зеркальный"
+      ],
+      [
+        "055",
+        "Карп голый"
+      ],
+      [
+        "051",
+        "Карп рамчатый"
+      ]
+    ],
+    "archipelago": [
+      [
+        "062",
+        "Лосось атлантический"
+      ],
+      [
+        "080",
+        "Судак"
+      ],
+      [
+        "081",
+        "Палия обыкновенная"
+      ],
+      [
+        "086",
+        "Налим"
+      ]
+    ],
+    "ahtuba": [
+      [
+        "033",
+        "Амур белый"
+      ],
+      [
+        "057",
+        "Осётр русский"
+      ],
+      [
+        "069",
+        "Сом"
+      ],
+      [
+        "084",
+        "Сом"
+      ]
+    ],
+    "copper": [
+      [
+        "013",
+        null
+      ],
+      [
+        "036",
+        null
+      ],
+      [
+        "037",
+        null
+      ],
+      [
+        "038",
+        null
+      ]
+    ],
+    "tunguska": [
+      [
+        "076",
+        "Форель ручьевая"
+      ],
+      [
+        "089",
+        "Горбуша"
+      ],
+      [
+        "084",
+        "Таймень"
+      ],
+      [
+        "093",
+        "Горбуша"
+      ]
+    ],
+    "yama": [
+      [
+        "071",
+        "Микижа"
+      ],
+      [
+        "090",
+        "Кунджа"
+      ],
+      [
+        "067",
+        "Кета"
+      ],
+      [
+        "094",
+        "Нерка"
+      ]
+    ],
+    "norway": [
+      [
+        "111",
+        null
+      ],
+      [
+        "110",
+        null
+      ],
+      [
+        "088",
+        null
+      ],
+      [
+        "115",
+        "rod"
+      ]
+    ]
+  },
+  "kits": {
+    "001": {
+      "title": "Маховая ловля",
+      "level": 1,
+      "rod": "TeleStick TL13",
+      "reel": null,
+      "line": "Super Line - 8.5lb",
+      "price": 27
+    },
+    "002": {
+      "title": "Маховая ловля",
+      "level": 12,
+      "rod": "Belmor Pole 7",
+      "reel": null,
+      "line": "Mono Original - 18lb",
+      "price": 413
+    },
+    "010": {
+      "title": "Болонская ловля",
+      "level": 22,
+      "rod": "Sensiv Bolognese II SB13",
+      "reel": "Lagoon 3000S",
+      "line": "Super Line - 10lb",
+      "price": 291
+    },
+    "013": {
+      "title": "Болонская ловля",
+      "level": 29,
+      "rod": "Master Bolognese 800",
+      "reel": "Evia 6000",
+      "line": "Heavy Line 62LB",
+      "price": 19500
+    },
+    "021": {
+      "title": "Матчевая ловля",
+      "level": 20,
+      "rod": "Fortuna Match M140MH",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "Mono Original - 55LB",
+      "price": 4900
+    },
+    "031": {
+      "title": "Фидер",
+      "level": 12,
+      "rod": "Comfort FD390",
+      "reel": "Lagoon 3000S",
+      "line": "Hybrid - 22LB",
+      "price": 398
+    },
+    "032": {
+      "title": "Фидер",
+      "level": 18,
+      "rod": "Fortuna Feeder FD420",
+      "reel": "Titan 8000",
+      "line": "Mono Original - 55LB",
+      "price": 2500
+    },
+    "033": {
+      "title": "Фидер",
+      "level": 20,
+      "rod": "Impuls FD450",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "Mono Original - 55LB",
+      "price": 4400
+    },
+    "035": {
+      "title": "Фидер",
+      "level": 24,
+      "rod": "Bunessan FF130H",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "HiPower Braid 50LB",
+      "price": 6500
+    },
+    "036": {
+      "title": "Фидер",
+      "level": 29,
+      "rod": "Fortuna Feeder FD420",
+      "reel": "Gold 60s",
+      "line": "Heavy Line 38LB",
+      "price": 2700
+    },
+    "037": {
+      "title": "Фидер",
+      "level": 29,
+      "rod": "Impuls FD450",
+      "reel": "Natora 6000",
+      "line": "Heavy Line 48LB",
+      "price": 5300
+    },
+    "038": {
+      "title": "Фидер",
+      "level": 29,
+      "rod": "Wingate FF130XH",
+      "reel": "Evia 6000",
+      "line": "Heavy Line 80LB",
+      "price": 7700
+    },
+    "040": {
+      "title": "Пикер",
+      "level": 12,
+      "rod": "Impuls P300",
+      "reel": "Lagoon 3000S",
+      "line": "Hybrid - 22LB",
+      "price": 980
+    },
+    "042": {
+      "title": "Пикер",
+      "level": 24,
+      "rod": "Bunessan Picker PF88H",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "HiPower Braid 50LB",
+      "price": 6200
+    },
+    "050": {
+      "title": "Карповая ловля",
+      "level": 18,
+      "rod": "Classic Model Carp 360XH",
+      "reel": "Titan 8000",
+      "line": "DevilBraid - 34LB",
+      "price": 3195
+    },
+    "051": {
+      "title": "Карповая ловля",
+      "level": 24,
+      "rod": "Classic Model Carp 360XH",
+      "reel": "Caliber 80 SLC",
+      "line": "Heavy line 62LB",
+      "price": 7500
+    },
+    "052": {
+      "title": "Карповая ловля",
+      "level": 20,
+      "rod": "Persey CP110",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "Mono Original - 55LB",
+      "price": 4500
+    },
+    "055": {
+      "title": "Карповая ловля",
+      "level": 20,
+      "rod": "Fortuna Carp 360XH",
+      "reel": "Narga 8000",
+      "line": "HiPower Braid 100LB",
+      "price": 5600
+    },
+    "057": {
+      "title": "Карповая ловля",
+      "level": 32,
+      "rod": "Legacy Ti 13-4.50",
+      "reel": "Turion SW 30000",
+      "line": "DevilBraid - 160LB",
+      "price": 77000
+    },
+    "060": {
+      "title": "Спиннинг",
+      "level": 8,
+      "rod": "Corona S66H",
+      "reel": "Lagoon 3000S",
+      "line": "Super Line - 12lb",
+      "price": 224
+    },
+    "061": {
+      "title": "Троллинг",
+      "level": 16,
+      "rod": "Fortuna S68MH",
+      "reel": "Meteor 30s",
+      "line": "Hybrid - 28LB",
+      "price": 1250
+    },
+    "062": {
+      "title": "Спиннинг",
+      "level": 20,
+      "rod": "Aeros SP68MH",
+      "reel": "Caliber HSV 80 SLC",
+      "line": "Mono Original - 55LB",
+      "price": 4800
+    },
+    "064": {
+      "title": "Спиннинг",
+      "level": 32,
+      "rod": "Ultima S-M100HH",
+      "reel": "Turion SW 8000",
+      "line": "HiPower Braid 100LB",
+      "price": 58000
+    },
+    "067": {
+      "title": "Спиннинг",
+      "level": 32,
+      "rod": "Ultima S-M88HH",
+      "reel": "Megara 8000",
+      "line": "HiPower Braid 80LB",
+      "price": 46500
+    },
+    "068": {
+      "title": "Троллинг",
+      "level": 16,
+      "rod": "Comfort SF60MH",
+      "reel": "Adriatica 5000S",
+      "line": "Hybrid - 35LB",
+      "price": 801
+    },
+    "069": {
+      "title": "Спиннинг",
+      "level": 32,
+      "rod": "Ultima S-M100HH",
+      "reel": "Turion SW 30000",
+      "line": "HIPower Braid 320LB",
+      "price": 84000
+    },
+    "070": {
+      "title": "Спиннинг",
+      "level": 12,
+      "rod": "Linear S68ML",
+      "reel": "Lagoon 3000S",
+      "line": "Power Carbon 13LB",
+      "price": 752
+    },
+    "071": {
+      "title": "Спиннинг",
+      "level": 20,
+      "rod": "Inspiration S78ML",
+      "reel": "Meteor 30s",
+      "line": "Power Braid 30LB",
+      "price": 1897
+    },
+    "072": {
+      "title": "Спиннинг",
+      "level": 26,
+      "rod": "Pulse SPF66ML",
+      "reel": "Meteor 30s",
+      "line": "Power Braid 30LB",
+      "price": 4952
+    },
+    "075": {
+      "title": "Спиннинг",
+      "level": null,
+      "rod": "Arrow S60L",
+      "reel": "Hydra Smart 2 25S",
+      "line": "Hybrid - 16LB",
+      "price": 315
+    },
+    "076": {
+      "title": "Спиннинг",
+      "level": 20,
+      "rod": "Mechta SM70UL",
+      "reel": "Corsair 10S",
+      "line": "DevilBraid - 12LB",
+      "price": 3370
+    },
+    "080": {
+      "title": "Кастинг",
+      "level": 18,
+      "rod": "Vision CST C66MH",
+      "reel": "Zodiac 500-R2 L-CTR",
+      "line": "Power Braid 26LB",
+      "price": 2594
+    },
+    "081": {
+      "title": "Кастинг",
+      "level": 24,
+      "rod": "Versa CF77M",
+      "reel": "ZM-4 Z40",
+      "line": "Ultra Braid 36 LB",
+      "price": 8826
+    },
+    "084": {
+      "title": "Кастинг",
+      "level": 32,
+      "rod": "Ultima CST-M100HH",
+      "reel": "Rocket Jet SG80",
+      "line": "HiPower Braid 320LB",
+      "price": 58000
+    },
+    "085": {
+      "title": "Кастинг",
+      "level": 26,
+      "rod": "Pulse CF66ML",
+      "reel": "Pillar 2 TPC-R-HS",
+      "line": "Power Braid 26LB",
+      "price": 9435
+    },
+    "086": {
+      "title": "Кастинг",
+      "level": 32,
+      "rod": "Ultima CST-M61L",
+      "reel": "Phantom Super LWC20",
+      "line": "Power Braid 30LB",
+      "price": 47000
+    },
+    "088": {
+      "title": "Кастинг",
+      "level": 28,
+      "rod": "Vexillar CST-F66L",
+      "reel": "Phantom Super LWC20",
+      "line": "Power Braid 30LB",
+      "price": 37500
+    },
+    "089": {
+      "title": "Кастинг",
+      "level": 20,
+      "rod": "Mechta CSTM70UL",
+      "reel": "Thunderbolt SSP HS-R",
+      "line": "Power Braid 20LB",
+      "price": 4255
+    },
+    "090": {
+      "title": "Кастинг",
+      "level": 28,
+      "rod": "Legend CF66UL",
+      "reel": "Pillar 2 TPC-R-HS",
+      "line": "Power Braid 26LB",
+      "price": 10876
+    },
+    "092": {
+      "title": "Кастинг",
+      "level": 28,
+      "rod": "Vexillar CST-F70UL",
+      "reel": "Pillar 2 TPC-R-HS",
+      "line": "Power Braid 26LB",
+      "price": 17225
+    },
+    "093": {
+      "title": "Кастинг",
+      "level": 32,
+      "rod": "Ultima CST-M60UL",
+      "reel": "Jet-Bullet LP HS-R",
+      "line": "Power Braid 26LB",
+      "price": 27930
+    },
+    "094": {
+      "title": "Кастинг",
+      "level": 32,
+      "rod": "Ultima CST-M60UL",
+      "reel": "Pillar 2 TPC-R-HS",
+      "line": "Power Braid 26LB",
+      "price": 25728
+    },
+    "100": {
+      "title": "Джерковая ловля",
+      "level": 24,
+      "rod": "Fortuna Jerk J60XH",
+      "reel": "ZM-4 Z50",
+      "line": "HiPower Braid 50LB",
+      "price": 6400
+    },
+    "110": {
+      "title": "Пилкерная ловля",
+      "level": null,
+      "rod": "7 Seas 88-120420",
+      "reel": "Hamra C-LW 30",
+      "line": "HiPower Braid 130LB",
+      "price": 10000
+    },
+    "111": {
+      "title": "Пилкерная ловля",
+      "level": null,
+      "rod": "Ocean Queen 86-160420",
+      "reel": "Rigal 20 2S",
+      "line": "HiPower Braid 130LB",
+      "price": 16500
+    },
+    "115": {
+      "title": "Пилкерная ловля",
+      "level": null,
+      "rod": "Poseidon Mega Pirk 90340",
+      "reel": "Turion SW 30000",
+      "line": "HIPower Braid 240LB",
+      "price": 76000
+    }
+  }
+}

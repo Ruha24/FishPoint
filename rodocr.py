@@ -1,4 +1,4 @@
-"""Удочка, катушка и тест со скриншотов снасти в постах ФармТрофа.
+"""Удочка, катушка и тест со скриншотов снасти в постах ФармТрофа и RF4Map.
 
 На скриншоте снасти из игры видно удилище (производитель и модель), его тип и тест,
 катушку. В тексте поста этого нет, поэтому фото читаются встроенным в Windows
@@ -163,7 +163,7 @@ def reparse(state):
         if rec.get("rod"):
             continue
         for t in rec.get("texts", []):
-            rod = parse(t)
+            rod = catalog_rig(t) if rec.get("source") == "rf4map" else parse(t)
             if rod:
                 rec["rod"] = rod
                 rec["done"] = True
@@ -182,6 +182,8 @@ def catalog_key(value):
     value = value.replace("b1ack", "black").replace("pигe fcarbon", "pure fcarbon")
     value = value.replace("lndiana", "indiana").replace("lnferno", "inferno")
     value = value.replace("m1 oohh", "m100hh")
+    value = value.replace("model oпe", "model one").replace("vvingate", "wingate")
+    value = value.replace("h00ks", "hooks").replace("b100dy", "bloody")
     value = re.sub(r"([зб])(?=[o0]{2}[тm]\b)", lambda m: "3" if m[1]=="з" else "6", value)
     value = re.sub(r"(\d)[o0]{2}[тm]\b", r"\g<1>00m", value)
     value = re.sub(r"(?<=\d)т\b", "m", value)
@@ -195,7 +197,7 @@ def catalog():
     if not path.exists():
         return result
     for kind, _, brand, models in json.loads(path.read_text(encoding="utf-8"))["series"]:
-        for model, _price in models:
+        for model, _price, *_ in models:
             name = brand + " " + model
             for label in (name, model):
                 key = catalog_key(label)
@@ -218,6 +220,33 @@ def equipment(rod, lines):
         if match and match[0] in ("line", "leadcore", "leader", "hook", "reel"):
             rod.setdefault(*match)
     return rod
+
+
+def catalog_rig(text):
+    """Принимаем только однозначно опознанные снасти с одного снимка RF4Map."""
+    if not any(mark in text for mark in RIG_MARKS):
+        return None
+    fields = {}
+    for line in text.splitlines():
+        match = catalog().get(catalog_key(line))
+        if match:
+            kind, name = match
+            fields.setdefault(kind, set()).add(name)
+    kit = {k: next(iter(names)) for k, names in fields.items() if len(names) == 1}
+    if "rod" not in kit:
+        return None
+    kit["name"] = kit.pop("rod")
+    if "reel" in fields and "reel" not in kit:
+        return None
+    if "reel" not in kit and "маховое" in text.lower():
+        kit["type"] = "Маховое"
+    if not any(k in kit for k in ("line", "reel", "hook", "leadcore", "leader")):
+        return None
+    if "leader" not in fields:
+        leader = re.search(r"(плет[её]ный шнур|нейлон|флюорокарбон)\s+(\d+(?:[.,]\d+)?)\s*кг\b", text, re.I)
+        if leader:
+            kit["leader"] = leader[0].strip()
+    return kit
 
 
 def parse(text):
@@ -294,7 +323,7 @@ def save(d):
 
 def queue(state):
     spots = json.loads(SPOTS.read_text(encoding="utf-8"))["spots"]
-    posts = [p for s in spots for p in s["posts"] if p.get("source") == "farmtrof" and p.get("media")]
+    posts = [p for s in spots for p in s["posts"] if p.get("source") in ("farmtrof", "rf4map") and p.get("media")]
     posts.sort(key=lambda p: p.get("date") or "", reverse=True)
     return [p for p in posts if not state["posts"].get(p["id"], {}).get("done")]
 
@@ -315,10 +344,15 @@ def run(minutes, log=print):
             if time.time() > deadline:
                 break
             rec = state["posts"].setdefault(p["id"], {"checked": 0})
+            rec["source"] = p["source"]
             failed = False
             for url in p["media"][rec["checked"]:]:
                 if time.time() > deadline:
                     break
+                if p["source"] == "rf4map":
+                    if not url.startswith("/media/"):
+                        continue
+                    url = "https://rf4-map.ru" + url
                 # у каждого фото свой файл: распознавание может ещё держать прошлый
                 img = tmpdir / f"{read}.jpg"
                 try:
@@ -344,7 +378,7 @@ def run(minutes, log=print):
                 streak = 0
                 rec["checked"] += 1
                 read += 1
-                rod = parse(text)
+                rod = catalog_rig(text) if p["source"] == "rf4map" else parse(text)
                 if not rod and is_rig_screen(text):
                     rec.setdefault("texts", []).append(text[:4000])   # перечитаем, когда разбор станет лучше
                 time.sleep(PAUSE)

@@ -166,7 +166,7 @@ def rf4_from_previous(prev):
 
 
 def attach_rods(spot_list):
-    """Удочка со скриншота снасти (rodocr.py → rods.json) в посты ФармТрофа.
+    """Удочка со скриншота снасти (rodocr.py → rods.json) в посты обоих источников.
 
     Одна модель, прочитанная с разными ошибками, сводится к самому частому написанию."""
     import difflib
@@ -223,6 +223,11 @@ def attach_rods(spot_list):
                 if p["id"] in prev:
                     p["rod"] = prev[p["id"]]
                     n += 1
+                continue
+            if p.get("source") == "rf4map":
+                # Точная модель из каталога, не объединяем похожие артикулы.
+                p["rod"] = rod
+                n += 1
                 continue
             out = {"name": canon.get(("name", rodocr.name_key(rod["name"])), rod["name"])}
             for k in ("type", "test", "line", "leadcore", "leader", "hook"):
