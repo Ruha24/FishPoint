@@ -48,15 +48,41 @@ const postDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
 let clockOffset = 0;
+// Один реальный час соответствует игровым суткам.
+const gameMinutes = ms => (ms % 3600000) / 2500;
 function gameTime(ms) {
-  // Как на ФармТрофе, в начале каждого реального часа начинается новый игровой день.
-  const minutes = Math.floor((ms % 3600000) / 2500);
+  const minutes = Math.floor(gameMinutes(ms));
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+function lakeLight(hour) {
+  const fade = (start, end) => {
+    const t = Math.max(0, Math.min(1, (hour - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  };
+  // Днём непрозрачный верхний слой скрывает смену рассвета на закат.
+  return {
+    morning: fade(4, 6) * (1 - fade(11, 13)),
+    evening: fade(13, 15) * (1 - fade(19.5, 22)),
+    day: fade(6, 10) * (1 - fade(17, 19.5)),
+    phase: hour < 4 || hour >= 22 ? "Ночь" : hour < 7 ? "Рассвет" :
+      hour < 10 ? "Утро" : hour < 17 ? "День" : hour < 18.5 ? "Вечер" : "Закат",
+  };
+}
+function updateLandscape(ms) {
+  const light = lakeLight(gameMinutes(ms) / 60);
+  if ($("#lightPhase").textContent !== light.phase) $("#lightPhase").textContent = light.phase;
+  if (document.documentElement.dataset.scene !== "game") return;
+  for (const key of ["morning", "evening", "day"]) {
+    const layer = $("#" + key + "Light");
+    const opacity = String(+light[key].toFixed(5));
+    if (layer.style.opacity !== opacity) layer.style.opacity = opacity;
+  }
 }
 function updateClocks() {
   const now = Date.now() + clockOffset;
   $("#mskClock").textContent = moscowClock.format(now);
   $("#gameClock").textContent = gameTime(now);
+  updateLandscape(now);
 }
 async function syncClocks() {
   const start = Date.now();
@@ -885,8 +911,8 @@ function buildKey(p) {
   if (!(p.rod?.name || vtext(p, "rod"))) return null;
   if (!buildKeys.has(p)) {
     const names = gear.parts(p).map(r => norm(r.name.trim()));
-    const specified = name => name && !/^(?:-|—|на скрине|не указано)$/.test(name);
-    const valid = specified(names[0]) && names.slice(1).some(specified);
+    const specified = name => name && !/^(?:[-–—?]+|на скрине|не указан[ао]?|нет|без катушки|не ставится)$/.test(name);
+    const valid = specified(names[0]) && specified(names[1]);
     buildKeys.set(p, valid ? JSON.stringify(names) : null);
   }
   return buildKeys.get(p);
@@ -904,7 +930,24 @@ function resetBuildFilters() {
   BF = { rod: "", model: "", rig: "", lead: "" };
   try { localStorage.removeItem("fp.bfilter"); } catch {}
 }
-const rodOf = (p) => ROD_NAME[vtext(p, "method")] || vtext(p, "method") || p.rod?.type || "";
+const ROD_METHOD = {
+  "Маховое": "Маховая ловля", "Матчевое": "Матчевая ловля", "Болонское": "Болонская ловля",
+  "Карповое": "Карповая ловля", "Джерковое": "Джерковая ловля", "Кастинговое": "Кастинг",
+  "Пилкерное": "Пилкерная ловля", "Морское донное": "Морская донная ловля",
+  "Сподовое": "Сподовое удилище", "Маркерное": "Маркерное удилище",
+};
+function buildMethod(p) {
+  const type = gear.match("rod", rodModel(p) || "")?.rodType || p.rod?.type;
+  return ROD_METHOD[type] || type || vtext(p, "method") || "Вид ловли не указан";
+}
+function methodGroup(title) {
+  if (["Фидер", "Пикер", "Карповая ловля", "Сподовое удилище", "Маркерное удилище"].includes(title)) return "Донка / фидер / карп";
+  if (["Маховая ловля", "Матчевая ловля", "Болонская ловля"].includes(title)) return "Поплавок";
+  if (["Кастинг", "Джерковая ловля", "Троллинг"].includes(title)) return "Спиннинг";
+  if (title === "Пилкерная ловля") return "Морская в отвес";
+  return ROD_NAME[title] || title;
+}
+const rodOf = p => methodGroup(vtext(p, "method") || buildMethod(p));
 const rigOf = (p) => { const r = vtext(p, "rig"); return /^на скрине$/i.test(r) ? "" : r; };
 function leadKg(p) {
   const t = vtext(p, "leader") || p.rod?.leader || "";
@@ -953,22 +996,31 @@ function buildIndex() {
       const k = buildKey(p);
       if (!k || !buildPasses(p)) continue;
       let b = idx.get(k);
-      if (!b) idx.set(k, (b = { key: k, items: [], spots: new Map(), last: 0 }));
-      b.items.push({ p, s });
+      if (!b) idx.set(k, (b = { key: k, items: [], spots: new Map() }));
+      const item = { p, s };
+      b.items.push(item);
       b.spots.set(s.id, (b.spots.get(s.id) || 0) + 1);
-      if (p._ts > b.last) b.last = p._ts;
+      if (!b.latest || p._ts > b.latest.p._ts) b.latest = item;
     }
-  }
-  const now = Date.now();
-  for (const b of idx.values()) {
-    const posts = b.items.map((x) => x.p);
-    b.hot = hotScore(posts, now);
   }
   return idx;
 }
+// Сначала самая доступная группа. Внутри неё цены тоже идут по возрастанию.
+function byMethodAndPrice(list) {
+  const groups = new Map();
+  for (const kit of list.sort((a, b) => a.price - b.price)) {
+    if (!groups.has(kit.title)) groups.set(kit.title, []);
+    groups.get(kit.title).push(kit);
+  }
+  return [...groups.values()].flat();
+}
 function sortedBuilds() {
   const list = [...buildIndex().values()];
-  return list.sort((a, b) => b.hot - a.hot || b.items.length - a.items.length);
+  for (const b of list) {
+    b.title = buildMethod(b.latest.p);
+    b.price = gear.price(b.latest.p);
+  }
+  return byMethodAndPrice(list);
 }
 function buildTitle(b) {
   return gear.parts(b.items[0].p).slice(0, 2).map(r => r.name).filter(Boolean);
@@ -976,12 +1028,11 @@ function buildTitle(b) {
 function buildCard(b) {
   const posts = b.items.map(x => x.p);
   const fish = speciesRank(posts);
-  const {p, s} = b.items.reduce((a, x) => x.p._ts > a.p._ts ? x : a);
-  const sub = [vtext(p, "method") || p.rod?.type, rigOf(p)].filter(Boolean).join(" · ");
+  const {p, s} = b.latest;
+  const method = buildMethod(p);
+  const sub = [method, rigOf(p)].filter(Boolean).join(" · ");
   const sources = [...new Set(posts.map(p => p.source === "farmtrof" ? "ФармТроф" : "RF4Map"))].join(" · ");
-  const missingReel = !p.rod?.reel && !vtext(p, "reel") && p.rod?.type !== "Маховое";
-  const missingLine = !p.rod?.line && !vtext(p, "line");
-  const detail = missingReel || missingLine ? "Часть снасти" : "";
+  const detail = !p.rod?.line && !vtext(p, "line") ? "Леска не указана" : "";
   const chip = sp => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">${esc(sp.waterbodyName)} <span class="coord">${esc(sp.coord || (sp.label === "unlocated" ? "без координат" : "кв. " + sp.label))}</span></button>`;
   const others = [...new Map(b.items.filter(x => x.s.coord && x.s.id !== s.id).map(x => [x.s.id, x.s])).values()]
     .sort((a,c) => b.spots.get(c.id) - b.spots.get(a.id));
@@ -996,7 +1047,7 @@ function buildCard(b) {
       `<span class="catch-fish">${cafePicture(f)}<span>${esc(f)}${n > 1 ? ` <span class="n">×${n}</span>` : ""}</span></span>`
     ).join("")}${!expanded && fish.length > 5 ? `<span class="muted">+${fish.length - 5}</span>` : ""}</div>` : '<span class="muted">Рыба не указана</span>'}
     ${spots ? `<div class="b-spots"><span class="other-spots">Другие точки с этой сборкой</span>${spots}</div>` : ""}
-    <div class="foot"><span>${b.items.length} ${plural(b.items.length, "пост", "поста", "постов")} · ${b.spots.size} ${plural(b.spots.size, "точка", "точки", "точек")}</span><span>${when(b.last)}</span></div>
+    <div class="foot"><span>${b.items.length} ${plural(b.items.length, "пост", "поста", "постов")} · ${b.spots.size} ${plural(b.spots.size, "точка", "точки", "точек")}</span><span>${when(p._ts)}</span></div>
   </article>`;
 }
 // В NEREST нет поля «водоём». У каждого совета хранится основание подбора.
@@ -1011,28 +1062,23 @@ function waterGuides(slug, skipFish = false) {
     if (!skipFish && S.fish.length && (!fish || !S.fish.includes(fish))) continue;
     const rod = gear.match("rod", kit.rod)?.name || kit.rod;
     if (BF.model && BF.model !== rod && BF.model !== kit.rod) continue;
-    if (BF.rod) {
-      const group = ["Фидер", "Пикер", "Карповая ловля"].includes(kit.title) ? "Донка / фидер / карп" :
-        ["Маховая ловля", "Матчевая ловля", "Болонская ловля"].includes(kit.title) ? "Поплавок" :
-        kit.title === "Пилкерная ловля" ? "Морская в отвес" : "Спиннинг";
-      if (BF.rod !== group && BF.rod !== kit.title) continue;
-    }
+    if (BF.rod && BF.rod !== methodGroup(kit.title) && BF.rod !== kit.title) continue;
     if (query.length) {
-      const text = norm([DB.wbMap[slug]?.name, "NEREST", id, kit.title, rod,
+      const text = norm([DB.wbMap[slug]?.name, "NEREST", id, kit.title, kit.stage, rod,
         kit.reel && (gear.match("reel", kit.reel)?.name || kit.reel), kit.line, fish].join(" "));
       if (!query.every(t => text.includes(t))) continue;
     }
     result.push({ ...kit, id, reason, fish });
   }
-  return result;
+  return byMethodAndPrice(result);
 }
 
 function guideCards(tips) {
   if (!tips.length) return "";
   return `<div class="b-bar">
     <h3 class="guide-title">Советы из гайда <a href="https://nerest-lab.com/tools/builds" target="_blank" rel="noopener">NEREST · potryasov ↗</a></h3>
-    <p class="hint">Стоимость сборки взята из гайда. Цены отдельных снастей указаны по RF4Map в серебре.</p>
-  </div>` + tips.map(({id, title, rod, reel, line, price, level, reason, fish}) => {
+    <p class="hint">Этап для каждого вида ловли определён FishPoint. Цена комплекта взята из гайда, цены снастей — из RF4Map.</p>
+  </div>` + tips.map(({id, title, stage, rod, reel, line, price, level, reason, fish}) => {
     const basis = fish ? `По рыбе · ${esc(fish)}` : reason === "rod" ? "По удилищу из постов" :
       reason === "method" ? "По виду ловли" : "Водоём указан в гайде";
     return `<aside class="guide">
@@ -1040,10 +1086,12 @@ function guideCards(tips) {
       <div class="guide-basis" title="${reason ? "Сборку для водоёма подобрал FishPoint" : "Водоём назван автором NEREST"}">
         ${fish ? cafePicture(fish) : ""}${basis}
       </div>
-      ${gear.guideRow("rod", rod)}
-      ${reel ? gear.guideRow("reel", reel) : '<div class="guide-pole">Маховая снасть без катушки</div>'}
-      ${gear.guideRow("line", line)}
-      <div class="gear-sum"><span>По гайду</span><b>${price.toLocaleString("ru-RU")} серебра</b></div>
+      <div class="guide-gear">
+        ${gear.guideRow("rod", rod)}
+        ${reel ? gear.guideRow("reel", reel) : '<div class="guide-pole">Маховая снасть без катушки</div>'}
+        ${gear.guideRow("line", line)}
+      </div>
+      <div class="gear-sum"><span class="guide-stage">${esc(stage)}</span><b title="Цена по гайду NEREST">${price.toLocaleString("ru-RU")} серебра</b></div>
     </aside>`;
   }).join("");
 }
@@ -1053,12 +1101,12 @@ function renderBuilds() {
   const recommendations = waterGuides(S.wbs[0]);
   const count = recommendations.length ? ` · NEREST <b>${recommendations.length}</b>` : "";
   $("#count").innerHTML = `${esc(name)}${count} · Из постов <b>${list.length}</b>`;
-  const hint = list.length ? '<div class="b-bar hint">Цены RF4Map в серебре. В сумму входят только позиции с известной ценой.</div>' : "";
+  const hint = list.length ? '<div class="b-bar hint">Только сборки с удилищем и катушкой. В сумму входят снасти с известной ценой по RF4Map.</div>' : "";
   const tips = guideCards(recommendations);
   const heading = tips && list.length ? '<h3 class="b-bar guide-title">Сборки из постов</h3>' : "";
   $("#grid").innerHTML = buildFilterHtml() + tips + heading + hint + list.slice(0, shown).map(buildCard).join("");
   $("#more").hidden = list.length <= shown;
-  if (!list.length && !tips) showEmpty("Сборок из постов нет", BF.rod || BF.model || BF.rig || BF.lead ? "Под выбранную удочку, оснастку и поводок сборок нет. Нажмите «Все» в одной из строк." : "Нет постов с описанием снасти. Попробуйте выбрать другой водоём или сбросить фильтры.");
+  if (!list.length && !tips) showEmpty("Сборок из постов нет", BF.rod || BF.model || BF.rig || BF.lead ? "Под выбранную удочку, оснастку и поводок сборок нет. Нажмите «Все» в одной из строк." : "Нет постов, где указаны и удилище, и катушка. Попробуйте выбрать другой водоём или сбросить фильтры.");
 }
 function renderBuildPosts() {
   const b = buildIndex().get(openBuild);
@@ -2197,8 +2245,39 @@ $("#grid").addEventListener("contextmenu", (e) => {
 });
 window.addEventListener("resize", () => { if (MAP.wb) mapFit(); });
 
+const appearance = $("#appearance");
+const themeForm = $("form", appearance);
+const defaultTheme = { cards: "inventory", scene: "game", panels: "classic" };
+function displayTheme(options) {
+  const theme = {};
+  for (const [key, fallback] of Object.entries(defaultTheme)) {
+    const choices = themeForm.elements.namedItem(key);
+    const value = [...choices].some(input => input.value === options?.[key]) ? options[key] : fallback;
+    choices.value = value;
+    document.documentElement.dataset[key] = value;
+    theme[key] = value;
+  }
+  updateLandscape(Date.now() + clockOffset);
+  return theme;
+}
+for (const pane of [$("main"), $("#filters")]) {
+  pane.addEventListener("scroll", () => {
+    pane.classList.toggle("scrolled", pane.scrollTop > 2);
+  }, { passive: true });
+}
+let savedTheme = displayTheme(defaultTheme);
+$("#themeButton").addEventListener("click", () => appearance.showModal());
+themeForm.addEventListener("change", () => displayTheme(Object.fromEntries(new FormData(themeForm))));
+$("#classicTheme").addEventListener("click", () => displayTheme({ cards: "classic", scene: "classic", panels: "classic" }));
+themeForm.addEventListener("submit", e => {
+  if (e.submitter?.value !== "save") return;
+  savedTheme = displayTheme(Object.fromEntries(new FormData(themeForm)));
+  pushUser();
+});
+appearance.addEventListener("close", () => displayTheme(savedTheme));
+
 function userSnapshot() {
-  return { v: 1, savedAt: new Date().toISOString(), favs: [...favs], notes, me: ME, filters: S, heat: !!MAP.heat };
+  return { v: 1, savedAt: new Date().toISOString(), favs: [...favs], notes, me: ME, filters: S, heat: !!MAP.heat, theme: savedTheme };
 }
 
 async function pushUser() {
@@ -2207,11 +2286,12 @@ async function pushUser() {
     const r = await fetch("/api/user", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(userSnapshot()) });
     if (!r.ok) throw new Error(r.status);
   } catch {
-    toast("Не удалось сохранить избранное и заметки в файл", 5000);
+    toast("Не удалось сохранить настройки и личные данные в файл", 5000);
   }
 }
 
 function applyUser(u) {
+  savedTheme = displayTheme(u.theme);
   favs = new Set(Array.isArray(u.favs) ? u.favs : []);
   notes = u.notes && typeof u.notes === "object" ? u.notes : {};
   S = restoreFilters(u.filters);
@@ -2234,6 +2314,7 @@ async function pullUser() {
   // При запуске показываем список водоёмов. Прямую ссылку на водоём обработает load().
   if (S.tab === "spots") S.wbs = [];
   userReady = true;
+  $("#themeButton").disabled = false;
   // файла ещё нет: переносим то, что было в браузере
   if (u && u.empty && (favs.size || Object.keys(notes).length || Object.keys(ME).length)) pushUser();
 }

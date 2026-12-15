@@ -38,6 +38,23 @@ TITLES = {
     "ДЖЕРКОВАЯ": "Джерковая ловля", "СПИННИНГОВАЯ": "Спиннинг",
     "КАСТИНГОВАЯ": "Кастинг", "МОРСКАЯ": "Пилкерная ловля",
 }
+STAGES = {
+    "Минимальная": "Старт",
+    "Начальная": "Начальный этап",
+    "Комфортная": "Средний этап",
+    "Продвинутая": "Продвинутый этап",
+    "Профессиональная": "Для профи",
+}
+
+
+def guide_stage(row):
+    name = row["name"].split()[0]
+    if name in STAGES:
+        return STAGES[name]
+    # У этих двух трофейных сборок с 28–29 уровня в названии нет этапа.
+    if (row["num"], name) in {("013", "Бонусная"), ("088", "Джиговая")}:
+        return "Продвинутый этап"
+    raise ValueError(f'Проверьте этап сборки {row["num"]} ({row["name"]})')
 
 
 def build(source):
@@ -61,7 +78,7 @@ def build(source):
         price = re.fullmatch(r"ЦЕНА СБОРКИ:\s*([\d ]+(?:,\d+)?)", row["priceText"])
         if not price:
             raise ValueError(f"Проверьте цену сборки {key}")
-        kit = {"title": title, "level": int(level[1]) if level else None}
+        kit = {"title": title, "stage": guide_stage(row), "level": int(level[1]) if level else None}
         for field in ("rod", "reel", "line"):
             item = " ".join(row[field + "Name"].split())
             if not item:

@@ -34,8 +34,17 @@ def refresh():
         list(pool.map(download, sorted(links)))
 
 
+def rod_type(data):
+    types = {prop["text"] for model in data["models"] for prop in model["properties"]
+             if prop["label"] == "Тип"}
+    if len(types) != 1:
+        raise ValueError(f'Проверьте тип удилищ {data["brandName"]} {data["name"]}')
+    return types.pop()
+
+
 def build():
     series = []
+    rod_types = {}
     for path in sorted(CACHE.glob("*.html")):
         payload = scraper.rsc_payload(path.read_text(encoding="utf-8"))
         match = re.search(r'"placeholderKey":"([^"]+)","series":', payload)
@@ -55,9 +64,12 @@ def build():
                 models.append([item["name"], price, image[1] if image else None])
         if models:
             series.append([kind, path.stem, data["brandName"], models])
+            if kind == "rod":
+                rod_types[path.stem] = rod_type(data)
     if not set(KINDS.values()).union({"leader", "leadcore"}) <= {s[0] for s in series}:
         raise RuntimeError("Неполный каталог магазина")
-    result = {"date": datetime.now(timezone(timedelta(hours=3))).date().isoformat(), "series": series}
+    result = {"date": datetime.now(timezone(timedelta(hours=3))).date().isoformat(),
+              "series": series, "rodTypes": rod_types}
     tmp = OUTPUT.with_suffix(".tmp")
     tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUTPUT)

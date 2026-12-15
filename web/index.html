@@ -6,6 +6,7 @@
 <title>FishPoint — точки клёва РР4</title>
 <link rel="icon" href="icon.ico" sizes="any">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="appearance.css">
 </head>
 <body>
 <header class="top">
@@ -24,6 +25,12 @@
       <div>Игра <time id="gameClock">--:--</time></div>
     </div>
     <span id="stamp">—</span>
+    <button id="themeButton" class="btn ghost" aria-haspopup="dialog" aria-label="Оформление" title="Оформление" disabled>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M12 3a9 9 0 1 0 0 18c2.6 0 2.9-2 1.7-3.5S13.6 14 16 14h2c5.8 0 3.6-11-6-11Z"/>
+        <g fill="currentColor" stroke="none"><circle cx="7" cy="12" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="14" cy="7.5" r="1.4"/><circle cx="17.5" cy="10" r="1.4"/></g>
+      </svg><span>Оформление</span>
+    </button>
     <button id="updates" class="btn ghost" aria-haspopup="dialog">Обновления</button>
     <button id="appUpdate" class="btn primary" hidden>Обновить приложение</button>
     <button id="farmtrof" class="btn ghost" hidden title="Открыть ФармТроф в отдельном окне: точки, которые вы там просмотрите, сохранятся в FishPoint">ФармТроф <span id="ftCount" class="n"></span></button>
@@ -32,6 +39,36 @@
     <button id="publish" class="btn ghost" hidden title="Выложить текущую базу в GitHub Releases: у всех пользователей она обновится сама">Опубликовать</button>
   </div>
 </header>
+<dialog id="appearance" aria-labelledby="appearanceTitle">
+  <form method="dialog">
+    <div class="bar"><strong id="appearanceTitle">Оформление</strong>
+      <button value="cancel" aria-label="Отменить и закрыть" class="linkbtn">Отмена</button>
+    </div>
+    <fieldset>
+      <legend>Карточки сборок</legend>
+      <label><input type="radio" name="cards" value="inventory"><i></i>Инвентарь</label>
+      <label><input type="radio" name="cards" value="showcase"><i></i>Витрина</label>
+      <label><input type="radio" name="cards" value="classic"><i></i>Классика</label>
+    </fieldset>
+    <fieldset>
+      <legend>Фон меню</legend>
+      <label class="game-scene"><input type="radio" name="scene" value="game"><i></i>По времени игры<span id="lightPhase"></span></label>
+      <label><input type="radio" name="scene" value="dawn"><i></i>Рассвет</label>
+      <label><input type="radio" name="scene" value="north"><i></i>Север</label>
+      <label><input type="radio" name="scene" value="classic"><i></i>Однотонный</label>
+    </fieldset>
+    <fieldset>
+      <legend>Фон панелей</legend>
+      <label><input type="radio" name="panels" value="classic"><i></i>Морской</label>
+      <label><input type="radio" name="panels" value="khaki"><i></i>Хаки</label>
+      <label><input type="radio" name="panels" value="graphite"><i></i>Графит</label>
+    </fieldset>
+    <div class="bar">
+      <button type="button" class="linkbtn" id="classicTheme">Как раньше</button>
+      <button class="btn primary" value="save">Сохранить</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="changes" aria-labelledby="changesTitle">
   <form method="dialog" class="bar"><strong id="changesTitle">Обновления</strong><button class="btn ghost">Закрыть</button></form>
   <div id="versionStatus"></div>
@@ -39,6 +76,12 @@
   <div id="dbStatus" role="status"></div>
   <ol id="dbHistory"></ol>
   <h3>Что изменилось в FishPoint</h3>
+  <p><b>1.8</b> В верхней панели появилась кнопка «Оформление» со значком палитры. Можно отдельно выбрать вид карточек сборок, фон меню и цвет панелей. Изменения видны сразу. Нажмите «Сохранить», чтобы сохранить выбор после перезапуска.</p>
+  <p>В режиме «По времени игры» на озере плавно сменяются рассвет, день, закат и ночь. Для постоянного фона выберите «Рассвет», «Север» или «Однотонный».</p>
+  <p>По умолчанию включено морское оформление с голубыми и бирюзовыми акцентами. Также доступны «Хаки» и «Графит». Обновили карточки рыб, смягчили рамки сборок и сделали полупрозрачными фильтры и панели кафе.</p>
+  <p>В «Инвентаре» снасти расположены компактными строками, в «Витрине» удилище и катушка показаны рядом крупным планом. Привычный вид карточек остался в «Классике».</p>
+  <p>Рекомендации NEREST и сборки игроков сгруппированы по видам ловли. В каждой группе сначала показаны самые доступные комплекты. В рекомендациях появился этап игры для выбранного вида ловли. Его можно найти через поиск.</p>
+  <p>В сборках из постов остались только комплекты с удилищем и катушкой. Тип удилища уточняется по каталогу RF4Map. Для сортировки учитывается сумма известных цен. Все исходные посты доступны в «Точках».</p>
   <p><b>1.7.2</b> В «Сборках» теперь можно выбрать один из 18 водоёмов, как в «Точках». Для каждого водоёма сначала показаны четыре совета из гайда NEREST · potryasov, затем сборки из постов игроков.</p>
   <p>На карточке совета видно, где водоём указал автор гайда, а где FishPoint подобрал сборку по рыбе, удилищу или виду ловли. Стоимость комплекта взята из гайда, цены отдельных снастей — из RF4Map.</p>
   <p>В сборках из постов появились значки снастей и рыб. Добавили данные со снимков игроков RF4Map. Для загрузки изображений нужен интернет.</p>
@@ -59,6 +102,13 @@
 </dialog>
 
 <div class="layout">
+  <div class="landscape" aria-hidden="true">
+    <div class="lake">
+      <div id="morningLight"></div>
+      <div id="eveningLight"></div>
+      <div id="dayLight"></div>
+    </div>
+  </div>
   <dialog class="filters" id="filters" aria-labelledby="filtersTitle">
     <form method="dialog" class="bar"><strong id="filtersTitle">Фильтры</strong><button class="btn ghost">Готово</button></form>
     <section>

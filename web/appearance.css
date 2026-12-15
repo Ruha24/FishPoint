@@ -1,0 +1,230 @@
+/* Настройки оформления. Превью меняет только атрибуты корневого элемента. */
+#themeButton { display: inline-flex; align-items: center; gap: 7px; color: var(--text); }
+#themeButton svg { color: var(--accent); }
+@media (max-width: 1399px) {
+  #themeButton span { display: none; }
+  #themeButton { padding: 8px; }
+}
+#appearance {
+  position: fixed; inset: 12px 12px auto auto; margin: 0;
+  width: min(386px, 100vw - 24px); max-width: none; max-height: calc(100dvh - 24px);
+  padding: 18px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 60px #0009;
+}
+#appearance::backdrop { background: transparent; }
+#appearanceTitle { font-size: 19px; }
+#appearance .bar { margin: 0; }
+#appearance fieldset {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
+  padding: 0; border: 0; margin: 18px 0; min-width: 0;
+}
+#appearance legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; padding: 0; }
+#appearance label {
+  position: relative; text-align: center; cursor: pointer; border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px; background: var(--bg); font-size: clamp(11px, 3.2vw, 13px);
+}
+#appearance input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+#appearance label:hover { border-color: var(--water); }
+#appearance label:has(:checked) { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#appearance label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+#appearance i { display: block; height: 46px; border-radius: 3px; margin-bottom: 4px; background: #0b1820; }
+#appearance [value="dawn"] + i { background: center 45% / cover url("dawn.jpg"); }
+#appearance [value="north"] + i { background: center / cover url("north.jpg"); }
+#appearance .game-scene {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding-right: 10px; font-weight: 600;
+}
+#appearance .game-scene i {
+  width: 30%; height: 36px; margin: 0;
+  background: linear-gradient(90deg, transparent, #061328a8), center 42% / cover url("sunset.jpg");
+}
+#lightPhase { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 400; }
+#appearance [value="khaki"] + i { background: linear-gradient(120deg, #21241c 47%, #464938 48% 80%, #dfb05f 81%); }
+#appearance [value="graphite"] + i { background: linear-gradient(120deg, #16191d 47%, #39424b 48% 80%, #a9c5d6 81%); }
+#appearance [name="panels"][value="classic"] + i { background: linear-gradient(120deg, #0e2534 47%, #3479a1 48% 80%, #58dfd3 81%); }
+#appearance [name="cards"] + i {
+  background: linear-gradient(#90b9cc 0 0) 10% 18% / 28% 4px no-repeat,
+    repeating-linear-gradient(#315465 0 6px, transparent 6px 10px) center 80% / 82% 26px no-repeat, #10232e;
+}
+#appearance [value="inventory"] + i {
+  background: linear-gradient(90deg, var(--rim) 6%, var(--panel-2) 6%) top / 100% 10px no-repeat,
+    repeating-linear-gradient(var(--muted) 0 7px, transparent 7px 10px) 7% 84% / 15% 27px no-repeat,
+    repeating-linear-gradient(var(--frame) 0 7px, transparent 7px 10px) 82% 84% / 65% 27px no-repeat, var(--bg);
+}
+#appearance [value="showcase"] + i {
+  background: radial-gradient(circle, #a5becd, #344550 68%) 8% 29% / 43% 25px no-repeat,
+    radial-gradient(circle, #a5becd, #344550 68%) 92% 29% / 43% 25px no-repeat,
+    linear-gradient(var(--accent) 0 0) 50% 87% / 90% 4px no-repeat, var(--bg);
+}
+
+/* Панели */
+:root[data-panels="classic"] {
+  --surface: linear-gradient(145deg, #133145, var(--panel) 54%, #0c202e);
+  .tabs button.on, .btn.primary, .seg button.on { background-image: linear-gradient(115deg, #75d9f9, var(--accent)); }
+  .gear-row a { color: var(--water); }
+  .guide-stage { color: #8fe6dc; background: #12363f; }
+  .water-card .water-level { color: #a4eff1; }
+  .cafe-order, .cafe-price { border-color: var(--frame); }
+}
+:root[data-panels="khaki"] {
+  --bg: #161912; --panel: #262a21; --panel-2: #363b2d; --line: #565a46;
+  --frame: #505445; --rim: #7e826d; --accent-ink: #1c1406;
+  --text: #f3efdf; --muted: #bec1ac; --accent: #f2bf6a; --water: #c3d89a;
+  --surface: repeating-linear-gradient(118deg, #fff1ca03 0 1px, transparent 1px 4px),
+    linear-gradient(135deg, #383b2d, var(--panel) 46%, #20241b);
+}
+:root[data-panels="graphite"] {
+  --bg: #111419; --panel: #20252b; --panel-2: #303842; --line: #48535d;
+  --frame: #414e5b; --rim: #72889b; --accent-ink: #1c1406;
+  --text: #f0f3f5; --muted: #b6c0cd; --accent: #ffbf66; --water: #98cdeb;
+  --surface: linear-gradient(155deg, #363e47, var(--panel) 40%, #191d22);
+}
+:is(.build, .guide, .bfilters, .card, .post-card, #appearance, #gearCalc, #changes) {
+  background-image: var(--surface);
+}
+.cafe-deadline::before, .cafe-deadline::after { background: var(--seam); }
+:root:not([data-panels="classic"]) {
+  --radius: 6px;
+  .top { background: linear-gradient(var(--panel), var(--bg)); }
+  .tabs, .tabs button, .btn, .seg, .sort select, .clocks div { border-radius: 5px; }
+  .tabs button.on, .btn.primary { background-image: linear-gradient(#ffffff25, #0001); box-shadow: inset 0 1px #fff3; }
+  .guide-basis, .cafe-heading span, .cafe-terms { color: var(--muted); }
+  .guide-stage { color: var(--water); background: var(--bg); }
+  .gear-icon { background: radial-gradient(ellipse at 50% 30%, var(--line), var(--bg)); }
+  .cafe-order, .cafe-price { border-color: var(--line); }
+  .cafe-order, .card .thumb { background-color: var(--bg); }
+  .cafe-order::before { background: linear-gradient(transparent, var(--bg) 49%); }
+  .water-card { border-radius: 6px; box-shadow: 0 3px 9px #0005; }
+  .water-card:hover { border-color: var(--accent); }
+  .water-card .water-level, .water-guides { border-radius: 3px; background: color-mix(in srgb, var(--bg) 90%, transparent); }
+  .water-guides { color: var(--water); }
+}
+
+/* Одна панорама на всю область под шапкой. Затемнение не затрагивает карточки. */
+.layout { position: relative; isolation: isolate; }
+.landscape { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.lake, .lake > div, .landscape::after { position: absolute; inset: 0; }
+.lake, .lake > div { background: 63% center / cover no-repeat; }
+.lake {
+  top: 9%; height: max(120%, 56.28vw); transform: translateY(-27%);
+  mask-image: linear-gradient(black 68%, transparent 100%);
+}
+.lake > div { display: none; }
+[data-scene="classic"] .landscape { display: none; }
+[data-scene="north"] .lake { background-image: url("north.jpg"); transform: translateY(-51%); }
+[data-scene="dawn"] .lake { background-image: url("dawn.jpg"); }
+[data-scene="game"] {
+  .lake { background-image: url("night.jpg"); }
+  .lake > div { display: block; opacity: 0; transition: opacity .65s linear; }
+  #morningLight { background-image: url("dawn.jpg"); }
+  #eveningLight { background-image: url("sunset.jpg"); }
+  #dayLight { background-image: url("day.jpg"); }
+}
+.landscape::after {
+  content: ""; background: linear-gradient(#060b10ad, #060b108a 30%, #060b10b3 85%);
+}
+.layout:has(.watergrid) .landscape::after {
+  background: linear-gradient(90deg, #060b1099, transparent 34%, transparent 77%, #060b107a),
+    linear-gradient(#080e1026, #080e1033 9%, #080e1075 19%, #070a0ca8 50%);
+}
+:root:not([data-scene="classic"]) {
+  .layout { --bar-bg: color-mix(in srgb, var(--bg) 78%, transparent); }
+  .count, .b-bar.hint, .b-bar .hint { color: color-mix(in srgb, var(--text) 66%, var(--muted)); }
+  main:not(:has(> .cafegrid)) > .bar {
+    background: transparent; border: 0; transition: background-color .3s, backdrop-filter .3s;
+  }
+  main.scrolled:not(:has(> .cafegrid)) > .bar {
+    background: var(--bar-bg); backdrop-filter: blur(16px); border-radius: 0 0 12px 12px;
+  }
+  main:has(> .watergrid) > .bar {
+    min-height: clamp(90px, 14vh, 166px); padding: 12px 18px;
+    margin-bottom: 14px; align-items: flex-end;
+  }
+  .count, .b-bar, #cafeRefresh { text-shadow: 0 1px 4px #000, 0 1px 12px #0009; }
+  main:has(> .watergrid) .count { font-weight: 600; font-size: 20px; color: white; }
+  main:has(> .watergrid) .count b { color: var(--accent); font-size: 29px; }
+  main:has(> .watergrid) .sort, .active .chip, #more { background: var(--bar-bg); border-radius: 6px; }
+  main:has(> .watergrid) .sort { padding: 5px; color: var(--text); }
+  .cafe-group {
+    background: linear-gradient(125deg, color-mix(in srgb, var(--panel-2) 58%, transparent),
+      color-mix(in srgb, var(--panel) 46%, transparent));
+    border-color: color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .cafe-heading {
+    background: linear-gradient(105deg, color-mix(in srgb, var(--panel) 86%, transparent), var(--bar-bg));
+    backdrop-filter: blur(10px); border-bottom-color: transparent;
+  }
+  @media (max-width: 680px), (max-height: 600px) {
+    main:has(> .watergrid) > .bar { padding: 6px; gap: 4px; min-height: 68px; }
+    main:has(> .watergrid) .sort { flex-wrap: wrap; }
+    main:has(> .watergrid) .count, main:has(> .watergrid) .count b { font-size: 16px; }
+  }
+}
+
+/* Единая подложка окна фильтров без контрастной полосы за заголовком. */
+.filters {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--panel-2) 88%, transparent),
+    color-mix(in srgb, var(--panel) 90%, transparent) 40%, color-mix(in srgb, var(--bg) 92%, transparent));
+  backdrop-filter: blur(18px); border-color: color-mix(in srgb, var(--line) 70%, transparent);
+}
+.filters::backdrop { background: #070a0d73; backdrop-filter: blur(3px); }
+.filters .bar {
+  z-index: 1; margin-inline: -20px; padding-inline: 20px; border: 0;
+  background: transparent; transition: background-color .25s, backdrop-filter .25s;
+}
+.filters.scrolled .bar {
+  background: color-mix(in srgb, var(--panel-2) 89%, transparent); backdrop-filter: blur(14px);
+}
+.filters .bar .btn { background: color-mix(in srgb, var(--panel) 62%, transparent); }
+
+/* Инвентарь — вертикальный список с ячейками снастей. */
+[data-cards="inventory"] {
+  .guide, .build { padding: 10px; border-style: solid; border-radius: 5px; box-shadow: 0 3px 9px #0005; }
+  .build { gap: 7px; }
+  :is(.guide, .build) .example-spot {
+    background: linear-gradient(90deg, var(--panel-2), transparent);
+    padding: 7px 10px; margin: -10px -10px 0; border-left: 3px solid var(--rim);
+    border-bottom: 1px solid var(--seam); min-height: 40px;
+  }
+  .guide .example-spot { margin-bottom: 7px; }
+  .build .example-spot .chip { font-weight: 600; font-size: 14px; padding: 2px 6px; border-radius: 3px; }
+  .build .b-sub { margin: 0; font-size: 12px; font-weight: 600; color: var(--water); }
+  .gear-list { padding: 0; border: 0; }
+  .gear-row, .guide-pole {
+    min-height: 48px; padding: 3px 7px 3px 3px; margin-bottom: 3px; gap: 8px;
+    background: #0003; box-shadow: inset 0 1px 3px #0004, 0 1px #ffffff0f; border-radius: 3px;
+  }
+  .guide-pole { padding-left: 9px; }
+  .gear-row .gear-icon { width: 42px; height: 42px; border-radius: 2px; }
+  .gear-row strong { display: block; font-size: 14px; }
+  .gear-row small { margin: 0; font-size: 11px; }
+  .gear-row a { font-size: 13px; }
+  .gear-sum { border: 0; padding: 6px 0 0; }
+  .gear-sum b { font-size: 15px; }
+  .gear-sum .linkbtn { border: 1px solid var(--line); padding: 3px 7px; border-radius: 3px; }
+  .catch-fish, .guide-basis, .guide-stage { border-radius: 3px; }
+  .catch-fish .cafe-photo { width: 48px; height: 28px; }
+}
+
+/* Витрина — отдельные места для удилища и катушки. */
+[data-cards="showcase"] {
+  .build, .guide { border-style: solid; box-shadow: 0 6px 18px #0005, inset 0 1px #ffffff14; }
+  .build .b-sub { order: -1; color: var(--water); font-weight: 600; margin: 0; }
+  .gear-list, .guide-gear {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; border: 0; padding: 0;
+  }
+  .gear-row:nth-child(-n+2), .guide-pole {
+    display: flex; flex-direction: column; min-width: 0; justify-content: center;
+    gap: 4px; text-align: center; padding: 8px 5px; border-radius: 8px;
+    background: radial-gradient(ellipse at 50% 22%, var(--line), var(--bg) 77%);
+    border: 1px solid var(--seam); box-shadow: inset 0 1px 4px #0005;
+  }
+  .gear-row:nth-child(-n+2) .gear-icon { width: 76px; height: 76px; background: none; border: 0; box-shadow: none; }
+  .gear-row:nth-child(-n+2) img { filter: drop-shadow(0 4px 3px #0009); padding: 0; }
+  .gear-row:nth-child(-n+2) strong { display: block; font-size: 14px; }
+  .gear-row:nth-child(-n+2) > div { width: 100%; flex: 1 0 auto; }
+  .gear-row:nth-child(n+3), .gear-sum { grid-column: 1 / -1; min-height: 38px; padding-block: 0; }
+  .gear-row:nth-child(n+3) .gear-icon { width: 38px; height: 38px; }
+  .gear-sum { margin: 0; padding-top: 6px; }
+  .guide .gear-sum { padding-top: 7px; }
+  .gear-sum .linkbtn { color: var(--accent-ink); background: var(--accent); padding: 4px 9px; font-weight: 600; border-radius: 5px; }
+}

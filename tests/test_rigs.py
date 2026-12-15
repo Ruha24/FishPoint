@@ -28,6 +28,9 @@ class RigTests(unittest.TestCase):
 
     def test_bundled_rigs_match_catalog(self):
         shop = json.loads((APP / "web/shop.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(shop["rodTypes"]), {s[1] for s in shop["series"] if s[0] == "rod"})
+        self.assertEqual(shop["rodTypes"]["westhill-wingate-feeder"], "Фидер")
+        self.assertEqual(shop["rodTypes"]["segun-ultima-cst"], "Кастинговое")
         names = set()
         for kind, _, brand, models in shop["series"]:
             for model, price, image in models:

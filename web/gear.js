@@ -19,6 +19,7 @@ const gear = (() => {
       for (const [kind, slug, brand, models] of data.series) {
         for (const [model, price, image] of models) {
           const item = { kind, slug, model, name: brand + " " + model, price, image, id: catalog.length };
+          if (kind === "rod") item.rodType = data.rodTypes?.[slug];
           catalog.push(item);
           for (const name of new Set([item.name, model])) {
             const id = kind + "|" + key(name);
@@ -75,12 +76,14 @@ const gear = (() => {
       return { kind, label, name, item };
     });
   }
+  function sumPrices(known) {
+    return known.reduce((n, i) => n + Math.round(i.price * 100), 0) / 100;
+  }
   function total(items) {
     const known = items.filter(Boolean);
     if (!known.length) return "Цена неизвестна";
-    const sum = known.reduce((n, i) => n + Math.round(i.price * 100), 0) / 100;
     return (known.length === items.length ? "Итого" : "За " + known.length + " из " + items.length) +
-      " · " + fmt.format(sum) + " серебра";
+      " · " + fmt.format(sumPrices(known)) + " серебра";
   }
   function priceRow({kind, label, name, item}, minimum = false) {
     const hint = minimum ? "Самый дешёвый вариант лески · " + item.name + " · " : "";
@@ -96,8 +99,15 @@ const gear = (() => {
       ? lineOptions(name).sort((a, b) => a.price - b.price)[0] : null;
     return priceRow({kind, label: LABELS[kind], name: item?.name || name, item: item || cheapest}, !!cheapest);
   }
+  function pricedRows(p) {
+    return parts(p).filter(r => r.name && !/^[-—]$/.test(r.name));
+  }
+  function price(p) {
+    const known = pricedRows(p).map(r => r.item).filter(Boolean);
+    return known.length ? sumPrices(known) : Infinity;
+  }
   function quote(p) {
-    const rows = parts(p).filter(r => r.name && !/^[-—]$/.test(r.name));
+    const rows = pricedRows(p);
     const html = rows.map(row => priceRow(row)).join("");
     return '<div class="gear-list">' + html + '<div class="gear-sum"><b>' + total(rows.map(r => r.item)) +
       '</b><button class="linkbtn" data-calc="' + esc(p.id) + '">Рассчитать</button></div></div>';
@@ -128,5 +138,5 @@ const gear = (() => {
     update();
     modal.showModal();
   }
-  return { load, parts, quote, open, icon, match, guideRow };
+  return { load, parts, price, quote, open, icon, match, guideRow };
 })();
