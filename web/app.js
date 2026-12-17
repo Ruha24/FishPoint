@@ -320,7 +320,7 @@ function fishStatsHtml(name, items) {
     block("Глубина", topValues(posts, "depth")) + block("Скорость", topValues(posts, "speed")) + block("Снасть", topValues(posts, "method", 3));
   if (!cols) return "";
   return `<details class="fstats" ${openFish ? "" : "open"}>
-    <summary>Сводка по рыбе · ${esc(name)} <span class="muted">· ${posts.length} ${plural(posts.length, "пост", "поста", "постов")}</span></summary>
+    <summary>Сводка по рыбе</summary>
     <div class="fs-cols">${cols}</div>
   </details>`;
 }
@@ -464,6 +464,8 @@ const PERIODS = [[1, "Сутки"], [3, "3 дня"], [7, "Неделя"], [14, "
 
 function renderFacets() {
   const cafe = S.tab === "cafe";
+  const period = !cafe && S.days && PERIODS.find(([d]) => d === S.days);
+  $("#toggleFilters").textContent = period ? "Фильтры · " + period[1] : "Фильтры";
   $("#period").closest("section").hidden = cafe;
   $("#countryList").closest("section").hidden = cafe;
   if (cafe || !DB) return;
@@ -603,11 +605,6 @@ function selectWater(slug) {
   $(S.tab === "cafe" ? "#grid" : "main").scrollTop = 0;
 }
 
-function waterSummary() {
-  const totalPosts = lastRes.reduce((a, r) => a + r.posts.length, 0);
-  return `${esc(DB.wbMap[S.wbs[0]]?.name)} · <b>${lastRes.length}</b> ${plural(lastRes.length, "точка", "точки", "точек")} · ${totalPosts} ${plural(totalPosts, "пост", "поста", "постов")}`;
-}
-
 function render(keepShown) {
   if (!keepShown) shown = PAGE;
   lastRes = DB && S.tab !== "cafe" ? compute() : [];
@@ -618,6 +615,9 @@ function render(keepShown) {
   const tab = S.tab;
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   const cafeMode = tab === "cafe";
+  $("#stamp").hidden = cafeMode;
+  $("#q").placeholder = cafeMode ? "Рыба, водоём…" :
+    tab === "builds" ? "Рыба, снасть, этап…" : "Рыба, наживка, координаты…";
   $("#cafeRefresh").hidden = !cafeMode || !CAFE;
   $("#cafeWater").hidden = !cafeMode || !DB || !CAFE;
   const buildMode = tab === "builds";
@@ -658,7 +658,7 @@ function render(keepShown) {
   if (fishMode) return openFish ? renderFishPosts() : renderFishGrid();
   if (buildMode) return openBuild ? renderBuildPosts() : renderBuilds();
 
-  $("#count").innerHTML = waterSummary();
+  $("#count").textContent = DB.wbMap[S.wbs[0]]?.name || "";
   let stats = "";
   if (S.fish.length === 1) {
     const f = S.fish[0];
@@ -674,7 +674,8 @@ function render(keepShown) {
 let openFish = null;
 
 /* ---------- кафе ---------- */
-let CAFE = null, cafeLoading = false, cafeTimer, cafeRefreshAt;
+let CAFE = null, cafeLoading = false, cafeTimer, cafeDataAt;
+const CAFE_DELAY = 75 * 60 * 1000;
 // Сокращения из постов и прежние названия из справочника кафе.
 // Только точные совпадения, чтобы не смешать близкие виды.
 const fishAliases = new Map([
@@ -728,7 +729,6 @@ async function loadCafe() {
     CAFE = { ...CAFE, groups: CAFE?.groups || [], syncError: "Не удалось получить заказы кафе.",
       refreshIn: 5 };
   } finally { cafeLoading = false; }
-  cafeRefreshAt = CAFE.refreshAt;
   if (S.tab === "cafe") {
     // Сначала планируем следующий запрос, чтобы перерисовка не прервала обновления.
     const delay = Math.min(CAFE.running ? 5 : 15, CAFE.refreshIn || 15);
@@ -755,9 +755,13 @@ function cafeTime(seconds) {
 
 function updateCafeTimers(now) {
   const refresh = $("#cafeRefresh");
-  const left = Math.ceil((cafeRefreshAt - Date.now()) / 1000);
-  refresh.hidden = cafeRefreshAt == null;
-  refresh.textContent = "До обновления " + cafeTime(Math.max(0, left));
+  const delayed = cafeDataAt && now - cafeDataAt >= CAFE_DELAY;
+  const left = Math.ceil((CAFE.refreshAt - Date.now()) / 1000);
+  const status = CAFE.syncError ? "Ошибка обновления" : delayed ? "Сбор задерживается" : "";
+  refresh.hidden = !status && CAFE.refreshAt == null;
+  refresh.textContent = status
+    ? status + (cafeDataAt ? " · " + postDate.format(cafeDataAt) + " МСК" : "")
+    : left > 0 ? "До сбора " + cafeTime(left) : "Ожидаем сбор";
   for (const timer of document.querySelectorAll(".cafe-timer")) {
     const remaining = Number(timer.dataset.expires) - now;
     if (remaining <= 0) return renderCafe();
@@ -877,9 +881,10 @@ function renderCafe() {
   }
   renderFishList(fishCounts);
   const group = selected && groups.get(shortName(selected.name));
-  const at = group?.at || CAFE.sharedAt;
-  $("#count").textContent = "Активных заказов в кафе · " + total + (at ? " · Данные от " + postDate.format(at) + " МСК" : "") +
-    (total ? " · До конца заказа в реальном времени (мин:сек)" : "") + (CAFE.syncError ? " · " + CAFE.syncError : "");
+  cafeDataAt = group?.at || CAFE.sharedAt;
+  $("#count").textContent = total + " " + plural(total, "заказ", "заказа", "заказов");
+  $("#cafeRefresh").title = [CAFE.syncError, cafeDataAt && "Заказы от " + postDate.format(cafeDataAt) + " МСК",
+    CAFE.refreshAt && "Плановый сбор раз в час"].filter(Boolean).join(" · ");
   const controls = CFG.collector ? `<div class="cafe-box">
     <button class="btn primary" data-cafeopen ${CAFE.running ? "disabled" : ""}>Открыть кафе ФармТрофа</button>
     <button class="btn ghost" data-cafecollect ${CAFE.running ? "disabled" : ""}>${CAFE.running ? "Собираю заказы…" : "Собрать все водоёмы"}</button>
@@ -1076,8 +1081,7 @@ function waterGuides(slug, skipFish = false) {
 function guideCards(tips) {
   if (!tips.length) return "";
   return `<div class="b-bar">
-    <h3 class="guide-title">Советы из гайда <a href="https://nerest-lab.com/tools/builds" target="_blank" rel="noopener">NEREST · potryasov ↗</a></h3>
-    <p class="hint">Этап для каждого вида ловли определён FishPoint. Цена комплекта взята из гайда, цены снастей — из RF4Map.</p>
+    <h3 class="guide-title"><a title="Этап определён FishPoint. Цена комплекта из гайда, цены снастей с RF4Map" href="https://nerest-lab.com/tools/builds" target="_blank" rel="noopener">NEREST · potryasov ↗</a></h3>
   </div>` + tips.map(({id, title, stage, rod, reel, line, price, level, reason, fish}) => {
     const basis = fish ? `По рыбе · ${esc(fish)}` : reason === "rod" ? "По удилищу из постов" :
       reason === "method" ? "По виду ловли" : "Водоём указан в гайде";
@@ -1099,12 +1103,11 @@ function renderBuilds() {
   const list = sortedBuilds();
   const name = DB.wbMap[S.wbs[0]]?.name || S.wbs[0];
   const recommendations = waterGuides(S.wbs[0]);
-  const count = recommendations.length ? ` · NEREST <b>${recommendations.length}</b>` : "";
-  $("#count").innerHTML = `${esc(name)}${count} · Из постов <b>${list.length}</b>`;
-  const hint = list.length ? '<div class="b-bar hint">Только сборки с удилищем и катушкой. В сумму входят снасти с известной ценой по RF4Map.</div>' : "";
+  $("#count").textContent = name;
+
   const tips = guideCards(recommendations);
-  const heading = tips && list.length ? '<h3 class="b-bar guide-title">Сборки из постов</h3>' : "";
-  $("#grid").innerHTML = buildFilterHtml() + tips + heading + hint + list.slice(0, shown).map(buildCard).join("");
+  const heading = list.length ? '<h3 class="b-bar guide-title" title="С удилищем и катушкой. В сумме учтены известные цены RF4Map">Сборки из постов</h3>' : "";
+  $("#grid").innerHTML = buildFilterHtml() + tips + heading + list.slice(0, shown).map(buildCard).join("");
   $("#more").hidden = list.length <= shown;
   if (!list.length && !tips) showEmpty("Сборок из постов нет", BF.rod || BF.model || BF.rig || BF.lead ? "Под выбранную удочку, оснастку и поводок сборок нет. Нажмите «Все» в одной из строк." : "Нет постов, где указаны и удилище, и катушка. Попробуйте выбрать другой водоём или сбросить фильтры.");
 }
@@ -1136,7 +1139,7 @@ function fishIndex() {
 
 function renderFishGrid() {
   const list = [...fishIndex().values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
-  $("#count").innerHTML = `${waterSummary()} · ${list.length} ${plural(list.length, "вид", "вида", "видов")} рыбы`;
+  $("#count").textContent = DB.wbMap[S.wbs[0]]?.name || "";
   $("#grid").innerHTML = list
     .map((r) => {
       return `<button class="fishcard" data-fishopen="${esc(r.name)}">
@@ -1157,13 +1160,9 @@ function renderFishGrid() {
 function renderFishPosts() {
   const r = fishIndex().get(openFish);
   const items = r ? [...r.items].sort((a, b) => b.p._ts - a.p._ts) : [];
-  const bySpot = new Map();
-  for (const it of items) bySpot.set(it.s.id, (bySpot.get(it.s.id) || { s: it.s, n: 0 })), bySpot.get(it.s.id).n++;
-  const spots = [...bySpot.values()].sort((a, b) => b.n - a.n);
+
   $("#count").innerHTML = `<button class="btn ghost" data-fishback>← Все рыбы</button> <b>${esc(openFish)}</b> · ${items.length} ${plural(items.length, "пост", "поста", "постов")}`;
-  $("#grid").innerHTML = fishStatsHtml(openFish, items) +
-    `<div class="spotstrip">${spots.map(({ s, n }) => `<button class="chip" data-spot="${esc(s.id)}">${esc(spotLabel(s))} <span class="n">${n}</span></button>`).join("")}</div>` +
-    postCards(items.slice(0, shown));
+  $("#grid").innerHTML = fishStatsHtml(openFish, items) + postCards(items.slice(0, shown));
   $("#more").hidden = items.length <= shown;
   if (!items.length) showEmpty("Постов нет", "Попробуйте снять часть фильтров.");
 }
@@ -1206,10 +1205,10 @@ function openSpot(id) {
     <div class="d-head">
       <h2 id="dTitle">${esc(s.waterbodyName)} <span class="coord">${esc(label)}</span></h2>
       <div class="d-sub">${s.level ? `Доступ с ${s.level} уровня · ` : ""}последний пост ${when(s.posts[0]?._ts) || "—"}</div>
-      ${isStale(s) ? `<div class="stale-warn">Постов не было больше полугода. После патчей точка могла перестать работать, проверьте её сами.</div>` : ""}
+      ${isStale(s) ? `<div class="stale-warn">Нет постов больше полугода.</div>` : ""}
     </div>
     <div class="d-actions">
-      ${s.coord ? `<button class="btn primary" data-copy="${esc(s.coord)}">Копировать ${esc(s.coord)}</button>` : ""}
+      ${s.coord ? `<button class="btn primary" data-copy="${esc(s.coord)}">Копировать координаты</button>` : ""}
       <button class="btn" data-share title="Скопировать водоём, координаты, клипсу, глубину, снасть и время одним сообщением для чата">Поделиться</button>
       <button class="btn" data-fav="${esc(s.id)}">${favs.has(s.id) ? "★ В избранном" : "☆ В избранное"}</button>
       ${s.url ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Открыть на ${src} ↗</a>` : ""}
@@ -1220,7 +1219,7 @@ function openSpot(id) {
       <textarea id="noteTa" rows="2" maxlength="2000" placeholder="Например: проверил 12.12, ночью не клюёт, лучше клипса 22">${esc(note?.t || "")}</textarea>
       <div class="muted note-ts" id="noteTs">${note ? "сохранено " + when(note.ts) : ""}</div>
     </div>
-    ${ranked.length ? `<div class="d-fish-h">Рыба на точке <span class="muted">· нажмите, чтобы показать только её посты</span></div>
+    ${ranked.length ? `<div class="d-fish-h">Рыба на точке</div>
     <div class="d-fish">${ranked.length > 1 ? `<button type="button" class="chip ${drawerFish.length ? "" : "on"}" data-dfish="">Все <span class="n">${s.posts.length}</span></button>` : ""}${ranked.map(([f, n]) => `<button type="button" class="chip ${drawerFish.includes(f) ? "on" : ""}" data-dfish="${esc(f)}">${esc(f)} <span class="n">${n}</span></button>`).join("")}</div>` : ""}
     ${drawerFish.length ? `<p class="muted d-fish-sum">${esc(drawerFish.join(", "))}: ${posts.length} ${plural(posts.length, "пост", "поста", "постов")}</p>` : ""}
     ${filtered && !drawerFish.length ? `<p class="muted">Показаны посты под фильтр: ${matched.length} из ${s.posts.length}. <a href="#" data-all>${drawerAll ? "Только подходящие" : "Показать все"}</a></p>` : ""}
@@ -1614,7 +1613,7 @@ async function appStatus() {
     downloading: "скачиваем обновление…", ready: `версия ${st.latest} готова к установке`,
     error: "не удалось обновить приложение", off: "автообновление отключено" };
   $("#versionStatus").textContent = "FishPoint " + st.version + " · " + (states[st.state] || "ожидаем проверки");
-  document.title = "FishPoint " + label + " — точки клёва РР4";
+  document.title = "FishPoint " + label;
   const b = $("#appUpdate");
   if (st.state === "ready") {
     b.hidden = false;
@@ -1897,7 +1896,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/" && !document.querySelector("dialog[open]") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
 });
 
-
 const MAP = { wb: null, k: 1, tx: 0, ty: 0, drag: null, heat: localStorage.getItem("fp.heat") === "1" };
 
 const HEAT_STOPS = [[0, [79, 179, 201]], [0.5, [233, 180, 76]], [1, [232, 76, 61]]];
@@ -2035,7 +2033,7 @@ function renderMap() {
           <label>Я здесь <input class="coord" placeholder="60:112" value="${esc(ME[wbSlug] || "")}" size="7"></label>
           <button type="button" class="btn ghost sm" data-meclear aria-label="Убрать метку">✕</button>
         </form>` : ""}
-        <div class="mapcoord" id="mapcoord">${wb.mapFit ? "Наведите на карту — покажу координаты, клик скопирует" : ""}</div>
+        <div class="mapcoord" id="mapcoord">${wb.mapFit ? "Наведите на карту" : ""}</div>
         ${legendHtml(!!wb.mapFit)}
         <div class="maptip" id="maptip" hidden></div>
       </div>`;
@@ -2076,7 +2074,7 @@ function legendHtml(hasFit) {
       <div class="lg-row"><i class="mk fresh"></i>до 3 дней</div>
       <div class="lg-row"><i class="mk week"></i>до месяца</div>
       <div class="lg-row"><i class="mk old"></i>больше месяца</div>
-      <div class="lg-h">Улов <span class="muted">· нажмите, чтобы оставить только их</span></div>
+      <div class="lg-h">Улов</div>
       <button type="button" class="lg-row lg-btn" data-legflag="трофей"><i class="mk old tr"></i>трофей</button>
       <button type="button" class="lg-row lg-btn" data-legflag="уникальная"><i class="mk old uq"></i>уникальная</button>
       <div class="lg-h">Точка</div>
@@ -2169,7 +2167,7 @@ $("#grid").addEventListener("pointermove", (e) => {
   }
   const c = mapGameCoord(e);
   const cEl = $("#mapcoord");
-  if (cEl && DB.wbMap[MAP.wb]?.mapFit) cEl.innerHTML = c ? `Координаты: <b class="coord">${c}</b> · клик — копировать` : "Наведите на карту";
+  if (cEl && DB.wbMap[MAP.wb]?.mapFit) cEl.innerHTML = c ? `<b class="coord">${c}</b>` : "Наведите на карту";
   const tip = $("#maptip");
   const mk = e.target.closest(".mk[data-spot]");
   if (mk && !MAP.drag) {

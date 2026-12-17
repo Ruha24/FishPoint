@@ -128,7 +128,7 @@
 }
 :root:not([data-scene="classic"]) {
   .layout { --bar-bg: color-mix(in srgb, var(--bg) 78%, transparent); }
-  .count, .b-bar.hint, .b-bar .hint { color: color-mix(in srgb, var(--text) 66%, var(--muted)); }
+  .count { color: color-mix(in srgb, var(--text) 66%, var(--muted)); }
   main:not(:has(> .cafegrid)) > .bar {
     background: transparent; border: 0; transition: background-color .3s, backdrop-filter .3s;
   }

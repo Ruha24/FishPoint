@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FishPoint — точки клёва РР4</title>
+<title>FishPoint</title>
 <link rel="icon" href="icon.ico" sizes="any">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="appearance.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>FishPoint <span id="appVersion"></span><small>точки клёва РР4</small></div>
+  <div class="brand"><span class="dot"></span>FishPoint <span id="appVersion"></span></div>
   <nav class="tabs" id="tabs" aria-label="Разделы">
     <button data-tab="spots" class="on">Точки</button>
     <button data-tab="cafe" title="Заказы кафе на водоёмах">Кафе</button>
     <button data-tab="builds" title="Снасти и уловы по водоёмам">Сборки</button>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Рыба, наживка, координаты 60:112, квадрат C5, автор…" autocomplete="off">
+    <input id="q" type="search" aria-label="Поиск" placeholder="Рыба, наживка, координаты…" autocomplete="off">
   </div>
   <div class="meta">
     <div class="clocks" id="clocks" aria-label="Московское и игровое время">
@@ -76,6 +76,9 @@
   <div id="dbStatus" role="status"></div>
   <ol id="dbHistory"></ol>
   <h3>Что изменилось в FishPoint</h3>
+  <p><b>1.8.1</b> В «Точках» и «Сборках» выбранный период виден на кнопке «Фильтры». Чтобы увидеть все рекомендации NEREST, сбросьте фильтры.</p>
+  <p>Убрали лишние подписи, счётчики рядом с названием водоёма и ряд координат над постами. Координаты можно скопировать прямо из карточки. Подсказка в строке поиска теперь зависит от раздела.</p>
+  <p>Сбор заказов кафе и точек ФармТрофа объединили в один часовой запуск. В «Кафе» таймер показывает время до планового сбора. Если новые заказы не поступали 75 минут, появятся предупреждение и время последнего сбора по Москве.</p>
   <p><b>1.8</b> В верхней панели появилась кнопка «Оформление» со значком палитры. Можно отдельно выбрать вид карточек сборок, фон меню и цвет панелей. Изменения видны сразу. Нажмите «Сохранить», чтобы сохранить выбор после перезапуска.</p>
   <p>В режиме «По времени игры» на озере плавно сменяются рассвет, день, закат и ночь. Для постоянного фона выберите «Рассвет», «Север» или «Однотонный».</p>
   <p>По умолчанию включено морское оформление с голубыми и бирюзовыми акцентами. Также доступны «Хаки» и «Графит». Обновили карточки рыб, смягчили рамки сборок и сделали полупрозрачными фильтры и панели кафе.</p>
@@ -138,7 +141,7 @@
 
     <section class="mydata">
       <h3>Мои данные</h3>
-      <p class="hint">Избранное, заметки и метки «Я здесь» хранятся в файле на этом компьютере. Чтобы перенести их на другой, сохраните файл и загрузите его там.</p>
+      <p class="hint">Избранное, заметки и метки «Я здесь» хранятся на этом компьютере.</p>
       <div class="row2">
         <button id="exportUser" class="btn ghost">Сохранить в файл</button>
         <button id="importUser" class="btn ghost">Загрузить из файла</button>

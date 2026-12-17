@@ -52,7 +52,6 @@ a { color: var(--water); }
   border-bottom: 1px solid var(--line);
 }
 .brand { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.brand small { font-weight: 400; color: var(--muted); font-size: 13px; }
 .brand .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
 .search input {
   width: 100%; padding: 10px 14px;
@@ -363,7 +362,6 @@ main:not(:has(> .cafegrid)) > .bar {
 }
 
 @media (max-width: 1250px) {
-  .brand small { display: none; }
   .top { gap: 10px; }
   .search { min-width: 0; }
 }
@@ -401,8 +399,6 @@ main:not(:has(> .cafegrid)) > .bar {
 .fishcard h4 { margin: 0; font-size: 16px; }
 .fishcard .foot { margin-top: auto; border-top: 0; padding-top: 0; gap: 4px; flex-wrap: wrap; }
 .grid.feed { display: block; }
-.spotstrip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; max-height: 112px; overflow-y: auto; }
-.spotstrip:empty { display: none; }
 .btn.sm { padding: 4px 10px; font-size: 12px; }
 .count .btn { margin-right: 8px; }
 
@@ -677,7 +673,7 @@ main:has(> .cafegrid) {
 @media (max-width: 860px) { main:has(> .cafegrid) { padding-top: 12px; } }
 main:has(> .cafegrid) > .bar { flex: none; }
 main:has(> .cafegrid) .summary { flex: 1 1 440px; gap: 4px 14px; }
-#cafeRefresh { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cafeRefresh { color: var(--accent); font-variant-numeric: tabular-nums; }
 main:has(> .cafegrid) > .active { max-height: 18vh; overflow-y: auto; }
 .grid.cafegrid {
   flex: 1; min-height: 0; overflow-y: auto; container-type: size;
