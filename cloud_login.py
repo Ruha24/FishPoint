@@ -14,6 +14,17 @@ class AccountUnavailable(CollectionError):
 
 
 def login_problem(page):
+    message = page.locator("#login-msg")
+    text = message.inner_text(timeout=1000).casefold() if message.is_visible() else ""
+    if any(w in text for w in ("слишком", "много попыт", "позже", "лимит", "часто", "подожд",
+                               "огранич", "too many", "limit", "later", "wait")):
+        return CollectionError("Сайт просит отложить вход.")
+    if any(w in text for w in ("капч", "робот", "captcha", "блокир", "забан", "запрещ",
+                               "подозр", "безопасн", "защит", "проверку", "доступ",
+                               "blocked", "denied", "banned", "security", "verify")):
+        return CollectionError("Сайт ограничил вход или требует проверку.")
+    if any(w in text for w in ("связаться с сайтом", "сервер", "техническ", "network", "server")):
+        return CollectionError("Ошибка связи с сайтом.")
     for selector, reason in (
         ("#mail-panel", "Сайт просит подтвердить почту."),
         ("#review-panel", "Для проверки аккаунта сайт просит обратиться в поддержку."),
@@ -21,15 +32,11 @@ def login_problem(page):
     ):
         if page.locator(selector).is_visible():
             return AccountUnavailable(reason)
-    message = page.locator("#login-msg")
-    if message.is_visible():
-        text = message.inner_text(timeout=1000).lower()
-        if "пароль не подошёл" in text:
+    if text:
+        if any(w in text for w in ("пароль не подош", "неверный пароль", "wrong password")):
             return AccountUnavailable("Сайт отклонил пароль.")
-        if "слишком много" in text or "лимит" in text:
-            return CollectionError("Сайт ограничил число запросов.")
-        if "связаться с сайтом" in text:
-            return CollectionError("Нет связи с сайтом.")
+        if page.locator("#login-pass").is_visible():
+            return AccountUnavailable("Форма вернула ошибку после ввода пароля.")
         return CollectionError("Форма входа вернула ошибку.")
     return CollectionError("Переход после входа не завершён.")
 

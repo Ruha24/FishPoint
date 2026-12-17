@@ -9,12 +9,12 @@ ACCOUNTS = [("основной", "one@example.org", "first"),
             ("резервный", "two@example.org", "second")]
 
 
-def failed_page(panel, text=""):
+def failed_page(panel, text="", password_step=False):
     page = Mock()
 
     def locator(selector):
         node = Mock()
-        node.is_visible.return_value = selector == panel
+        node.is_visible.return_value = selector == panel or (password_step and selector == "#login-pass")
         node.inner_text.return_value = text + " private@example.org"
         return node
 
@@ -62,10 +62,19 @@ class FarmTrofLoginTests(unittest.TestCase):
                 self.assertEqual(login.call_args_list, [call(first, *ACCOUNTS[0][1:]),
                                                         call(second, *ACCOUNTS[1][1:])])
 
+    def test_password_form_rejects_primary(self):
+        first = failed_page("#login-msg", "Не удалось войти.", password_step=True)
+        browser = Mock()
+        second = Mock()
+        browser.new_page.side_effect = [first, second]
+        with patch.object(auth, "login", side_effect=[TimeoutError(), None]):
+            self.assertIs(auth.signed_in_page(browser, ACCOUNTS), second)
+
     def test_site_errors_stop_without_retry_or_sensitive_output(self):
-        for text in ("Слишком много попыток", "Другое сообщение", "Проверка"):
+        for text in ("Слишком много попыток", "Ошибка сервера", "Пройдите проверку",
+                     "Подтвердите, что вы не робот", "Доступ ограничен", "Попробуйте позже"):
             browser = Mock()
-            browser.new_page.return_value = failed_page("#login-msg", text)
+            browser.new_page.return_value = failed_page("#login-msg", text, password_step=True)
             with patch.object(auth, "login", side_effect=TimeoutError("secret")), \
                  self.assertRaises(auth.CollectionError) as caught:
                 auth.signed_in_page(browser, ACCOUNTS)
