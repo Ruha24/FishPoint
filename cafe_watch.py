@@ -1,7 +1,12 @@
 """Резервный запуск кафе с компьютера сборщика при пропуске расписания."""
 import json
 import os
+import subprocess
+import sys
+import time
 from datetime import datetime, timezone
+
+from cafe import SCHEDULE_INTERVAL
 
 import publish
 import updater
@@ -13,8 +18,43 @@ def due(assets, now):
     for asset in assets:
         if asset["name"] == "cafe.json" and asset["state"].lower() == "uploaded":
             updated = datetime.fromisoformat(asset["updatedAt"].replace("Z", "+00:00"))
-            return (now - updated).total_seconds() >= 12 * 60
+            return (now - updated).total_seconds() >= SCHEDULE_INTERVAL
     return True
+
+
+def next_attempt(api, now, current_id):
+    """Учитываем фактический старт сбора, включая неудачи и внешние запуски."""
+    runs = api("actions/workflows/cafe.yml/runs?branch=main&per_page=100")["workflow_runs"]
+    last = 0
+    for run in runs:
+        if run["id"] == current_id or run["status"] != "completed":
+            continue
+        if datetime.fromisoformat(run["updated_at"]).timestamp() <= now - SCHEDULE_INTERVAL:
+            continue
+        for job in api(f"actions/runs/{run['id']}/jobs")["jobs"]:
+            for step in job.get("steps", []):
+                if step["name"] == "Собрать заказы кафе" and step["conclusion"] != "skipped" and step["started_at"]:
+                    last = max(last, datetime.fromisoformat(step["started_at"]).timestamp())
+    return last + SCHEDULE_INTERVAL
+
+
+def check_interval():
+    def api(path):
+        return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"]))
+
+    # При ошибке GitHub или повторном выполнении старого задания вход не выполняется.
+    if int(os.environ["GITHUB_RUN_ATTEMPT"]) > 1:
+        print("Для повторного сбора запустите новое задание.")
+        return
+    deadline = next_attempt(api, time.time(), int(os.environ["GITHUB_RUN_ID"]))
+    wait = deadline - time.time()
+    if wait > 90:
+        print("С предыдущей попытки ещё не прошёл час. Вход пропущен.")
+        return
+    if wait > 0:
+        time.sleep(wait)
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        print("due=true", file=out)
 
 
 def check():
@@ -37,6 +77,9 @@ def check():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--interval"]:
+        check_interval()
+        sys.exit(0)
     os.chdir(publish.ROOT)
     log = updater.DATA / "cafe-watch.log"
     message = "Проверка прервана"

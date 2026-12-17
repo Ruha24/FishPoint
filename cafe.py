@@ -12,7 +12,7 @@ from paths import DATA
 FILE = DATA / "cafe.json"
 SHARED = DATA / "cafe-shared.json"
 # Расписание .github/workflows/cafe.yml и независимая проверка публикации.
-SCHEDULE_INTERVAL = 15 * 60
+SCHEDULE_INTERVAL = 60 * 60
 FIRST_MINUTE = 2 * 60
 POLL_INTERVAL = 15
 _schedule = (0, 0, None)

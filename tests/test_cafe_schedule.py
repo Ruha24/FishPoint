@@ -1,19 +1,70 @@
 import json
+import os
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import cafe
+import cafe_watch
+
+
+class HourlyCollectionTest(unittest.TestCase):
+    def test_orders_use_only_the_new_account(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        for name in ("cafe.yml", "spots.yml"):
+            src = (workflows / name).read_text(encoding="utf-8")
+            for key in ("EMAIL", "PASSWORD"):
+                self.assertIn("FARMTROF_" + key + ": ${{ secrets.FARMTROF_BACKUP_" + key + " }}", src)
+                self.assertNotIn("secrets.FARMTROF_" + key, src)
+        src = (workflows / "cafe.yml").read_text(encoding="utf-8")
+        self.assertIn("cron: '2 * * * *'", src)
+        self.assertNotIn("workflow_run:", src)
+        self.assertIn("name: Собрать заказы кафе", src)
+        self.assertEqual(src.count("if: steps.interval.outputs.due == 'true'"), 3)
+
+    def test_failed_attempt_counts_but_skipped_job_does_not(self):
+        now = datetime.fromisoformat("2026-12-17T19:50:00+00:00").timestamp()
+        def api(path):
+            if "workflows" in path:
+                return {"workflow_runs": [
+                    dict(id=i, status="completed", updated_at="2026-12-17T19:49:00Z")
+                    for i in (3, 2, 1)]}
+            self.assertNotIn("runs/3/", path)
+            skipped = "runs/2/" in path
+            return {"jobs": [{"steps": [dict(name="Собрать заказы кафе",
+                started_at="2026-12-17T19:48:00Z" if skipped else "2026-12-17T19:05:00Z",
+                conclusion="skipped" if skipped else "failure")]}]}
+        self.assertEqual(cafe_watch.next_attempt(api, now, 3), now + 15 * 60)
+
+    def test_external_scheduler_and_manual_trigger(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            with patch.dict(os.environ, GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="1",
+                            GITHUB_OUTPUT=str(output)), patch.object(cafe_watch.time, "time", return_value=5000), \
+                    patch.object(cafe_watch, "next_attempt", side_effect=[7700, 5005, 4999]), \
+                    patch.object(cafe_watch.time, "sleep") as sleep:
+                cafe_watch.check_interval()
+                self.assertFalse(output.exists())
+                cafe_watch.check_interval()
+                sleep.assert_called_once_with(5)
+                cafe_watch.check_interval()
+                self.assertEqual(output.read_text().splitlines(), ["due=true"] * 2)
+
+    def test_watcher_waits_an_hour(self):
+        assets = [dict(name="cafe.json", state="uploaded", updatedAt="2026-12-17T19:05:00Z")]
+        self.assertFalse(cafe_watch.due(assets, datetime(2026, 12, 17, 20, 4, 59, tzinfo=timezone.utc)))
+        self.assertTrue(cafe_watch.due(assets, datetime(2026, 12, 17, 20, 5, tzinfo=timezone.utc)))
 
 
 class CafeScheduleTest(unittest.TestCase):
     def test_schedule_is_independent_of_application_start(self):
-        for minute in (2, 17, 32, 47, 62):
+        for minute in (2, 62, 122, 1442):
             slot = minute * 60
-            for elapsed in (0, 1, 180, 719, 899):
+            for elapsed in (0, 1, 180, 899, 1800, 3599):
                 with self.subTest(slot=slot, elapsed=elapsed):
-                    self.assertEqual(cafe._next_run(slot + elapsed), slot + 900)
+                    self.assertEqual(cafe._next_run(slot + elapsed), slot + 3600)
 
     def test_poll_and_network_retry_never_replace_countdown(self):
         with patch.object(cafe.time, "time", return_value=37 * 60), \
@@ -24,7 +75,7 @@ class CafeScheduleTest(unittest.TestCase):
             for delay, error in ((15, None), (1, None), (-1, None), (15, "offline")):
                 with patch.object(cafe, "_schedule", (100 + delay, 2, error)):
                     state = cafe.current()
-                    self.assertEqual(state["refreshAt"], (47 * 60 - 2) * 1000)
+                    self.assertEqual(state["refreshAt"], (62 * 60 - 2) * 1000)
                     self.assertEqual(state["refreshIn"], max(1, delay))
 
     def test_update_between_scheduled_runs(self):

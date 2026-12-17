@@ -32,10 +32,9 @@ jobs:
           python -m pip install playwright==1.55.0
           python -u cloud_points.py
         env:
-          FARMTROF_EMAIL: ${{ secrets.FARMTROF_EMAIL }}
-          FARMTROF_PASSWORD: ${{ secrets.FARMTROF_PASSWORD }}
-          FARMTROF_BACKUP_EMAIL: ${{ secrets.FARMTROF_BACKUP_EMAIL }}
-          FARMTROF_BACKUP_PASSWORD: ${{ secrets.FARMTROF_BACKUP_PASSWORD }}
+          # Действующий аккаунт сохранён под исходными именами резервных секретов.
+          FARMTROF_EMAIL: ${{ secrets.FARMTROF_BACKUP_EMAIL }}
+          FARMTROF_PASSWORD: ${{ secrets.FARMTROF_BACKUP_PASSWORD }}
       - name: Собрать RF4Map и опубликовать общую базу
         run: python -u cloud_publish.py
         env:
