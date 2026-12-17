@@ -1,15 +1,13 @@
 """Сбор новых точек ФармТрофа перед объединением общей базы."""
 import json
-import os
 from urllib.parse import urlsplit
 
 import farmtrof_capture
 import farmtrof_parse
-from cloud_cafe import SITE, login
+from cloud_login import SITE, CollectionError, read_accounts, signed_in_page
 
 
-def collect(page, email, password):
-    login(page, email, password)
+def collect(page):
     page.goto(SITE + "/pages/points.php", wait_until="domcontentloaded")
     url = urlsplit(page.url)
     if (url.scheme, url.netloc, url.path) != ("https", "rr4farmtrof.com", "/pages/points.php"):
@@ -32,17 +30,16 @@ def save(result):
 
 def main():
     from playwright.sync_api import sync_playwright
-    email = os.environ.pop("FARMTROF_EMAIL", "")
-    password = os.environ.pop("FARMTROF_PASSWORD", "")
-    if not email or not password:
-        raise SystemExit("Не настроен вход на ФармТроф")
+    accounts = read_accounts()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         try:
-            page = browser.new_page(locale="ru-RU")
-            result = collect(page, email, password)
+            page = signed_in_page(browser, accounts)
+            result = collect(page)
+        except CollectionError as exc:
+            raise SystemExit(str(exc)) from None
         except Exception:
-            raise SystemExit("Не удалось войти или загрузить точки ФармТрофа") from None
+            raise SystemExit("Не удалось загрузить точки ФармТрофа") from None
         finally:
             browser.close()
     save(result)

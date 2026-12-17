@@ -1,31 +1,13 @@
 """Один сбор кафе в GitHub Actions через обычную форму входа."""
 import json
-import os
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import cafe_collect
-
-SITE = "https://rr4farmtrof.com"
-
-
-def login(page, email, password):
-    page.set_default_timeout(25000)
-    page.goto(SITE + "/pages/login.php", wait_until="domcontentloaded")
-    for selector, value, button in (("#login-email", email, "#email-next"),
-                                    ("#login-pass", password, "#login-btn")):
-        page.locator(selector).wait_for(state="visible")
-        url = urlsplit(page.url)
-        if (url.scheme, url.netloc, url.path) != ("https", "rr4farmtrof.com", "/pages/login.php"):
-            raise RuntimeError("Неожиданный адрес страницы входа")
-        page.locator(selector).fill(value)
-        page.locator(button).click()
-    page.wait_for_function("location.pathname !== '/pages/login.php'")
+from cloud_login import SITE, CollectionError, read_accounts, signed_in_page
 
 
-def collect(page, email, password):
-    login(page, email, password)
+def collect(page):
     print("Открываю страницу кафе")
     page.goto(SITE + "/pages/cafe.php", wait_until="domcontentloaded")
     page.locator("button.wb-item[data-wb] .wb-count").first.wait_for(state="attached")
@@ -53,18 +35,16 @@ def export(result):
 
 def main():
     from playwright.sync_api import sync_playwright
-    email = os.environ.pop("FARMTROF_EMAIL", "")
-    password = os.environ.pop("FARMTROF_PASSWORD", "")
-    if not email or not password:
-        raise SystemExit("Настройте оба секрета ФармТрофа.")
+    accounts = read_accounts()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         try:
-            page = browser.new_page(locale="ru-RU", viewport={"width": 1440, "height": 960})
-            result = collect(page, email, password)
+            page = signed_in_page(browser, accounts, viewport={"width": 1440, "height": 960})
+            result = collect(page)
+        except CollectionError as exc:
+            raise SystemExit(str(exc)) from None
         except Exception:
-            raise SystemExit("Не удалось войти или загрузить кафе. Проверьте аккаунт и доступность сайта. "
-                             "При запросе ручной проверки автоматический сбор невозможен.") from None
+            raise SystemExit("Не удалось открыть страницу или прочитать заказы кафе.") from None
         finally:
             browser.close()
     export(result)

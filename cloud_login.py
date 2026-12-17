@@ -1,0 +1,89 @@
+"""Общий вход для облачных сборщиков. Данные аккаунтов не попадают в журнал."""
+import os
+from urllib.parse import urlsplit
+
+SITE = "https://rr4farmtrof.com"
+
+
+class CollectionError(Exception):
+    """В журнал попадают только заранее заданные сообщения без данных аккаунта."""
+
+
+class AccountUnavailable(CollectionError):
+    """Только ошибка конкретного аккаунта допускает резервный вход."""
+
+
+def login_problem(page):
+    for selector, reason in (
+        ("#mail-panel", "Сайт просит подтвердить почту."),
+        ("#review-panel", "Для проверки аккаунта сайт просит обратиться в поддержку."),
+        ("#missing-panel", "Сайт не нашёл аккаунт."),
+    ):
+        if page.locator(selector).is_visible():
+            return AccountUnavailable(reason)
+    message = page.locator("#login-msg")
+    if message.is_visible():
+        text = message.inner_text(timeout=1000).lower()
+        if "пароль не подошёл" in text:
+            return AccountUnavailable("Сайт отклонил пароль.")
+        if "слишком много" in text or "лимит" in text:
+            return CollectionError("Сайт ограничил число запросов.")
+        if "связаться с сайтом" in text:
+            return CollectionError("Нет связи с сайтом.")
+        return CollectionError("Форма входа вернула ошибку.")
+    return CollectionError("Переход после входа не завершён.")
+
+
+def login(page, email, password):
+    page.set_default_timeout(25000)
+    response = page.goto(SITE + "/pages/login.php", wait_until="domcontentloaded")
+    if response and not response.ok:
+        raise CollectionError(f"Страница входа вернула HTTP {response.status}.")
+    for selector, value, button in (("#login-email", email, "#email-next"),
+                                    ("#login-pass", password, "#login-btn")):
+        print("Ожидаю форму почты" if selector == "#login-email" else "Ожидаю форму пароля")
+        page.locator(selector).wait_for(state="visible")
+        url = urlsplit(page.url)
+        if (url.scheme, url.netloc, url.path) != ("https", "rr4farmtrof.com", "/pages/login.php"):
+            raise CollectionError("Неожиданный адрес страницы входа.")
+        page.locator(selector).fill(value)
+        page.locator(button).click()
+    print("Ожидаю завершения входа")
+    page.wait_for_function("location.pathname !== '/pages/login.php'")
+    url = urlsplit(page.url)
+    if (url.scheme, url.netloc) != ("https", "rr4farmtrof.com"):
+        raise CollectionError("Неожиданный адрес после входа.")
+
+
+def read_accounts():
+    accounts = []
+    for prefix, label in (("FARMTROF_", "основной"), ("FARMTROF_BACKUP_", "резервный")):
+        email = os.environ.pop(prefix + "EMAIL", "").strip()
+        password = os.environ.pop(prefix + "PASSWORD", "")
+        if email and password and not any(email.casefold() == a[1].casefold() for a in accounts):
+            accounts.append((label, email, password))
+    if not accounts:
+        raise SystemExit("Не настроен вход на ФармТроф.")
+    return accounts
+
+
+def signed_in_page(browser, accounts, **options):
+    for index, (label, email, password) in enumerate(accounts):
+        page = browser.new_page(locale="ru-RU", **options)
+        print(f"Вход на ФармТроф ({label} аккаунт)")
+        try:
+            login(page, email, password)
+        except CollectionError:
+            raise
+        except Exception:
+            try:
+                error = login_problem(page)
+            except Exception:
+                error = CollectionError("Не удалось загрузить форму входа.")
+            if not isinstance(error, AccountUnavailable) or index + 1 == len(accounts):
+                raise error from None
+            print(f"{error} Пробую резервный аккаунт.")
+            page.close()
+        else:
+            print(f"Вход выполнен ({label} аккаунт)")
+            return page

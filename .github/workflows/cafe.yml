@@ -60,6 +60,8 @@ jobs:
         env:
           FARMTROF_EMAIL: ${{ secrets.FARMTROF_EMAIL }}
           FARMTROF_PASSWORD: ${{ secrets.FARMTROF_PASSWORD }}
+          FARMTROF_BACKUP_EMAIL: ${{ secrets.FARMTROF_BACKUP_EMAIL }}
+          FARMTROF_BACKUP_PASSWORD: ${{ secrets.FARMTROF_BACKUP_PASSWORD }}
       - name: Обновить список заказов
         if: steps.freshness.outputs.fresh != 'true'
         run: gh release upload db dist/cafe.json --repo Ruha24/FishPoint --clobber
