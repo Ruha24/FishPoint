@@ -43,12 +43,12 @@ class HourlyCollectionTest(unittest.TestCase):
             output = Path(folder) / "output"
             with patch.dict(os.environ, GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="1",
                             GITHUB_OUTPUT=str(output)), patch.object(cafe_watch.time, "time", return_value=5000), \
-                    patch.object(cafe_watch, "next_attempt", side_effect=[7700, 5005, 4999]), \
+                    patch.object(cafe_watch, "next_attempt", side_effect=[7700, 5197, 4999]), \
                     patch.object(cafe_watch.time, "sleep") as sleep:
                 cafe_watch.check_interval()
                 self.assertFalse(output.exists())
                 cafe_watch.check_interval()
-                sleep.assert_called_once_with(5)
+                sleep.assert_called_once_with(197)
                 cafe_watch.check_interval()
                 self.assertEqual(output.read_text().splitlines(), ["due=true"] * 2)
 

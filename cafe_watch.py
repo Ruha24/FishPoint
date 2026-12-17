@@ -48,7 +48,9 @@ def check_interval():
         return
     deadline = next_attempt(api, time.time(), int(os.environ["GITHUB_RUN_ID"]))
     wait = deadline - time.time()
-    if wait > 90:
+    # GitHub запускает задания с разной задержкой. Если до конца часа
+    # осталось несколько минут, дождёмся его без обращений к ФармТрофу.
+    if wait > 300:
         print("С предыдущей попытки ещё не прошёл час. Вход пропущен.")
         return
     if wait > 0:
