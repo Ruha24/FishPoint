@@ -11,18 +11,19 @@ import cafe_watch
 
 
 class HourlyCollectionTest(unittest.TestCase):
-    def test_orders_use_only_the_new_account(self):
+    def test_single_workflow_and_account(self):
         workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-        for name in ("cafe.yml", "spots.yml"):
-            src = (workflows / name).read_text(encoding="utf-8")
-            for key in ("EMAIL", "PASSWORD"):
-                self.assertIn("FARMTROF_" + key + ": ${{ secrets.FARMTROF_BACKUP_" + key + " }}", src)
-                self.assertNotIn("secrets.FARMTROF_" + key, src)
         src = (workflows / "cafe.yml").read_text(encoding="utf-8")
+        self.assertFalse((workflows / "spots.yml").exists())
+        for key in ("EMAIL", "PASSWORD"):
+            self.assertIn("FARMTROF_" + key + ": ${{ secrets.FARMTROF_BACKUP_" + key + " }}", src)
+            self.assertNotIn("secrets.FARMTROF_" + key, src)
         self.assertIn("cron: '2 * * * *'", src)
         self.assertNotIn("workflow_run:", src)
-        self.assertIn("name: Собрать заказы кафе", src)
-        self.assertEqual(src.count("if: steps.interval.outputs.due == 'true'"), 3)
+        self.assertIn("name: Собрать кафе и точки ФармТрофа", src)
+        self.assertEqual(src.count("python -u cloud_collect.py"), 1)
+        self.assertIn("if: steps.playwright.outcome == 'success'", src)
+        self.assertIn("if: steps.base.outcome == 'success'", src)
 
     def test_failed_attempt_counts_but_skipped_job_does_not(self):
         now = datetime.fromisoformat("2026-12-17T19:50:00+00:00").timestamp()
@@ -33,10 +34,11 @@ class HourlyCollectionTest(unittest.TestCase):
                     for i in (3, 2, 1)]}
             self.assertNotIn("runs/3/", path)
             skipped = "runs/2/" in path
-            return {"jobs": [{"steps": [dict(name="Собрать заказы кафе",
+            return {"jobs": [{"steps": [dict(name="Собрать кафе и точки ФармТрофа",
                 started_at="2026-12-17T19:48:00Z" if skipped else "2026-12-17T19:05:00Z",
                 conclusion="skipped" if skipped else "failure")]}]}
         self.assertEqual(cafe_watch.next_attempt(api, now, 3), now + 15 * 60)
+        self.assertIn("Собрать заказы кафе", cafe_watch.COLLECT_STEPS)
 
     def test_external_scheduler_and_manual_trigger(self):
         with tempfile.TemporaryDirectory() as folder:

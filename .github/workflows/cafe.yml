@@ -1,4 +1,4 @@
-name: FishPoint cafe
+name: FishPoint — кафе и точки
 
 on:
   schedule:
@@ -18,7 +18,7 @@ jobs:
   cafe:
     if: github.repository == 'Ruha24/FishPoint' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: 55
     permissions:
       contents: write
       actions: read
@@ -34,17 +34,42 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python cafe_watch.py --interval
-      - run: python -m pip install playwright==1.55.0
+      - name: Проверить сбор без обращения к сайту
+        run: python -m unittest discover -s tests -p 'test_cloud_collect.py'
+      - name: Загрузить предыдущую базу точек
+        id: base
         if: steps.interval.outputs.due == 'true'
-      - name: Собрать заказы кафе
+        continue-on-error: true
+        run: python -u cloud_publish.py --prepare
+      - name: Подготовить браузер
         if: steps.interval.outputs.due == 'true'
-        run: python -u cloud_cafe.py
+        id: playwright
+        continue-on-error: true
+        run: python -m pip install playwright==1.55.0
+      - name: Собрать кафе и точки ФармТрофа
+        id: farm
+        if: steps.playwright.outcome == 'success'
+        timeout-minutes: 27
+        continue-on-error: true
+        run: python -u cloud_collect.py
         env:
-          # Действующий аккаунт сохранён под исходными именами резервных секретов.
+          POINTS_READY: ${{ steps.base.outcome }}
           FARMTROF_EMAIL: ${{ secrets.FARMTROF_BACKUP_EMAIL }}
           FARMTROF_PASSWORD: ${{ secrets.FARMTROF_BACKUP_PASSWORD }}
       - name: Обновить список заказов
-        if: steps.interval.outputs.due == 'true'
+        if: steps.interval.outputs.due == 'true' && hashFiles('dist/cafe.json') != ''
+        id: orders
+        continue-on-error: true
         run: gh release upload db dist/cafe.json --repo Ruha24/FishPoint --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Собрать RF4Map и опубликовать общую базу
+        if: steps.base.outcome == 'success'
+        run: python -u cloud_publish.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Проверить результат обеих частей
+        if: steps.interval.outputs.due == 'true' && (steps.farm.outcome != 'success' || steps.orders.outcome != 'success' || steps.base.outcome != 'success')
+        run: |
+          echo "::error::Обновление выполнено не полностью. Проверьте результаты кафе и точек."
+          exit 1

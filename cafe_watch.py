@@ -1,4 +1,4 @@
-"""Резервный запуск кафе с компьютера сборщика при пропуске расписания."""
+"""Общий часовой интервал для кафе и точек, включая резервные запуски."""
 import json
 import os
 import subprocess
@@ -12,6 +12,7 @@ import publish
 import updater
 
 REPO = "Ruha24/FishPoint"
+COLLECT_STEPS = {"Собрать заказы кафе", "Собрать кафе и точки ФармТрофа"}
 
 
 def due(assets, now):
@@ -33,7 +34,7 @@ def next_attempt(api, now, current_id):
             continue
         for job in api(f"actions/runs/{run['id']}/jobs")["jobs"]:
             for step in job.get("steps", []):
-                if step["name"] == "Собрать заказы кафе" and step["conclusion"] != "skipped" and step["started_at"]:
+                if step["name"] in COLLECT_STEPS and step["conclusion"] != "skipped" and step["started_at"]:
                     last = max(last, datetime.fromisoformat(step["started_at"]).timestamp())
     return last + SCHEDULE_INTERVAL
 

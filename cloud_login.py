@@ -62,6 +62,17 @@ def login(page, email, password):
         raise CollectionError("Неожиданный адрес после входа.")
 
 
+def open_section(page, path):
+    response = page.goto(SITE + path, wait_until="domcontentloaded")
+    url = urlsplit(page.url)
+    if (url.scheme, url.netloc, url.path) != ("https", "rr4farmtrof.com", path):
+        raise CollectionError("Сайт перенаправил на другую страницу. Повторного входа не будет.")
+    if response and response.status in (401, 403, 429):
+        raise CollectionError(f"ФармТроф ограничил доступ (HTTP {response.status}).")
+    if not response or not response.ok:
+        raise RuntimeError("Раздел временно недоступен.")
+
+
 def read_accounts():
     accounts = []
     for prefix, label in (("FARMTROF_", "основной"), ("FARMTROF_BACKUP_", "резервный")):
