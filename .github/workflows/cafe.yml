@@ -89,8 +89,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/rf4-ocr.json
-          key: rf4-ocr-v1-${{ github.run_id }}
-          restore-keys: rf4-ocr-v1-
+          key: rf4-ocr-v2-${{ github.run_id }}
+          restore-keys: rf4-ocr-v2-
       - name: Подготовить распознавание снастей RF4Map
         if: steps.base.outcome == 'success'
         continue-on-error: true

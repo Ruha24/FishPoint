@@ -27,6 +27,18 @@
 .ground-row footer { justify-content:space-between; font-size:13px; }
 .ground-row .coord { padding:3px 8px; color:var(--accent); }
 .ground-row dd { white-space:pre-line; }
+.ground-row[data-ground-id] { cursor:pointer; }
+.ground-row[data-ground-id]:is(:hover, :focus-within) {
+  border-color:var(--accent); background:color-mix(in srgb,var(--accent) 5%,var(--panel));
+}
+.ground-place { display:inline-flex; align-items:stretch; border:1px solid var(--line); border-radius:6px; }
+.ground-place button {
+  display:grid; place-items:center; width:32px; border:0; border-left:1px solid var(--line);
+  background:transparent; color:var(--water); border-radius:0 5px 5px 0; cursor:pointer;
+}
+.ground-place button:hover { background:var(--panel-2); color:var(--text); }
+.ground-row footer > span { margin-right:auto; }
+.ground-filter { color:var(--accent); font-weight:600; }
 .cafe-order .per-fish { font-size:12px; line-height:1.45; color:var(--muted); }
 .find-ground {
   display:block; min-width:0; padding:5px 1px; border-radius:6px; margin-top:5px;
@@ -35,6 +47,23 @@
   font:600 12px/1.3 var(--font); cursor:pointer; overflow-wrap:anywhere;
 }
 .find-ground:hover, .find-ground:focus-visible { background:var(--accent); color:var(--accent-ink); }
+.fish-overview { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; }
+.fish-overview .fstats { flex:1; min-width:0; margin:0; }
+.fish-overview .find-ground {
+  display:flex; align-items:center; justify-content:center; gap:9px; margin:0;
+  min-height:46px; padding:6px 12px; border-radius:12px; font-size:14px;
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--panel));
+  transition:background-color .15s, color .15s;
+}
+.fish-overview .find-ground span {
+  padding:4px 9px; border-radius:7px; background:var(--bg); color:var(--text);
+  font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+@media (max-width:560px) {
+  .fish-overview { flex-direction:column; align-items:stretch; gap:8px; }
+  .fish-overview .fstats { flex:none; }
+  .fish-overview .find-ground span { margin-left:auto; }
+}
 #cafeSort, #cafeWater { min-width:0; max-width:100%; text-overflow:ellipsis; }
 #cafeSort { width:min(100%,165px); }
 #cafeWater { width:min(100%,212px); }

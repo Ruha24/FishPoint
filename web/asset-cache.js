@@ -2,19 +2,32 @@
 // соединения для сохранения заметок, обновлений и /api/window в Edge.
 (() => {
   const waiting = new Set();
+  const busy = new Set();
   let loading = 0;
   const selector = "img[data-asset]";
   function pump() {
+    if (document.hidden || !waiting.size) return;
+    const modal = document.querySelector("dialog[open]");
     for (const image of waiting) {
       if (loading >= 3) break;
+      // Пока открыт пост, приостанавливаем загрузку ленты под галереей.
+      if ((modal || image.hasAttribute("data-gallery-photo")) && !image.closest("dialog[open]")) continue;
+      // Сервер получает снимки одного сайта по очереди. Не занимаем все
+      // соединения ожиданием ФармТрофа, когда RF4Map уже может ответить.
+      const { asset, photoSource } = image.dataset;
+      const cached = photoSource && typeof photoRigs !== "undefined" && photoRigs.cached?.(asset);
+      const source = cached ? null : photoSource;
+      if (source && busy.has(source)) continue;
       waiting.delete(image);
       if (!image.isConnected || image.hasAttribute("src")) continue;
       observer.unobserve(image);
+      if (source) busy.add(source);
       loading++;
       function done() {
         clearTimeout(timeout);
         image.removeEventListener("load", done);
         image.removeEventListener("error", done);
+        if (source) busy.delete(source);
         loading--;
         pump();
       }
@@ -22,19 +35,28 @@
       image.addEventListener("load", done);
       image.addEventListener("error", done);
       image.loading = "eager";
-      image.src = image.dataset.asset;
+      image.src = asset;
     }
   }
+  document.addEventListener("visibilitychange", pump);
+  document.addEventListener("close", pump, true);
   const observer = new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) {
-      if (isIntersecting) waiting.add(target);
+    for (const { target, isIntersecting, intersectionRatio } of entries) {
+      if (isIntersecting && (!target.dataset.photoSource || intersectionRatio > 0)) waiting.add(target);
       else waiting.delete(target);
     }
     pump();
-  }, { rootMargin: "100px" });
+  }, { threshold: 0.001 });
 
   function track(image) {
-    if (image.isConnected && !image.hasAttribute("src")) observer.observe(image);
+    if (image.isConnected && !image.hasAttribute("src")) {
+      // В открытой галерее нужны и миниатюры за краем ленты. Они делят
+      // очередь с обложками постов, чтобы не задерживать локальные API.
+      if (image.hasAttribute("data-gallery-photo")) {
+        waiting.add(image);
+        pump();
+      } else observer.observe(image);
+    }
     else {
       waiting.delete(image);
       observer.unobserve(image);

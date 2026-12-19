@@ -1,9 +1,62 @@
 {
+  "ft-1000016130": {
+    "reel": "Reef Electro Raptor 40",
+    "line": "Solid Materials HiPower Braid 320LB MC 1200m",
+    "leader": "Флюорокарбон 42 кг, 60 см",
+    "name": "Segun Ultima CST-M100HH",
+    "test": "15–70 г",
+    "rig": "Искусственная приманка",
+    "lure": "Handmade Balsa Crank 70F-005",
+    "photo": 2,
+    "photoHash": "17852b997a72f60512957506266c54250b045beb9563ec8d35dde119ce61a777"
+  },
+  "ft-1000016131": {
+    "line": "Syberia Fine Fluorocarbon 5LB 100M",
+    "hook": "Berserk Hooks Rage Series S2 S20",
+    "type": "Маховое",
+    "rig": "Глухая",
+    "float": "Syberia Styro B2 2G",
+    "sinker": "1,28 г",
+    "bait": "Nature Каша перловая + Nature Каша перловая",
+    "photo": 2,
+    "photoHash": "484dbd7967477fc85605e3022bf521291d5aa414f3115158892c8d13cb0870b7"
+  },
+  "ft-1000016132": {
+    "reel": "Trident Mayor 3000S 9 Years",
+    "line": "Snake Power Braid 30LB SMO 300m",
+    "hook": "Berserk Hooks Rage Treble S1 + Berserk Hooks Rage Treble S1",
+    "leader": "Флюорокарбон 9 кг",
+    "name": "Syberia Inspiration S78ML",
+    "test": "4–20 г",
+    "rig": "Искусственная приманка",
+    "lure": "Handmade Balsa Walker 65F-005",
+    "photo": 1,
+    "photoHash": "199fc5f70fbb1441ada875290ee7a842cdb3e40f86c6e9ec080cf825222fb10c"
+  },
   "site-039a146fc6109c2b847b9631": {
     "reel": "Express Fishing Spark 2 2000S",
     "line": "Syberia Indiana - 8LB 100M Trns",
     "name": "Express Fishing Sensiv Bolognese II SB13",
     "hook": "Syberia CHK401 S10"
+  },
+  "site-047513310c339b211ba85e59": {
+    "reel": "Zeiman JSX Inferno LP-R",
+    "line": "Solid Materials HiPower Braid 30LB MC 300m",
+    "name": "Segun Vexillar CST-F70UL",
+    "lure": "Red Man Tackles Nasty Worm 4.5-005",
+    "photo": 3,
+    "photoHash": "68451af7b6c2d395aabb559056042af47ed391c1e7f82b39733bff536ec4ef39"
+  },
+  "site-0947cf1b3e000b0b3f67a1cc": {
+    "line": "Simmons DevilBraid - 28LB Orange",
+    "name": "Express Fishing RedStick RS23",
+    "type": "Маховое",
+    "test": "2–16 г",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Lamp GB",
+    "bait": "Nature Каша перловая + Nature Мотыль",
+    "photo": 6,
+    "photoHash": "c58b597cda3534c2405dc4b5cd79e723b15b46b98c32ce6278665c5e3090895b"
   },
   "site-0c60b07d3bd9441f247b9584": {
     "reel": "Zeiman JSX 10S",
@@ -11,50 +64,119 @@
     "name": "Segun Ultima S-M60UL",
     "leader": "Флюорокарбон 8,2 кг"
   },
+  "site-0ce7c67cd0778199b9148d87": {
+    "reel": "Trident 2 TPC-R-HS",
+    "line": "Express Fishing Super Line - 12lb",
+    "leader": "Флюорокарбон 7,7 кг, 60 см",
+    "name": "Zeiman Versa CF70UL",
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F006",
+    "photo": 1,
+    "photoHash": "b7663126f016ce10872d7ec2c2c056654092cc5322fdfc47d903c4a06f778cf2"
+  },
   "site-0d8dc27eb1c0fa838cb32a15": {
+    "line": "Simmons DevilBraid - 120LB Orange XXL",
     "hook": "Berserk Hooks Marlin Series S 3/0",
+    "shockleader": "Нейлон 49 кг, 2 м",
     "name": "WTA 7 Seas - 80-120420",
-    "leader": "Нейлон 49 кг"
+    "lure": "Zeiman Lurker 100-04",
+    "extras": [
+      "Fire Tubes c-WHT"
+    ],
+    "bait": "Полоска филе - Сайда",
+    "photo": 1,
+    "photoHash": "6ff9fe0ad73a413bd10dd6607eb0106d206e9379a87ff92e600ab888ec47b1df"
   },
   "site-0e1eb492bb43c419f7b9e23e": {
     "line": "Syberia Indiana - 8LB 100M Green",
-    "name": "Express Fishing TeleStick TL16"
+    "name": "Express Fishing TeleStick TL16",
+    "type": "Маховое",
+    "float": "Express Fishing Bob WB",
+    "photo": 2,
+    "photoHash": "1be7fb198d2352c5a3eec9db19c1baf0a9fe97ecaa688e957477151c460bf5fb"
   },
   "site-133e5b258e82396c6691308f": {
     "reel": "Zeiman Jet-Bullet LP HS-R",
     "line": "Snake Ultra Braid 21 LB GRN 300m",
+    "leader": "Флюорокарбон 6,4 кг, 60 см",
     "name": "Sputnik Alfa Caster CF70UL Red",
-    "leader": "Флюорокарбон 6,4 кг"
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F006",
+    "photo": 3,
+    "photoHash": "0f221257d38ae75ab8bc112705a210adfe09d97eafd1f63ea351d1c7f73d2cda"
   },
   "site-149cff1570a6f2d46f88bbc3": {
     "reel": "Zeiman Bird 2 GS 30S",
     "line": "Simmons ExtraSilk - 22LB HK",
     "hook": "Berserk Hooks Rage Series S4 S1",
+    "leader": "Плетёный шнур 9,2 кг, 60 см",
     "name": "Syberia Fortuna Feeder FD420",
-    "leader": "Плетёный шнур 9,2 кг"
+    "quivertip": "SYB Quiver tip 2.0",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Round bell - FA",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 70",
+    "bait": "Nature Червь навозный",
+    "photo": 1,
+    "photoHash": "fb9d4ec3571c66e80c4d980159b529009b343f458bbe9fbe510f7e01e9dd201f"
+  },
+  "site-1519c626726767923e5765b7": {
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 28,9 кг, 60 см",
+    "name": "Westhill Coldstream FM140H",
+    "bell": "Westhill Horn G",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 60",
+    "bait": "Old Pal Клубника Pop-Up 15 (бойл)",
+    "dip": "Old Pal Клубника",
+    "photo": 1,
+    "photoHash": "9b08045cfd6c16c1e24a551ade9d28fe31a65aadc52918229b10c6fac5049ec4"
   },
   "site-168bf08e3404502aaafff729": {
     "reel": "Syberia Sabre 60s",
     "line": "Syberia Indiana - 28LB 350M Trns",
     "leader": "Syberia Fine F-carbon leader FD 17LB",
-    "name": "Kama Fantazia FD350"
+    "hook": "Simmons Happy Hook CL-13 S24",
+    "name": "Kama Fantazia FD350",
+    "bell": "Express Fishing Square bell - FA",
+    "bait": "Nature Червь навозный",
+    "photo": 3,
+    "photoHash": "743b239f845124c72fb33768d00151263d362c3b4a173efb68caeb3649524d0b"
   },
   "site-16e1e33427483310dead226d": {
     "reel": "Zeiman SG8000 Ultra Power",
     "line": "Solid Materials HiPower Braid 100LB MC 1200m",
     "hook": "Berserk Hooks Rage Series S1 S4",
+    "leader": "Нейлон 8,7 кг",
     "name": "Blade Monster Match 440",
-    "leader": "Нейлон 8,7 кг"
+    "test": "12–60 г",
+    "rig": "Матчевая",
+    "float": "Поморь ВС-12",
+    "bait": "Nature Майский жук + Nature Кузнечик",
+    "photo": 2,
+    "photoHash": "6c8db3601f4aabcce4b4fdda436bccbd83ed164974e627d5809a322cf69204b0"
   },
   "site-22fa7379e56dec83c12a44d2": {
     "reel": "Express Fishing Lagoon-HP 2 2000S",
     "line": "Syberia Hybrid - 11LB 350M Green",
-    "name": "Express Fishing Arrow S60L"
+    "name": "Express Fishing Arrow S60L",
+    "test": "3–10,5 г",
+    "rig": "Искусственная приманка",
+    "photo": 0,
+    "photoHash": "0ecf2569b9c619df1de985bf7bae974b5f810d06950b7190308aacb3380e6326"
   },
   "site-276f7d6f2add95e793a0736a": {
+    "reel": "Trident 2 TPC-R-HS",
     "line": "Snake Ultra Braid 15 LB GRN 300m",
+    "hook": "Berserk Hooks Ultra Treble F S4 + Berserk Hooks Ultra Treble F S4",
+    "leader": "Нейлон 6,4 кг",
     "name": "Segun Ultima CST-M60UL",
-    "leader": "Нейлон 6.4 кг"
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F006",
+    "photo": 1,
+    "photoHash": "152d5c07ccb904fa0db8ff65b581709c2cf9a7293b7add1c763cec2ac82d4cb0"
   },
   "site-27b9ab043fac0556f36e9f7b": {
     "reel": "Zeiman Black Box ZBB60 LCTR",
@@ -65,21 +187,52 @@
   "site-28eddfeae5429fe513422bf2": {
     "reel": "Beluga Tagara II 6000",
     "line": "Solid Materials HiPower Braid 65LB MC 300m",
+    "leader": "Simmons CarpX HMT Mono Leader 60LB",
     "hook": "Berserk Hooks Rage Series S1 S14",
-    "name": "Syberia Model One FD420H"
+    "name": "Syberia Model One FD420H",
+    "test": "25–115 г",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Round bell - FA",
+    "sinker": "Helen Van Zandt CL Square Pear Clay SW 50",
+    "bait": "Nature Кусочки рыбы",
+    "photo": 4,
+    "photoHash": "0941ffc6acb0edf421a55178a07531740a5cdeca79d9f0bb2c09dd269f33f70d"
+  },
+  "site-2ba47f840962a8606865772f": {
+    "reel": "Syberia Caliber 80 SLC",
+    "line": "Snake Ultra line 52LB CLR 300m",
+    "leader": "Флюорокарбон 12 кг",
+    "name": "Syberia Fortuna Match M140MH",
+    "test": "7–32 г",
+    "float": "Поморь ВК-8",
+    "bait": "Nature Майский жук",
+    "photo": 1,
+    "photoHash": "f42157c522e72be0f54b5c1e948413e53d51c77f29d7070b8c94db8b252ae1f3"
   },
   "site-2cabcf363e25139a067db0e7": {
     "reel": "Zeiman ZM-3 Z60",
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
+    "leader": "Флюорокарбон 36 кг, 60 см",
     "name": "Kama Mechta CSTM98MH",
-    "leader": "Флюорокарбон 36 кг"
+    "test": "7–35 г",
+    "rig": "Искусственная приманка",
+    "lure": "Handmade Balsa Joined 80S-004",
+    "photo": 3,
+    "photoHash": "1c0d1551a5dcec2896756ac1f8a02c285a6f674b70995a8a461b4c08a90b5d19"
   },
   "site-33ce895f1d89b7e4439e6dd9": {
     "reel": "Express Fishing Pride 6000S",
     "line": "Simmons ExtraSilk - 30LB HK XL",
     "hook": "Cobra CF Raptor Chod S1",
+    "leader": "Нейлон 6,8 кг, 10 см",
     "name": "Express Fishing Ellite Match EM20",
-    "leader": "Нейлон 6,8 кг"
+    "test": "5–25 г",
+    "rig": "Матчевая",
+    "float": "Атаман Матч -10 LED",
+    "sinker": "6,9 г",
+    "bait": "Nature Сверчок + Nature Каша овсяная",
+    "photo": 1,
+    "photoHash": "2576b56ebf5822ff6d822b1458fda01f8d9b1cc90fb5bdd137c1af49a8dee515"
   },
   "site-340243d8e043fe8de9853692": {
     "reel": "Zeiman Black Box ZBB60 LCTR",
@@ -87,11 +240,28 @@
     "leader": "Нейлон 49 кг",
     "hook": "Cobra SW Aberdeen S 3/0"
   },
+  "site-351349d81ac6db4af9c75bae": {
+    "line": "Simmons Pure Fluorocarbon 17LB",
+    "name": "Express Fishing RedStick RS23",
+    "type": "Маховое",
+    "test": "2–16 г",
+    "rig": "Скользящий поплавок",
+    "float": "Атаман Лидер -3.5 LED",
+    "bait": "Nature Червь навозный",
+    "photo": 4,
+    "photoHash": "eb3a033cf33dde46eb5511ebaf99738f1c545cce5bd64acb33377dc5864acbfb"
+  },
   "site-3880a60f09751ce5279a2ecc": {
     "line": "Syberia Hybrid - 42LB 350M Black",
     "hook": "Berserk Hooks Rage Series S3 S16",
     "name": "Kama Comfort Telescopic 7",
-    "type": "Маховое"
+    "type": "Маховое",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Original 4G YR",
+    "sinker": "3,45 г",
+    "bait": "Nature Личинка поденки",
+    "photo": 2,
+    "photoHash": "162622cbee9c387d50a9b7c5102c8b3f554f295443e88681e724dd5a1a73e04d"
   },
   "site-3a2f99383dc13067f2a983ed": {
     "reel": "Syberia Gold 60s",
@@ -103,8 +273,13 @@
   "site-3a6db9417b1452c447f57aff": {
     "reel": "Reef Electro Raptor 40",
     "line": "Solid Materials HiPower Braid 450LB MC 1200m",
+    "shockleader": "Плетёный шнур 205 кг, 2 м",
     "name": "WTA Poseidon Ultra 80-100",
-    "leader": "Плетёный шнур 205 кг"
+    "test": "400 г–3 кг",
+    "rig": "Гигантский джиг с силиконом",
+    "lure": "Sorvik Stor Fisk M25-600",
+    "photo": 1,
+    "photoHash": "4486e8e64e9c8ece6d25421a2a831060dd9d079a456148f3eba492f25855fe2e"
   },
   "site-3b3f413047610435e2b57f39": {
     "reel": "Sputnik Titan 8000",
@@ -114,12 +289,42 @@
   },
   "site-3f33409f35c9b36d2fdd6eab": {
     "reel": "Syberia Dragon 30s",
-    "name": "Syberia Linear S68ML"
+    "leader": "Флюорокарбон 6,4 кг, 20 см",
+    "name": "Syberia Linear S68ML",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F006",
+    "photo": 1,
+    "photoHash": "4fe4e1ee7964e2b8cc6ae13d341c6c160585b206bc5e9b47ef4be7184eb6e1bf"
+  },
+  "site-41db14b788bdd2e6c0575244": {
+    "name": "Silver Fish Crimson Star TL 800",
+    "type": "Маховое",
+    "float": "Syberia Invis 5.5G",
+    "bait": "Nature Личинка короеда + Nature Поденка",
+    "photo": 1,
+    "photoHash": "79de8a833841c0d3e02d84ef91df89a3428dfcca5854b06a8b0251d1403450c7"
   },
   "site-43a9113c7d6d2eec87b5b945": {
     "line": "Solid Materials HiPower Braid 320LB MC 1200m",
+    "leader": "Флюорокарбон 19 кг, 30 см",
     "name": "Segun Ultima S-M87H",
-    "leader": "Флюорокарбон 19 кг"
+    "test": "7–30 г",
+    "rig": "Искусственная приманка",
+    "lure": "Kiruuna Veikko 25g-006",
+    "photo": 1,
+    "photoHash": "ef981664d59f4ce817bf9bd5dda6a0d6cb6ae258b2567b46fb56dbec0bd51e99"
+  },
+  "site-43e8fa08e1bd193a9ab04bd8": {
+    "line": "Express Fishing Super Line - 7lb",
+    "hook": "Express Fishing Stinger Orig S16",
+    "name": "Express Fishing TeleStick TL16",
+    "type": "Маховое",
+    "test": "5–35 г",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Original 4G YR",
+    "bait": "Nature Червь",
+    "photo": 3,
+    "photoHash": "b4d45babb3ff0bd5c233a062e1443d384c1939ff9af83bf4a0aca427cd990f41"
   },
   "site-4deb135d84fa3ff63c7a5368": {
     "line": "Snake Power Braid 79LB GRN 300m",
@@ -133,59 +338,149 @@
     "line": "Snake Invisible 7LB EMD 100m",
     "hook": "Simmons Happy Hook CL-13 S16",
     "name": "Onega rods Soul Pole 7",
-    "type": "Маховое"
+    "type": "Маховое",
+    "test": "1–5 г",
+    "rig": "Скользящий поплавок",
+    "float": "Simmons Classic Long 2.5",
+    "bait": "Nature Личинка поденки + Nature Личинка веснянки",
+    "photo": 2,
+    "photoHash": "746931a460914eebc6113db91722eff7da401915efe0fbf228d83ccdf23e30a6"
   },
   "site-510c379057fa0e030aec0bfe": {
     "reel": "Beluga Bestia II 6000 SHS",
-    "name": "Segun Ultima S-M87H"
+    "line": "Simmons Pure Fluorocarbon 38LB XL",
+    "name": "Segun Ultima S-M87H",
+    "test": "7–30 г",
+    "rig": "Джиговая",
+    "lure": "Texas Lures Perfect Craw 3.5 008",
+    "photo": 1,
+    "photoHash": "e292ff89b2b904ed5358db5fc63182e7492df06266d8751f5b27aec63d53de8d"
   },
   "site-51d15640ce1b61583cddb116": {
     "line": "Simmons Pure Fluorocarbon 21LB",
+    "leader": "Плетёный шнур 6,8 кг",
     "name": "Onega rods Belmor Pole 7",
-    "leader": "Плетёный шнур 6,8 кг"
+    "type": "Маховое",
+    "bait": "Nature Тесто творожное",
+    "photo": 1,
+    "photoHash": "5fe1c511a21e2ca2ed94529fc7673f337daf2240c247b9210b41d5e08eff8147"
   },
   "site-55b0b7f580b4fcc61d7dbd92": {
     "reel": "Trident EasySpin 1000s",
     "line": "Simmons ExtraSilk - 12LB BL XL",
     "leader": "Simmons Fluorocarbon Leader 6.5",
-    "name": "Kama Lait SSL60UL"
+    "name": "Kama Lait SSL60UL",
+    "test": "1–7 г",
+    "rig": "Искусственная приманка",
+    "lure": "Zeiman Spiker 016",
+    "photo": 1,
+    "photoHash": "41c65b506e056bdcedcd12f026fa5ee350f8be2d96817bd19a6cdbd5f497298e"
   },
   "site-5a4a43015b4d1b2b1a51a0dc": {
     "reel": "Syberia Caliber HSV 80 SLC",
+    "line": "Simmons DevilBraid - 77LB Orange XL",
+    "hook": "Zenith Etalon Mugga S2",
+    "leader": "Плетёный шнур 36 кг, 40 см",
     "name": "Kama Mechta Carp 380",
-    "leader": "Плетёный шнур 36 кг"
+    "test": "40–160 г",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Twin bells - FA",
+    "sinker": "Westhill Frame sinker #5",
+    "bait": "Nature Кусочки рыбы",
+    "photo": 1,
+    "photoHash": "4d165aa91eeabdec5f2eb30f8c0e3e1029c1491590713982e12dec0e2c21e088"
+  },
+  "site-5bbf2719b566afd97a3257a1": {
+    "line": "Simmons Pure Fluorocarbon 17LB",
+    "hook": "Syberia CHK201 S10",
+    "name": "Express Fishing RedStick RS23",
+    "type": "Маховое",
+    "test": "2–16 г",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Lamp GB",
+    "sinker": "0,27 г",
+    "bait": "Nature Кусочки рыбы",
+    "photo": 1,
+    "photoHash": "dee353e28a58587f0cc2c0d68320f09ac82f3509b697512529faa5c39489f313"
   },
   "site-5d3f50d1a24d8b78248c29bf": {
     "line": "Syberia Indiana - 11LB 100M Trns",
     "hook": "Syberia CHK401 S14",
     "name": "Express Fishing StarlingStick SS13",
-    "type": "Маховое"
+    "type": "Маховое",
+    "test": "3–25 г",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Original 4G",
+    "sinker": "3,98 г",
+    "bait": "Nature Муха",
+    "photo": 2,
+    "photoHash": "c15ccd188a69c4d2d2d38f1d27c5f944835b3cb2741dae273c1425519475b9f8"
   },
   "site-5dfb168859822f64175b7c65": {
     "reel": "Reef Turion SW 30000",
+    "line": "Snake Heavy Braid 242LB WHT 1000m",
     "hook": "Berserk Hooks Rage Series S1 S4",
+    "leader": "Нейлон 14 кг, 60 см",
     "name": "Silver Fish Rebellion Match 390H",
-    "leader": "Нейлон 14 кг"
+    "test": "12–60 г",
+    "rig": "Матчевая",
+    "float": "Поморь ВС-14",
+    "sinker": "9,75 г",
+    "bait": "Nature Сверчок",
+    "photo": 1,
+    "photoHash": "82ebe9891140ff499f7575a5e9af26e7892a982afe51a379072789896d72e085"
   },
   "site-6fc0b7ca93493ea494e6d0eb": {
     "reel": "SAT Goliaf 30000",
     "line": "Solid Materials HiPower Braid 100LB MC 1200m",
     "hook": "Berserk Hooks Rage Series S4 S4",
+    "leader": "Флюорокарбон 7,4 кг",
     "name": "Blade Monster Match 360",
-    "leader": "Флюорокарбон 7,4 кг"
+    "rig": "Матчевая",
+    "float": "Поморь ВК-12",
+    "sinker": "11,95 г",
+    "bait": "Nature Личинка поденки",
+    "photo": 2,
+    "photoHash": "9f8e785493d62a24486b2ef73b5adf9563301f947034dcdd4b5a9190200ce1e7"
+  },
+  "site-713cee8381d8294d90d33598": {
+    "reel": "Beluga Tagara 6000",
+    "line": "Solid Materials HiPower Braid 80LB MC 1200m",
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 40LB",
+    "hook": "Zenith LS Mugga Hook S1",
+    "leader": "Плетёный шнур 18 кг",
+    "name": "Kingfisher Legacy Picker F98MH",
+    "bell": "Express Fishing Twin bells - FA",
+    "sinker": "Westhill Frame sinker #7",
+    "bait": "Old Pal Кокос и сливки Pop-Up 16 (бойл) + Old Pal Кокосовый крем (иск. кукуруза)",
+    "dip": "Mad Mayers Кокосовый нектар",
+    "photo": 3,
+    "photoHash": "d8561b38aae259f15473524a5a8a8733310f14803894b7608955b0c6941f1790"
   },
   "site-7189737fe382f6d6a28024cc": {
     "line": "Solid Materials HiPower Braid 100LB MC 300m",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 60LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 22,6 кг",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Плетёный шнур 22,6 кг"
+    "sinker": "Helen Van Zandt CL Rocket Clay SW 90",
+    "bait": "Old Pal Кокос и сливки Pop-Up 16 (бойл) + Old Pal Кокосовый крем (иск. кукуруза)",
+    "dip": "Mad Mayers Кокосовый нектар",
+    "photo": 3,
+    "photoHash": "80a68d8d42643d040922b994cd80acc4d54c3fd231525d28a00a12efc8f59da3"
   },
   "site-73425d917e43d59237a955bb": {
     "reel": "SAT Goliaf 30000",
     "line": "Solid Materials HiPower Braid 180LB MC 1200m",
     "hook": "Berserk Hooks Rage Series S1 S1",
+    "leader": "Нейлон 11,3 кг, 60 см",
     "name": "Blade Monster Match 360",
-    "leader": "Нейлон 11,3 кг"
+    "rig": "Матчевая",
+    "float": "Поморь ВК-14",
+    "sinker": "10,22 г",
+    "bait": "Nature Майский жук",
+    "photo": 2,
+    "photoHash": "a0c067cd90925819764416bcd7959a86c00eaa8bbe60d79fe140db692dc51c6d"
   },
   "site-734a0b012f81fad0420cddbc": {
     "reel": "Zeiman JSX 10S",
@@ -195,8 +490,14 @@
   "site-7e36f7d5228d208fe432f77b": {
     "reel": "SAT Azimut 6000",
     "line": "Solid Materials HiPower Braid 100LB MC 300m",
+    "hook": "Berserk Hooks Ultra Treble F S1/0 + Berserk Hooks Ultra Treble F S1/0",
+    "leader": "Флюорокарбон 18 кг",
     "name": "Segun Ultima S-M87H",
-    "leader": "Флюорокарбон 18 кг"
+    "test": "7–30 г",
+    "rig": "Искусственная приманка",
+    "lure": "Blast Hopper 9F-005",
+    "photo": 3,
+    "photoHash": "988964938ad13924385fdcd0b518319293c93b60a4a175696beb3935e35eaf5c"
   },
   "site-7f9283aba506543ecef37126": {
     "reel": "Express Fishing Adriatica 5000S",
@@ -204,367 +505,989 @@
     "name": "Express Fishing Asteria FD130",
     "leader": "Флюорокарбон 7,8 кг"
   },
-  "site-8de1471430252215600a5a32": {
+  "site-8194a68e9a8558e95760fdf2": {
+    "reel": "Zeiman Black Box ZBB60 LCTR",
+    "line": "Simmons DevilBraid - 120LB Orange XXL",
     "hook": "Berserk Hooks Marlin Series S 3/0",
+    "shockleader": "Нейлон 49 кг, 2 м",
+    "rig": "Пилкерная",
+    "extras": [
+      "Fire Tubes C-RED"
+    ],
+    "bait": "Маленькое филе - Сайда",
+    "photo": 2,
+    "photoHash": "0d18d65403b753f02ad565d7c46c64353767d6c38ff5895ef8a376723b3613d7"
+  },
+  "site-851dbb959ac6bf0d8893e768": {
+    "line": "Solid Materials HiPower Braid 100LB MC 300m",
+    "leadcore": "Simmons Leadcore Elastic Brown Camo 80LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 36 кг, 60 см",
+    "name": "Syberia Fortuna Carp 360XH",
+    "bell": "Express Fishing Twin bells - FA",
+    "feeder": "Helen Van Zandt Helen Method M2 45",
+    "bait": "Old Pal Краб и рыба 14 (пеллетс) + Craft Baits Речной рак 14 (пеллетс)",
+    "dip": "Mad Mayers Речной рак",
+    "photo": 2,
+    "photoHash": "6cc436937d570659945d55ee47c92be466e93ae31f04c35231f19cd4c29d9933"
+  },
+  "site-8de1471430252215600a5a32": {
+    "reel": "Zeiman Black Box ZBB60 LCTR",
+    "line": "Simmons DevilBraid - 120LB Orange XXL",
+    "hook": "Berserk Hooks Marlin Series S 3/0",
+    "shockleader": "Нейлон 49 кг, 2 м",
     "name": "WTA 7 Seas - 80-120420",
-    "leader": "Нейлон 49 кг"
+    "test": "120–420 г",
+    "rig": "Пилкерная",
+    "lure": "Zeiman Lurker 100-03",
+    "extras": [
+      "Color beads C-RED",
+      "Fire Tubes C-RED"
+    ],
+    "bait": "Маленькое филе - Сайда",
+    "photo": 1,
+    "photoHash": "5e584575a5c1bc158e5e67d145878625ebfd3e4f3b8fb70c1d6c92743e1508ca"
   },
   "site-95c0c6e3a5e22ecd7c9c6f02": {
     "reel": "Syberia Gold 60s",
+    "line": "Syberia Indiana - 35LB 350M Trns",
     "hook": "Syberia CHK201 S1/0",
-    "name": "Kama Fantazia FD410"
+    "name": "Kama Fantazia FD410",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Twin bells - FA",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 70",
+    "bait": "Nature Тесто чесночное",
+    "photo": 1,
+    "photoHash": "2f1a83b821e3299f5f75c9231ac72a79d1e1731e9dd804fea91a26fad7972e89"
   },
   "site-99027afb9875314e6013b133": {
     "reel": "Reef Turion SW 30000",
     "line": "Solid Materials HiPower Braid 180LB MC 1200m",
     "hook": "Alliance Curved Shank XM-1",
-    "name": "Westhill Wingate FF130XH"
+    "name": "Westhill Wingate FF130XH",
+    "rig": "Простая донная",
+    "quivertip": "WH QuiverTip 1.0",
+    "bell": "Helen Van Zandt Twin Bell R",
+    "bait": "Nature Мясо дрейссены",
+    "photo": 2,
+    "photoHash": "3a0d974ae8fddb6d0d98cac069cc1592b19c0800969a0b7248d505199fc92e6d"
   },
   "site-9f4fbfa8d65edccb2307c90e": {
     "reel": "Express Fishing Lagoon 3000S",
     "line": "Syberia Indiana - 28LB 100M Green",
-    "name": "Express Fishing S-Eagle Bolognese SB20"
+    "name": "Express Fishing S-Eagle Bolognese SB20",
+    "test": "3–35 г",
+    "rig": "Глухая",
+    "float": "Express Fishing Bob Lamp GB",
+    "bait": "Nature Каша перловая + Nature Личинка короеда",
+    "photo": 2,
+    "photoHash": "07a9ad8be542cd75439b668946f903916d75dd19ca37098554eb7c3c75de5402"
   },
   "site-a4f09ac2d53532118c9a7b6e": {
     "reel": "SAT Goliaf 30000",
     "line": "Solid Materials HiPower Nylon 80LB TRS Nm 1200m",
     "leader": "Syberia Fine F-carbon leader SP 17LB",
     "hook": "Berserk Hooks Rage Series S2 S4",
-    "name": "Blade Monster Match 440"
+    "name": "Blade Monster Match 440",
+    "rig": "Матчевая",
+    "float": "Поморь ВК-14",
+    "bait": "Nature Жук-плавунец + Nature Бокоплав пресноводный",
+    "photo": 2,
+    "photoHash": "704ee97d92a9ffdb5e5b7ba78a804a927bea67fe9fe7a57d3507f904a6cf2039"
   },
   "site-a6fc4d046077bae5dc255014": {
+    "reel": "Trident Mayor 3000S 9 Years",
     "line": "Snake Power Braid 50LB GRN 300m",
     "hook": "Berserk Hooks Rage Series S2 S24",
+    "leader": "Плетёный шнур 6,8 кг, 10 см",
     "name": "Westhill Bunessan Picker PF98XH",
-    "leader": "Плетёный шнур 6,8 кг"
+    "rig": "Петлевая",
+    "bell": "Express Fishing Square bell - FA",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 30",
+    "bait": "Nature Пучок водорослей",
+    "photo": 1,
+    "photoHash": "6f6f54534b0cc4657fb235bf2a3d4cb5f8b98316ca830cf0186294614dac31c1"
   },
   "site-a73cadb0f5ab5a0987d56c30": {
     "reel": "Reef Turion SW 30000",
-    "name": "Kingfisher Legacy Ti 13-4.50"
+    "line": "Snake Heavy Braid 242LB FIR 1000m",
+    "hook": "Berserk Hooks Ultra LF Series S4/0",
+    "name": "Kingfisher Legacy Ti 13-4.50",
+    "test": "70–220 г",
+    "rig": "Живцовая",
+    "bell": "Express Fishing Twin bells - FA",
+    "sinker": "Helen Van Zandt CL Horizon Clay SW 100",
+    "bait": "Nature Окунь",
+    "photo": 1,
+    "photoHash": "ecf630e383df9ff066aa96441d24a201e40bed25dca3648c1df215518c44c6b0"
   },
   "site-ac17ae660a8acdc9f801a934": {
     "reel": "Sputnik Element PRO 4000",
-    "name": "Syberia Fortuna Spod 3LB"
+    "name": "Syberia Fortuna Spod 3LB",
+    "test": "25–130 г",
+    "photo": 1,
+    "photoHash": "2299f0095e7348983b32bb179b5c1c85e4c4f25d17f0098ae72cf82485df3988"
   },
   "site-ac9e2936dfc19ac36f944cb2": {
     "reel": "Zeiman Bird 2 GS 30S",
     "line": "Simmons ExtraSilk - 22LB HK",
     "leader": "Simmons Pure FCarbon Leader FD 21LB",
     "hook": "Berserk Hooks Rage Series S4 S1",
-    "name": "Syberia Fortuna Feeder FD420"
+    "name": "Syberia Fortuna Feeder FD420",
+    "quivertip": "SYB Quiver tip 2.0",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Round bell - FA",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 70",
+    "bait": "Nature Червь навозный \"Астраханский живучий\"",
+    "photo": 1,
+    "photoHash": "d5985f13fec907eb21888ee7190321017e2fb06e7e7a1700a7bc9315362cf12b"
+  },
+  "site-acbb5de87ca40a472dde9e18": {
+    "hook": "Zenith Etalon Mugga S1",
+    "name": "Westhill Coldstream FM130H",
+    "bell": "Westhill Horn B",
+    "sinker": "Helen Van Zandt CL Rocket Clay SW 50",
+    "photo": 4,
+    "photoHash": "1c4f5f42ed5dd423be585c7927ad7e415b1a955c58839369831718115f1d755c"
   },
   "site-ae09dd2abcb66c24c806f31a": {
     "reel": "Beluga Tagara II 6000",
-    "name": "Syberia Fortuna Carp 360XH"
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 60LB",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "name": "Syberia Fortuna Carp 360XH",
+    "test": "35–160 г",
+    "rig": "Классическая волосяная",
+    "bait": "Helen Van Zandt Красный криль 18 (пеллетс) + Old Pal Краб и мидии Soluble 20 (бойл)",
+    "photo": 2,
+    "photoHash": "96e08026cb2ca60542b8f5344a6ba96f3d860f15c1e22df75bd9bfdec3a31021"
   },
   "site-ae2b9dee2f31b18b8794f1fc": {
     "reel": "Express Fishing Lagoon 3000S",
     "line": "Syberia Indiana - 16LB 350M Trns",
     "leader": "Syberia Fine F-carbon leader FD 17LB",
     "hook": "Berserk Hooks Rage Series S2 S20",
-    "name": "Kama Comfort FD390"
+    "name": "Kama Comfort FD390",
+    "rig": "Инлайн",
+    "bell": "Express Fishing Square bell - FA",
+    "sinker": "Helen Van Zandt CL Flat Pear Clay SW 30",
+    "bait": "Nature Червь навозный \"Астраханский живучий\"",
+    "photo": 1,
+    "photoHash": "eaf8c10ded15c14f2c4db820a82bcb9c783de1e19381b6d373f9f0b995142016"
   },
   "site-b4295bb293aae1451ed4216d": {
     "line": "Snake Power line 54LB GRN 300m",
     "hook": "Berserk Hooks Rage Series S1 S5",
+    "leader": "Флюорокарбон 11,6 кг",
     "name": "Blade Inferno 800",
     "type": "Маховое",
-    "leader": "Флюорокарбон 11,6 кг"
+    "test": "2–18 г",
+    "rig": "Скользящий поплавок",
+    "float": "Syberia RedWing 4.5G",
+    "bait": "Nature Сверчок",
+    "photo": 1,
+    "photoHash": "7d5967b767e8840914a59bc805979511d7c7b27ec79381d37a8fb996ba23db0e"
+  },
+  "site-b70a94baa913d3a455c5cbd9": {
+    "reel": "SAT Azimut 10000",
+    "line": "Solid Materials HiPower Braid 80LB MC 600m",
+    "shockleader": "Solid Materials HiPower Shock Leader 80LB 2m",
+    "name": "WTA Saltmaster - Offshore 88",
+    "rig": "Пилкерная",
+    "lure": "Kraken Jiggmeister DC 110",
+    "photo": 1,
+    "photoHash": "b902ec5fcdfa00bdfabd3e80434a959f4242d6c88b9fcc7090690c296a7da349"
   },
   "site-b8fe1db43110662a5449e713": {
     "reel": "Trident Admiral II 10000S",
     "line": "Solid Materials HiPower Braid 130LB SNOW 600m",
+    "hook": "Berserk Hooks Ultra LF Series S4/0",
+    "leader": "Флюорокарбон 17,4 кг",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Флюорокарбон 17,4 кг"
+    "test": "35–160 г",
+    "rig": "Живцовая",
+    "bell": "Westhill Horn G",
+    "sinker": "Helen Van Zandt CL Horizon Clay SW 60",
+    "bait": "Nature Снеток",
+    "photo": 2,
+    "photoHash": "9977a271a8949b8d72e5497e16d1196230ce3a099d4fc9e3c4683bb4acb4ae68"
   },
   "site-ba8496b3ff6974224c579b80": {
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 36,2 кг, 60 см",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Плетёный шнур 36,2 кг"
+    "bell": "Westhill Horn B",
+    "sinker": "Helen Van Zandt CL Flat Pear Sand SW 90",
+    "bait": "Old Pal Краб и рыба 14 (пеллетс) + Craft Baits Речной рак 14 (пеллетс)",
+    "dip": "Mad Mayers Речной рак",
+    "photo": 2,
+    "photoHash": "f0e36da5ee38bcf11f2efbb1cf9f7fb30cb81f30fd1dde526383e2710662cdd4"
   },
   "site-bb211c0cca6f73e64c1c9aee": {
+    "reel": "Trident Horizon 1000S",
     "line": "Snake Power Braid 18LB SMO 100m",
+    "hook": "Berserk Hooks Avenger OFS Series S1",
+    "leader": "Флюорокарбон 6,4 кг, 60 см",
     "name": "Heaven Creek Aeros SP60UL",
-    "leader": "Флюорокарбон 6,4 кг"
+    "rig": "Отводной поводок",
+    "sinker": "Simmons Shot sinker stick#11",
+    "lure": "Heaven Creek Classic Shad 3-001",
+    "photo": 2,
+    "photoHash": "5478547a633fa554e14925b3264ddf4d9d53720749142011e48a717a21d53ed6"
+  },
+  "site-bb4c6af47a83284134fc557f": {
+    "shockleader": "Нейлон 91 кг, 2 м",
+    "hook": "Berserk Hooks Rage MR Series S 5/0 + Cobra SW Aberdeen S 3/0",
+    "name": "WTA Poseidon Mega Pirk 90340",
+    "lure": "Kraken Jiggmeister DC 175 + Handmade Поролоновая рыбка 004",
+    "extras": [
+      "Plastic Rattle C-SLV",
+      "Fire Tubes c-WHT",
+      "Color beads C-BLk"
+    ],
+    "bait": "Полоска филе - Сайда",
+    "photo": 2,
+    "photoHash": "a0ab42d55315be123f2614663c193143d5ab4a65077880344d425eeb88270a52"
   },
   "site-bdb2319ccc81873b36d08522": {
     "reel": "Beluga Tagara II 8000",
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
+    "leader": "Флюорокарбон 19,1 кг, 60 см",
     "name": "Heaven Creek Aeros SP68MH",
-    "leader": "Флюорокарбон 19,1 кг"
+    "test": "7–28 г",
+    "rig": "Искусственная приманка",
+    "lure": "Blast Hopper 9F-001",
+    "photo": 2,
+    "photoHash": "88795be32b93f38e162bacba4f9f53bad92af1d32af4827f3a704e8890956961"
   },
   "site-bde8c186112edc75f6e3fd84": {
     "reel": "Beluga Venga II 8000 SHS",
-    "name": "Segun Ultima S-M100HH"
+    "hook": "Simmons Happy Three TRPL-10 S2",
+    "name": "Segun Ultima S-M100HH",
+    "test": "15–70 г",
+    "rig": "Искусственная приманка",
+    "photo": 3,
+    "photoHash": "4d2e0fd5af1982f184eb81f9257bd06c1b5c8b1fdbca5a18c9786349da74727e"
   },
   "site-bfb1a7c0fbbfe06a88637016": {
     "reel": "Zeiman Bird 2 GSX 30S",
     "line": "Syberia Hybrid - 28LB 350M Green",
     "leader": "Simmons Carbon Leader 12",
-    "name": "Syberia Linear S68ML"
+    "name": "Syberia Linear S68ML",
+    "test": "3–15 г",
+    "rig": "Джиг с опушкой",
+    "lure": "Kalmar Lures Finesse Micro Jig 1/8 oz 002",
+    "photo": 2,
+    "photoHash": "70f8f97ec6d1b9ec4a1b940c310ca34572a37cfd4d4654b1e523692783263dd9"
   },
   "site-bfef6d5027c52befe7ceb1fc": {
+    "line": "Simmons Pure Fluorocarbon 12LB",
     "hook": "Berserk Hooks Rage Series S1 S7",
-    "name": "Kama Comfort Telescopic 5"
+    "name": "Kama Comfort Telescopic 5",
+    "type": "Маховое",
+    "test": "1–50 г",
+    "rig": "Глухая",
+    "float": "Syberia RedWing 2.5G",
+    "bait": "Nature Личинка поденки",
+    "photo": 2,
+    "photoHash": "9a460459e2d4b0e54ff310403bff018cb4b2848ddd67b272699beb735db13dff"
   },
   "site-c0c275c40e02ee78a299f409": {
     "reel": "Beluga Bestia II 6000 SHS",
-    "name": "Segun Ultima S-M87H"
+    "line": "Simmons Pure Fluorocarbon 38LB XL",
+    "name": "Segun Ultima S-M87H",
+    "test": "7–30 г",
+    "rig": "Джиговая",
+    "lure": "Texas Lures Perfect Craw 3.5 008",
+    "photo": 4,
+    "photoHash": "61c3f989d3b68fe92aa1ba5cbd0e26fe2b3f67ae6b651adc0eebbe476c8c3506"
   },
   "site-c2cf3c76946fd8a414beaacc": {
     "line": "Snake Invisible 3.3LB BRZ 100m",
     "hook": "Simmons Happy Hook CL-13 S16",
     "name": "Onega rods Soul Pole 7",
-    "type": "Маховое"
+    "type": "Маховое",
+    "test": "1–5 г",
+    "rig": "Скользящий поплавок",
+    "float": "Simmons Classic Long 2.5",
+    "bait": "Nature Ручейник + Nature Личинка поденки",
+    "photo": 4,
+    "photoHash": "243a01f4950ec22ec5be34321a3fad12a675648ea69343478eb1132352f3e8a5"
   },
   "site-c30236fcab97d78486985f31": {
     "reel": "SAT Triumph 10 2S",
     "line": "Snake Power Carbon 50LB 300m",
-    "name": "Segun Ultima CST-M100HH"
+    "name": "Segun Ultima CST-M100HH",
+    "rig": "Искусственная приманка",
+    "photo": 2,
+    "photoHash": "1e8dc0f02528ada6c3174e1ea50b996dfb69bd0471e5fe00f1b0b87dd12aa013"
   },
   "site-c78a9949286774e75cd9f40f": {
     "reel": "Beluga Venga II 8000 SHS",
-    "name": "Segun Ultima S-M87H"
+    "line": "Simmons Pure Fluorocarbon 38LB XL",
+    "hook": "Berserk Hooks Rage Treble F S2/0",
+    "name": "Segun Ultima S-M87H",
+    "test": "7–30 г",
+    "rig": "Искусственная приманка",
+    "lure": "Kiruuna Hunter 1-002",
+    "photo": 1,
+    "photoHash": "aa72de336c52458a09b8460756f4b32372362c184df347b7959181b8b7dac730"
   },
   "site-d7096d50afbd64ada6aebd6a": {
     "reel": "Zeiman Bird 2 GS 30S",
     "line": "Simmons ExtraSilk - 22LB HK",
     "hook": "Berserk Hooks Rage Series S4 S4",
+    "leader": "Плетёный шнур 9,2 кг, 10 см",
     "name": "Syberia Fortuna Feeder FD420",
-    "leader": "Плетёный шнур 9,2 кг"
+    "rig": "Простая донная",
+    "bell": "Express Fishing Round bell - FA",
+    "feeder": "Syberia Feeder SQR 0035",
+    "bait": "Nature Ручейник",
+    "photo": 1,
+    "photoHash": "666c09cc76fe2be11871e45c4d7e9dcac693c127b29cdb68fccd17bedd95f10b"
   },
   "site-da8ff08f1fe446f40cf82628": {
     "reel": "SAT Goliaf 30000",
     "line": "Solid Materials HiPower Braid 100LB MC 1200m",
     "hook": "Berserk Hooks Rage Series S4 S4",
+    "leader": "Флюорокарбон 7,4 кг",
     "name": "Blade Monster Match 360",
-    "leader": "Флюорокарбон 7,4 кг"
+    "rig": "Матчевая",
+    "float": "Поморь ВС-12",
+    "bait": "Nature Личинка веснянки",
+    "photo": 2,
+    "photoHash": "316199d6c39d1a4d72c1f3ea355b35a75c8817ef9b298ae9d66fd90efa03748d"
   },
   "site-db6fd41b7bde94a52dd0bf58": {
+    "reel": "Zeiman Black Box ZBB60 LCTR",
+    "line": "Simmons DevilBraid - 120LB Orange XXL",
     "hook": "Berserk Hooks Marlin Series S 3/0",
+    "shockleader": "Нейлон 49 кг, 2 м",
     "name": "WTA 7 Seas - 80-120420",
-    "leader": "Нейлон 49 кг"
+    "rig": "Пилкерная",
+    "lure": "Zeiman Lurker 100-04",
+    "extras": [
+      "Plastic Rattle C-SLV",
+      "Fire Tubes c-WHT"
+    ],
+    "bait": "Маленькое филе - Сайда",
+    "photo": 1,
+    "photoHash": "16c4bfa83768cab8d7e2ce6198cdef46bdb6a004efa9e7c9d8595851ebdcb8f0"
+  },
+  "site-e307caa32cc0c80d11dbd928": {
+    "reel": "Reef Electro Raptor 40 Dragon Edition",
+    "line": "Solid Materials HiPower Braid 320LB LEM 1200m",
+    "leader": "Нейлон 136 кг, 10 см",
+    "name": "Segun Ultima CST-M100HH",
+    "photo": 1,
+    "photoHash": "b645c5756c61301fe735ae9ab721293f405e8c5b2fbf02c5a0b3f6d2d99a0acd"
+  },
+  "site-ea2fcb8fe11dcdfd25c42d2a": {
+    "line": "Simmons Mono Original - 15LB Gray",
+    "leadcore": "Syberia Leadcore SB Brown 20LB",
+    "hook": "APX Reactive WG #4",
+    "name": "Kama Comfort FD360",
+    "bell": "Express Fishing Twin bells - FA",
+    "sinker": "Westhill Frame sinker #6",
+    "photo": 2,
+    "photoHash": "1ef1a0f797e73fa0cbda6d3eb92814b9cba4ad46f2479fbd0ac03bcbbe07fef9"
+  },
+  "site-ea8b14bc11255cb11f289b32": {
+    "reel": "Trident 2 TPC-R-HS",
+    "line": "Snake Ultra Braid 15 LB GRN 300m",
+    "hook": "Berserk Hooks Imp WGT Series #2 1.75g",
+    "leader": "Нейлон 3 кг",
+    "name": "Segun Ultima CST-M60UL",
+    "test": "1–5 г",
+    "rig": "Вэки",
+    "lure": "Red Man Tackles Nasty Worm 4.5-008",
+    "photo": 1,
+    "photoHash": "4da30bbfbbdc77db64f3494974434a0b831eb90ee2a4d23e0ed96466a280e0b2"
   },
   "site-f263aec12c923ddc17677413": {
     "reel": "Sputnik Proton 6000",
     "line": "Snake Heavy line 23LB CLR 300m",
     "hook": "Berserk Hooks Rage Series S4 S4",
-    "name": "Silver Fish Elementary Match 420"
+    "name": "Silver Fish Elementary Match 420",
+    "test": "5–35 г",
+    "rig": "Матчевая",
+    "sinker": "11,95 г",
+    "bait": "Nature Личинка поденки + Nature Личинка веснянки",
+    "photo": 2,
+    "photoHash": "3c534dcc27c8c0f09991a636c52e496e2bba3c9e09d8ec8f8461c6add897e926"
+  },
+  "site-f3253f1bc54e3ccfe7523fdd": {
+    "line": "Snake Power line 17LB CLR 300m",
+    "hook": "Berserk Hooks Rage Series S4 S4",
+    "name": "Onega rods Belmor Pole 7",
+    "type": "Маховое",
+    "test": "5–25 г",
+    "rig": "Глухая",
+    "float": "Syberia Invis 3.5G",
+    "sinker": "0,29 г",
+    "bait": "Nature Сверчок + Nature Зерна пшеницы",
+    "photo": 4,
+    "photoHash": "a94e5fe2e19943f3c4ddf1de70b26caeb7cee594c3ddf501069bb706b0beef5b"
   },
   "site-f59f07f562336d6d97208c6f": {
     "line": "Solid Materials HiPower Braid 65LB MC 300m",
     "leadcore": "Simmons Leadcore Elastic Brown Camo 80LB",
+    "leader": "Simmons Mono Orig leader FD 80LB",
     "hook": "Cobra CF Raptor Chod S4",
-    "name": "Westhill Wingate FF130XH"
+    "name": "Westhill Wingate FF130XH",
+    "bell": "Express Fishing Square bell - FA",
+    "sinker": "Helen Van Zandt CL Pear Clay SW 70",
+    "bait": "Old Pal Кокос и сливки Pop-Up 12 (бойл) + Old Pal Кокосовый крем (иск. кукуруза)",
+    "dip": "Mad Mayers Кокосовый нектар",
+    "photo": 1,
+    "photoHash": "d66f4ed67588b74e10f233980a2b65aba0ee7bfc52061c399df02b8de0a57542"
   },
   "site-f984aa07dfb827f04561d3a8": {
     "reel": "Beluga Bestia II 6000 SHS",
-    "name": "Segun Ultima S-M87H"
+    "line": "Simmons Pure Fluorocarbon 38LB XL",
+    "hook": "Berserk Hooks Magneric Treble S3/0",
+    "name": "Segun Ultima S-M87H",
+    "test": "7–30 г",
+    "rig": "Искусственная приманка",
+    "photo": 2,
+    "photoHash": "05d6a6a40c1cd36489cebdee6221cadd79196ed12c06e9da8566dd351856af5b"
   },
   "telegram-020835f2525df1c415889eb5": {
     "reel": "Zeiman Corsair 30S",
-    "name": "Onega rods Belmor SPF88H"
+    "name": "Onega rods Belmor SPF88H",
+    "photo": 1,
+    "photoHash": "d9e33d95dd6ae48b98114b8e1e74ae932761341e5fc3d632950c51bb88edad8d"
   },
   "telegram-06e49940aa00cbd5cc5f631f": {
     "line": "Snake Invisible 9.7LB CLR 100m",
-    "name": "Express Fishing StarlingStick SS20"
+    "name": "Express Fishing StarlingStick SS20",
+    "type": "Маховое",
+    "bait": "Nature Каша перловая",
+    "photo": 0,
+    "photoHash": "1ff6213afe4d94bb946ac47f381bc40330eb77c7c381bcbc6fc35c009a61c9c4"
   },
   "telegram-0e0c1cc28653b2960e3a3c56": {
     "reel": "Syberia Meteor 30s",
-    "name": "Syberia Linear S68ML"
+    "line": "Simmons Pure Fluorocarbon 14LB",
+    "name": "Syberia Linear S68ML",
+    "test": "3–15 г",
+    "rig": "Искусственная приманка",
+    "lure": "Zeiman Spiker 018",
+    "photo": 1,
+    "photoHash": "a09971feb07fa5b9fd96729172e870f02f256c1b2b40504e96a18ef26af478de"
   },
   "telegram-0e6c9d9add4d79ffa7f17312": {
     "line": "Solid Materials HiPower Braid 450LB MC 1200m",
+    "hook": "Berserk Hooks Ultra Series S4/0",
+    "leader": "Плетёный шнур 36,2 кг",
     "name": "Kingfisher Legacy Ti 13-4.50",
-    "leader": "Плетёный шнур 36,2 кг"
+    "bait": "Helen Van Zandt Красный криль 18 (пеллетс)",
+    "photo": 1,
+    "photoHash": "e981db951881bccca971fd6865e821c972bde94b038134ffa31e64dd02f5557b"
   },
   "telegram-0fbeb36dd3cdbedad0c06e0e": {
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 31,7 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "Плетёный шнур 31,7 кг"
+    "bait": "Helen Van Zandt Красный криль 18 (пеллетс)",
+    "photo": 2,
+    "photoHash": "7d00af587247acb18e4cd26af014a3ce7e8a4926a4e2e267f0fcb302647f4898"
   },
   "telegram-10f8689ef4ae9db55a8afb45": {
     "reel": "Beluga Narga 6000",
-    "name": "Express Fishing Persey Spod 3.5LB"
+    "name": "Express Fishing Persey Spod 3.5LB",
+    "photo": 3,
+    "photoHash": "aaa7d35cf0d4453a10d604bb166ac7fad907fd9dd0c38fb0cf7186c8e3a84b16"
   },
   "telegram-12e2e164710ac47c49cdd261": {
+    "line": "Syberia Hybrid - 55LB 350M Green",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 50LB",
     "hook": "Berserk Hooks Bloody Series S1",
+    "leader": "Плетёный шнур 22,5 кг",
     "name": "Syberia Sentense FD340MH",
-    "leader": "Плетёный шнур 22,5 кг"
+    "photo": 2,
+    "photoHash": "e726ac5223759c574432313e1bdabde54f4103b194075b7393e1faccc62260f0"
+  },
+  "telegram-157a5c1045680f3aaaf1158a": {
+    "hook": "Zenith Mugga Hook S2",
+    "name": "Syberia Fortuna Feeder FD420",
+    "bait": "Craft Baits Речной рак 14 (пеллетс) + Old Pal Краб и рыба 14 (пеллетс)",
+    "dip": "Mad Mayers Речной рак",
+    "photo": 0,
+    "photoHash": "75ae47eb30f591055d229f9c943924e2ce9ab7254171825070ca037f6825bdc0"
   },
   "telegram-17369a355e9373404d44d1a2": {
     "reel": "Zeiman Z-Series 2 60S",
+    "leader": "Нейлон 23 кг",
     "name": "Kama Mechta SF78MH",
-    "leader": "Нейлон 23 кг"
+    "rig": "Искусственная приманка",
+    "photo": 2,
+    "photoHash": "7d9b170dc6da2c746b66d1f5fa49aafe677a8d9deaf246b9fd52f5c445409a46"
   },
   "telegram-1a5b4398671f350cca8ff402": {
+    "reel": "Syberia Gold 60s",
+    "line": "Solid Materials HiPower Braid 40LB MC 300m",
     "hook": "Simmons Happy Hook CL-12 S24",
-    "name": "Syberia Fortuna Feeder FD420"
+    "name": "Syberia Fortuna Feeder FD420",
+    "bell": "Express Fishing Square bell - FA",
+    "sinker": "Westhill Frame sinker #4",
+    "bait": "Nature Червь \"Московский сортовой\"",
+    "photo": 1,
+    "photoHash": "bc8362f234135a8b1bfc9bfb8dc7a4804eead43040061471a0933616b69da0bf"
   },
   "telegram-201fe23fe4bef8565f9aa7e9": {
     "line": "Solid Materials HiPower Braid 450LB MC 600m",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 36,2 кг",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Плетёный шнур 36,2 кг"
+    "photo": 9,
+    "photoHash": "c595c892a227cba388c5ffb0fbd145ac6cf4db27b69d5b84abee2237140beca1"
   },
   "telegram-21e5de4c2f275208f1304695": {
     "reel": "Syberia Gold 60s",
     "line": "Syberia Hybrid - 28LB 350M Green",
+    "hook": "Simmons Happy Hook OFS-13 S2",
+    "leader": "Флюорокарбон 13,6 кг",
     "name": "Syberia Fortuna S66MH",
-    "leader": "Флюорокарбон 13,6 кг"
+    "test": "7–21 г",
+    "rig": "Дропшот",
+    "sinker": "Simmons Shot sinker stick#3",
+    "lure": "Red Man Tackles Quicker 4,5-006",
+    "photo": 1,
+    "photoHash": "f0cff0687022c672c2a1414191d6f800b17c5b3ac24622a741b2bd7f91feef90"
   },
   "telegram-24a61c1de22022c4ba5172c0": {
+    "reel": "Syberia Gold 60s",
     "line": "Syberia Hybrid - 42LB 350M Green",
+    "leader": "Флюорокарбон 15 кг",
     "name": "Onega rods Karelia SPF78M",
-    "leader": "флюорокарбон 15 кг"
+    "photo": 1,
+    "photoHash": "a8db0278d6aec75320034218ad81480a69183dfee2e0b6c17f1a2ac7dab66058"
+  },
+  "telegram-25647bfaed70ba2828c2613f": {
+    "reel": "Express Fishing Libra 2 2000S",
+    "line": "Express Fishing Super Line - 12lb",
+    "name": "Express Fishing Corona S60L",
+    "photo": 1,
+    "photoHash": "65f066c51106e8dab6d760868f523f2c71f947f743135696e6292446a1efbeda"
   },
   "telegram-27881f102a95258b57b88053": {
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 50LB",
-    "name": "Westhill Wingate FF130XH"
+    "hook": "Zenith Etalon Mugga S4",
+    "name": "Westhill Wingate FF130XH",
+    "bait": "Old Pal Пряности (иск. кукуруза)",
+    "photo": 1,
+    "photoHash": "3e7c3bc341cedae5b545a7c39686ad9022d0473a501ddef51df90a9cf3fd10dd"
+  },
+  "telegram-2b044b238108f78f765d7796": {
+    "line": "Simmons Mono Original - 11.5LB White",
+    "name": "Kama Comfort Telescopic 5",
+    "type": "Маховое",
+    "float": "Express Fishing Bob Original 4G YR",
+    "bait": "Nature Каша перловая",
+    "photo": 3,
+    "photoHash": "f688ff551dfa5f6eba351de528cd55d3cc28c80bfb9122654844123f3ab5288e"
+  },
+  "telegram-2f351bb7b473fc5780750042": {
+    "hook": "Berserk Hooks Rage Series S4 S1",
+    "name": "Express Fishing RedStick RS23",
+    "type": "Маховое",
+    "rig": "Глухая",
+    "bait": "Nature Личинка поденки + Nature Личинка поденки",
+    "photo": 3,
+    "photoHash": "9311c453ee9f20e578da953094985a6e707a4d4d286146c216b62fb0ffb4c509"
   },
   "telegram-2f857a6f6fd4eaf5031d36ba": {
+    "reel": "Beluga Tagara 6000",
     "line": "Snake Power Carbon 18LB 300m",
-    "name": "Heaven Creek Evora SPM98H"
+    "hook": "Berserk Hooks Ultra Treble F S2/0 + Berserk Hooks Ultra Treble F S2/0",
+    "name": "Heaven Creek Evora SPM98H",
+    "test": "10–42 г",
+    "rig": "Искусственная приманка",
+    "photo": 6,
+    "photoHash": "ac128586147dbbfe607563fca14816c012a0fd04ba63a6644fa5350ba866c270"
   },
   "telegram-364821aee5a41d17ecb8fc3d": {
+    "line": "Syberia Hybrid - 72LB 350M Black",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 31 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "Плетёный шнур 31 кг"
+    "dip": "Mad Mayers Пикантный лосось",
+    "photo": 6,
+    "photoHash": "3d2762fe969a32b52899cd0bda24f47879451b3b112f6bf72813c49951dc3af3"
   },
   "telegram-4436c70837d9f8f13812f3b8": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Berserk Hooks Bloody Series S2/0",
+    "leader": "Флюорокарбон 28,9 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "флюорокарбон 28,9 кг"
+    "bait": "Helen Van Zandt Горный мёд 15 (бойл)",
+    "photo": 2,
+    "photoHash": "120d65f21f9c6c22ef9fbf3293d921f899e2c27cfc872ead9cfdf7a0c6c9ffa8"
+  },
+  "telegram-444ae0b6492cb8380ae2c7d2": {
+    "reel": "Beluga Tagara II 6000",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 36,2 кг",
+    "name": "Westhill Wingate FF130XH",
+    "bait": "Old Pal Краб и рыба 14 (пеллетс)",
+    "photo": 1,
+    "photoHash": "4c5fe53ed53841377eced63a7145b6fc56694f36442721b95f1a74f1f6c967f6"
   },
   "telegram-47527e76c7dc0ee34148f91c": {
+    "reel": "Beluga Tagara II 6000",
     "line": "Solid Materials HiPower Braid 100LB MC 300m",
+    "hook": "Berserk Hooks Bloody Series S1/0",
+    "leader": "Плетёный шнур 22,5 кг",
     "name": "Westhill Coldstream FM130H",
-    "leader": "Плетёный шнур 22,5 кг"
+    "bait": "Nature Выползок",
+    "photo": 3,
+    "photoHash": "fe16afc0b5eb4f15a8de24bc2082af7c4b5180604f0ec17b3686e78da5dd322d"
   },
   "telegram-49705e4b0e374385608024bc": {
     "reel": "Syberia Caliber HSV 80 SLC",
     "leader": "Simmons Steel Leader 15",
-    "name": "Kama Mechta SF78MH"
+    "name": "Kama Mechta SF78MH",
+    "photo": 1,
+    "photoHash": "b9f895bdbc8684463ea92a35e90485e599fad8ca9c691f95fd75652b9659029c"
+  },
+  "telegram-4a0eaa9a409019f42a048481": {
+    "reel": "Syberia Gold 60s",
+    "leader": "Плетёный шнур 13,6 кг",
+    "name": "Kama Mechta FD440",
+    "bell": "Express Fishing Twin bells - FA",
+    "photo": 0,
+    "photoHash": "f42dd6e42942601f1272d4195ca42925694dbd33ef5a610d483c82bd322b47f7"
   },
   "telegram-4f744c59e58953c68364f28a": {
     "reel": "Express Fishing Adriatica 3000S",
-    "name": "Syberia Fortuna S68MH"
+    "line": "Express Fishing Super Braid - 30lb DGray",
+    "leader": "Simmons Mono Orig leader SP 15LB",
+    "name": "Syberia Fortuna S68MH",
+    "test": "7–28 г",
+    "rig": "Джиговая",
+    "photo": 1,
+    "photoHash": "813d2e0b9066a451ceec561a3bb531745c57ad6fdd262f1bb2a34f62bdf6d2f8"
+  },
+  "telegram-52f62d6145751445be14c78b": {
+    "reel": "Beluga Natora 6000",
+    "leader": "Флюорокарбон 27,7 кг",
+    "name": "Kama Mechta SF78MH",
+    "photo": 3,
+    "photoHash": "05b1be5c7e05be2106d3dfd66b7891ce89b16504eb2b72e9439a316ec624a0c9"
+  },
+  "telegram-559f1730b6463e56f297faf7": {
+    "reel": "Beluga Venga 10000",
+    "line": "Solid Materials HiPower Braid 240LB MC 1200m",
+    "leader": "Нейлон 91 кг, 10 см",
+    "name": "Segun Ultima S-M100HH",
+    "photo": 2,
+    "photoHash": "57c70d2416ebb9a8d5e509d280a23c93624a5a810b6f4b0aa5e2c9b3c4a75bd9"
   },
   "telegram-57b2be383289c55a888eaeac": {
     "line": "Syberia Fine Fluorocarbon 4LB 100M",
-    "name": "Kama Ultra Telescopic 5"
+    "hook": "Berserk Hooks Rage Series S1 S20",
+    "name": "Kama Ultra Telescopic 5",
+    "type": "Маховое",
+    "rig": "Глухая",
+    "float": "Syberia Styro B2 2G",
+    "bait": "Nature Мотыль",
+    "photo": 0,
+    "photoHash": "59cd0a1403140ce89a817bcc5a4203c98e30cf117a59a892438d0cd84c606137"
   },
   "telegram-5a3f7ca6d755a223bae514aa": {
     "reel": "Syberia Meteor 30s",
+    "leader": "Флюорокарбон 11,6 кг",
     "name": "Syberia Linear S68ML",
-    "leader": "Флюорокарбон 11,6 кг"
+    "photo": 2,
+    "photoHash": "5065c1bbb3e01b6437ccf1da27d960d67741214cf0785bb80a8deb84a935f6d9"
   },
   "telegram-5a65641c125b7de396a6fcef": {
     "line": "Syberia Hybrid - 72LB 350M Black",
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 60LB",
+    "leader": "Плетёный шнур 21 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "Плетёный шнур 21 кг"
+    "bait": "Mad Mayers Нейтральный 25 (бойл) + Smart Boilies Смесь специй 20 (бойл)",
+    "dip": "Mad Mayers Дьявольски жгучий",
+    "photo": 3,
+    "photoHash": "38da7db9a253ab86d3138defcf5e5ca3f96c2f8b81a7d2b88b28421e06f238da"
   },
   "telegram-5cf07fd278dd832e2322a7f4": {
     "reel": "Syberia T-Tech STT-HSR",
+    "line": "Solid Materials HiPower Braid 30LB MC 300m",
+    "hook": "Berserk Hooks Ultra Treble F S4 + Berserk Hooks Ultra Treble F S4",
+    "leader": "Флюорокарбон 6,4 кг, 60 см",
     "name": "Sputnik Alfa Caster CF70UL Red",
-    "leader": "Флюорокарбон 6,4 кг",
-    "line": "Solid Materials HiPower Braid 30LB MC 300m"
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F001",
+    "photo": 1,
+    "photoHash": "183b75400fe0571f24366cac1e89ca5c563d60f5f1d0e2268ed31e7d76d506d3"
   },
   "telegram-5ea3b29ee5f6c881123b3fc4": {
+    "reel": "Sputnik Alfa Pro LP",
     "line": "Simmons ExtraSilk - 17LB BL XL",
-    "name": "Sputnik Alfa Caster CF70L White"
+    "name": "Sputnik Alfa Caster CF70L White",
+    "test": "2–10 г",
+    "rig": "Искусственная приманка",
+    "photo": 1,
+    "photoHash": "24f80226dc13e5339f7a873bedbdf14dc2b1fd9933484ebef78c943cd9faa62a"
+  },
+  "telegram-5f42452a154b8c2df30a8ec4": {
+    "line": "Snake Heavy line 80LB CLR 1000m",
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 31,7 кг",
+    "name": "Kingfisher Atlas 13-5.00",
+    "photo": 1,
+    "photoHash": "8d93fced561bb7c500ed8e5094ee1f8ee4c0771d1ee068f0b4f6140d1056a2c9"
   },
   "telegram-6e3ac5c5984e99af865c1575": {
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
     "hook": "Zenith WG Hook S1",
+    "leader": "Плетёный шнур 34 кг",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Плетёный шнур 34 кг"
+    "bell": "Westhill Horn R",
+    "sinker": "Helen Van Zandt CL Trilob Clay SW 90",
+    "bait": "Old Pal Пряности (иск. кукуруза)",
+    "dip": "Mad Mayers Дьявольски жгучий",
+    "photo": 2,
+    "photoHash": "cdddb104536e1d95eff3e641d4d558cac0e4abd60638f194b6909c45797ecc3e"
+  },
+  "telegram-6e45fa8ebe405323c006863a": {
+    "reel": "Beluga Tagara II 6000",
+    "leader": "Флюорокарбон 20,4 кг",
+    "name": "Syberia Model One S88MH",
+    "photo": 2,
+    "photoHash": "f7727a23264413c5b8b3b132e482a16b71036dc4b050bb5b7ff45aed02fe15cb"
+  },
+  "telegram-7120497b37db00d6de303528": {
+    "reel": "Syberia Gold 80s",
+    "hook": "Zenith Mugga Hook S2",
+    "leader": "Флюорокарбон 6,2 кг",
+    "name": "Kama Fantazia FD350",
+    "bait": "Nature Тесто чесночное",
+    "photo": 2,
+    "photoHash": "01c39e9789e65a3fe9c400e65b13b7b9b1b30db074176ec0ed9db31fc6cd04eb"
   },
   "telegram-74093e574e2cda0c95649745": {
     "reel": "Beluga Tagara II 6000",
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
+    "leader": "Флюорокарбон 42 кг",
     "name": "Kama Mechta SF60MH",
-    "leader": "Флюорокарбон 42 кг"
+    "test": "7–30 г",
+    "rig": "Искусственная приманка",
+    "photo": 2,
+    "photoHash": "8d88836eb76a8092304d09e710e9c626a95200de23222f2d0bd91c289180cc25"
   },
   "telegram-7578c60f8459626e4a5f1b78": {
     "reel": "Sputnik Titan 8000",
     "leadcore": "Syberia Leadcore SB Green 40LB",
     "name": "Syberia Classic Model Carp 360XH"
   },
+  "telegram-78c589bfb00a44c5d1f115a4": {
+    "reel": "Zeiman Zero GS ZG-R",
+    "leader": "Флюорокарбон 9,4 кг",
+    "name": "Segun Ultima CST-M61L",
+    "photo": 2,
+    "photoHash": "68489dc62253d02c19e43832a18e8f10b333c17366da9d5e05f9241835dfc801"
+  },
   "telegram-7d97347f088577a261b1bb9b": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
-    "name": "Syberia Fortuna Carp 360XH"
+    "hook": "Zenith Etalon Mugga S1",
+    "name": "Syberia Fortuna Carp 360XH",
+    "bait": "Craft Baits Речной рак 14 (пеллетс) + Old Pal Краб и рыба 14 (пеллетс)",
+    "dip": "Mad Mayers Речной рак",
+    "photo": 3,
+    "photoHash": "527a674792baa1496d8a3edb3dc5e3163e1030b6872bb9539d51fe5920ac298a"
   },
   "telegram-881fd5dea40512cd0bf4983a": {
+    "reel": "Syberia Gold 60s",
+    "line": "Solid Materials HiPower Braid 65LB MC 300m",
     "hook": "Simmons Happy Hook OFS-13 S1",
+    "leader": "Флюорокарбон 19,1 кг",
     "name": "Kama Mechta SF78MH",
-    "leader": "флюорокарбон 19.1 кг"
+    "rig": "Дропшот",
+    "photo": 0,
+    "photoHash": "b9d41a246e1113da074736d600d312fe29613565fe1a7af21c4488335f968394"
   },
   "telegram-899c5dfd20cb6c3e0afd218e": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 70LB",
+    "hook": "Zenith Etalon Mugga S1",
+    "leader": "Плетёный шнур 31,5 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "Плетёный шнур 31,5 кг"
+    "photo": 1,
+    "photoHash": "18ff8a37efc50a58b98753cc63a771eabf9b1851b22bdb247f1782de89563726"
+  },
+  "telegram-8baeefdc0ca016298a3ade46": {
+    "hook": "Cobra SW Mega Raptor S 10/0 + Cobra SW Mega Raptor S 8/0",
+    "name": "WTA Poseidon Ultra 80-100",
+    "bait": "Большое филе - Сайда",
+    "lure": "Red Man Tackles RealSquid -26 - 07",
+    "photo": 3,
+    "photoHash": "0766c5f236bcdbbb88f9580812e26fd3c0208ba785fc7818124c49687de4973b"
   },
   "telegram-8e64c8c6b035a56f54f93717": {
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
+    "leader": "Плетёный шнур 30 кг",
     "name": "Westhill Wingate FF130XH",
-    "leader": "Плетёный шнур 30 кг"
+    "bait": "Old Pal Пряности (иск. кукуруза)",
+    "photo": 1,
+    "photoHash": "28ec2035d508499fdcbce94b2e38af6a6e47eccf5e4782362ed92a7f291df581"
+  },
+  "telegram-904643c8c96fbe22e0c3f529": {
+    "leader": "Нейлон 28,2 кг",
+    "name": "WTA Saltmaster - Inshore 92",
+    "bait": "Маленькое филе - Сайда",
+    "photo": 1,
+    "photoHash": "e9e061b6dcf1f61a44978fab432aa643fbb5b726e5f5d3e47a3f06ad421e5e8a"
   },
   "telegram-91f7492b05d4dcedf286b9ad": {
     "reel": "Syberia Gold 60s",
     "line": "Syberia Hybrid - 42LB 350M Green",
     "hook": "Syberia CHK201 S4",
-    "name": "Express Fishing Persey FD110"
+    "name": "Express Fishing Persey FD110",
+    "bait": "Nature Тесто чесночное",
+    "photo": 0,
+    "photoHash": "ab392cc0d1b4e4d38a0d67f6237f990f37f759b4bf2e15a50cd1116650052627"
   },
   "telegram-95ed4eb1634c9ee2f2d5c61b": {
+    "line": "Syberia Hybrid - 35LB 350M Black",
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 30LB",
     "hook": "Berserk Hooks Bloody Series S1",
+    "leader": "Плетёный шнур 13,6 кг",
     "name": "Kama Fantazia FD390",
-    "leader": "Плетёный шнур 13,6 кг"
+    "bait": "Old Pal Сладкая карамель 14 (пеллетс)",
+    "photo": 3,
+    "photoHash": "6cc99ae91d843ba158f371501e4030ed0d53bf470382fa4af4dd626332b79ebb"
   },
   "telegram-97b4dff4094abdd12268b0ec": {
+    "reel": "Express Fishing Adriatica 5000S",
     "leader": "Simmons Fluorocarbon Leader 11.5",
-    "name": "Express Fishing Premium Stick S60H"
+    "name": "Express Fishing Premium Stick S60H",
+    "photo": 2,
+    "photoHash": "079f56667831b7c4083f45266a4a9dfd3077133146556cba2007e632d8b8975f"
+  },
+  "telegram-9868a42a7646706f3920f29e": {
+    "reel": "Reef Electro Raptor 20 Dragon Edition",
+    "leader": "Нейлон 136 кг",
+    "name": "Segun Ultima CST-M100HH",
+    "rig": "Искусственная приманка",
+    "photo": 0,
+    "photoHash": "9bf765fd12bf78772f9602af02af74137e177d295ac4138e530dbdbc70e490a7"
+  },
+  "telegram-99778b8fc65ab5ea4cc27c68": {
+    "reel": "Beluga Tagara II 6000",
+    "leader": "Флюорокарбон 35 кг",
+    "name": "Zeiman Versa SPF88H",
+    "photo": 3,
+    "photoHash": "9af869484b6c003fe7662778db8063ab55e8548d6b4f3a2dbcf16028ac43e266"
   },
   "telegram-9b171221e3f0155a1d9631b0": {
     "leader": "Simmons Carbon Leader 12",
-    "name": "Syberia Linear S88H"
+    "name": "Syberia Linear S88H",
+    "photo": 2,
+    "photoHash": "d56d8d6a06ba635f7aba45d247811dd6a3de47ba0c026c93b79c4f778f6fecef"
   },
   "telegram-9c5306e02d9f8c4e5a5c9166": {
+    "reel": "Syberia Gold 60s",
     "line": "Solid Materials HiPower Braid 40LB MC 300m",
+    "hook": "Berserk Hooks Ultra LF Series S4/0",
+    "leader": "Флюорокарбон 18 кг, 60 см",
     "name": "Express Fishing Persey FD110",
-    "leader": "Флюорокарбон 18 кг"
+    "test": "20–110 г",
+    "rig": "Живцовая",
+    "bell": "Westhill Horn R",
+    "sinker": "Helen Van Zandt CL Pear Clay SW 50",
+    "photo": 0,
+    "photoHash": "9cde3738564c0d6b57927a59f75c22c015de9ed601a4aa3f36c613497a9d6923"
+  },
+  "telegram-9c73125af295decf2c6e2220": {
+    "leader": "Флюорокарбон 38,3 кг",
+    "name": "Silver Fish Rebellion Match 420H",
+    "bait": "Nature Картофельный кубик + Nature Капустный лист",
+    "photo": 3,
+    "photoHash": "0c8e7cb5cd1b946ace976c4c01e4ae22ac07d7bd92e3cb1a5b0715b2ccb9e6ca"
   },
   "telegram-9d718056e23d69a7c6c4393d": {
     "reel": "Express Fishing Adriatica 3000S",
+    "line": "Simmons Mono Original - 15LB White",
     "hook": "Zenith WG Hook S1",
-    "name": "Kama Fantazia FD350"
+    "name": "Kama Fantazia FD350",
+    "bait": "Nature Тесто чесночное",
+    "photo": 1,
+    "photoHash": "f839f091394c9e80f60e28c5a05880cab576258137a3744093f3a7e539610a26"
   },
   "telegram-9fa83e43b8fce04ab5919f15": {
     "line": "Syberia Indiana - 16LB 100M Green",
-    "name": "Kama Comfort Telescopic 7"
+    "name": "Kama Comfort Telescopic 7",
+    "type": "Маховое",
+    "float": "Syberia RedWing 4.5G",
+    "bait": "Nature Кусочки рыбы",
+    "photo": 2,
+    "photoHash": "1de9625bdbcbb942101def640f3bb4f7d3977190873214f2071aa2321e62f8ca"
   },
   "telegram-a6921b2a11b869f0b374dc13": {
-    "leader": "Solid Materials HiPower Shock Leader 130LB 2m",
-    "name": "WTA Poseidon Sensi 88-50190"
+    "reel": "SAT Rigal 20 2S",
+    "shockleader": "Solid Materials HiPower Shock Leader 130LB 2m",
+    "name": "WTA Poseidon Sensi 88-50190",
+    "photo": 2,
+    "photoHash": "45b5e55c51a406d526683ee41fc92cf6bad4fb4c008151b4e2aeb43a0156d2dd"
+  },
+  "telegram-a8504cf84846fbe5c5750c91": {
+    "reel": "Syberia Gold 60s",
+    "line": "Solid Materials HiPower Braid 30LB MC 300m",
+    "rig": "Джиговая",
+    "photo": 3,
+    "photoHash": "caf030fab926d4c90e0ef2b088b2a471b7db99a8c496c701fc77b82477a19f2b"
   },
   "telegram-aab4ccf4d1e563bca6ae1190": {
+    "reel": "Zeiman Commandor 2 30S",
     "leader": "Simmons Fluorocarbon Leader 6.5",
-    "name": "Syberia Linear S68ML"
+    "name": "Syberia Linear S68ML",
+    "photo": 0,
+    "photoHash": "cc7665fb9a9cbaad338be024c44979066a1b6a9f6ab723ae4d84079d5f433104"
   },
   "telegram-ab0a4f64ef16de73a3d48b69": {
     "reel": "Zeiman Jet-Bullet LP HS-R",
     "line": "Snake Ultra Braid 15 LB YLW 300m",
+    "hook": "Berserk Hooks Magneric Treble F S8",
+    "leader": "Флюорокарбон 6,2 кг, 60 см",
     "name": "Segun Ultima CST-M60UL",
-    "leader": "Флюорокарбон 6,2 кг"
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "lure": "Ylin-Uistin Orig Popper 4-F005",
+    "photo": 4,
+    "photoHash": "db999cb179553fd48daeface1cf49c37cef23cac1c443800f2b7ced2229af96c"
   },
   "telegram-acc4803b422cda71f18608fd": {
     "hook": "Berserk Hooks Rage Series S1 S12",
-    "name": "Silver Fish Crimson Star TL 800"
+    "name": "Silver Fish Crimson Star TL 800",
+    "type": "Маховое",
+    "bait": "Nature Личинка короеда + Nature Личинка поденки",
+    "photo": 2,
+    "photoHash": "d4b9c302ffe22c398abf362351f9dd20d97c25fda8979a66ee1a60f96c661373"
+  },
+  "telegram-af2fc96e24103c612504d7a5": {
+    "reel": "Syberia Dragon 30s",
+    "line": "Syberia Hybrid - 28LB 350M Green",
+    "leader": "Simmons Fluorocarbon Leader 11.5",
+    "name": "Syberia Linear S68ML",
+    "photo": 2,
+    "photoHash": "43360f33606fdc158801d5583f250f511907659d90061b2a09fb273fe835b9e2"
+  },
+  "telegram-b290aa8e5e184676d69ffbe5": {
+    "reel": "Express Fishing Libra 2 2000S",
+    "leader": "Syberia Fine F-carbon leader SP 17LB",
+    "name": "Express Fishing Arrow S60L",
+    "photo": 3,
+    "photoHash": "c5f82eb40ce738977dca1382c7e175c5af29d5423045d54830cd95999366c01d"
   },
   "telegram-b2c5358f43b2e7d4c5611e86": {
     "reel": "Syberia Caliber HSV 80 SLC",
@@ -575,59 +1498,117 @@
   },
   "telegram-b6875d20cc7331d907fbdf95": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 36,2 кг",
     "name": "Westhill Carp Dominator CM128XH",
-    "leader": "Плетёный шнур 36,2 кг"
+    "photo": 6,
+    "photoHash": "336306c65f3892010f3955cfb916be1199130387754a5e788c546b09ca9c7287"
   },
   "telegram-b8149786cf353b560cd9a842": {
     "line": "Snake Power Braid 18LB SMO 300m",
-    "name": "Segun Ultima S-M60UL"
+    "name": "Segun Ultima S-M60UL",
+    "test": "1–5 г",
+    "rig": "Искусственная приманка",
+    "photo": 3,
+    "photoHash": "848b611ae18bddd5dddce2a062090159887be6401ef66cf2f35dbae5f9c31a80"
   },
   "telegram-b82d175528120d18d439bbae": {
     "line": "Solid Materials HiPower Braid 130LB MC 600m",
-    "leader": "Solid Materials HiPower Shock Leader 130LB 2m",
     "name": "WTA Poseidon Sensi 88-50190",
     "reel": "SAT Rigal 20 2S",
-    "hook": "Berserk Hooks Rage MR-AB Series S 3/0"
+    "hook": "Berserk Hooks Rage MR-AB Series S 3/0",
+    "shockleader": "Solid Materials HiPower Shock Leader 130LB 2m"
+  },
+  "telegram-b9b16569d24dd1f04833cfff": {
+    "reel": "Beluga Natora 6000",
+    "name": "Syberia Fortuna S68MH",
+    "photo": 3,
+    "photoHash": "806600ed889d82ca58fc86ad320adbb3448e42c8c2d073a811afe13a5d544008"
   },
   "telegram-bba3e4f2679a0a8c954ed0c3": {
     "line": "Syberia Indiana - 28LB 350M Green",
     "leadcore": "Simmons Leadcore Elastic Brown Camo 25LB",
     "hook": "Simmons Carp SR-1 S6",
-    "name": "Kama Fantazia FD370"
+    "name": "Kama Fantazia FD370",
+    "photo": 0,
+    "photoHash": "e057f5fe4286dbb550e21de20d5650c0deecb4ba382f42d4dfe01e5511fecec6"
   },
   "telegram-bedf5f0b529b469f48f8244d": {
     "reel": "Syberia Sabre 40s",
-    "name": "Kama Impuls FD420"
+    "line": "Solid Materials Fluorocarbon 16,3LB 100m",
+    "name": "Kama Impuls FD420",
+    "bait": "Nature Тесто чесночное",
+    "photo": 1,
+    "photoHash": "47f635e62c4fb08d9178e4f5a20832bbbd5a0e2a31485dde8a9420bf860c834e"
   },
   "telegram-c2521e5d71ef1be1f7417abc": {
     "reel": "SAT Rigal 20 2S",
     "line": "Solid Materials HiPower Braid 180LB MC 600m",
+    "leader": "Нейлон 85 кг",
     "name": "Heaven Creek Barracuda CST CSM88H",
-    "leader": "Нейлон 85 кг"
+    "rig": "Искусственная приманка",
+    "photo": 3,
+    "photoHash": "31074f995dd5256bee54deed89648dd859c6a89259be9b250070f3d6dd2e62df"
   },
   "telegram-c47a71802dd6bf8a2f88afc8": {
     "reel": "Express Fishing Pride 6000S",
+    "leader": "Флюорокарбон 15,8 кг",
     "name": "Express Fishing Premium Stick S90MH",
-    "leader": "Флюорокарбон 15,8 кг"
+    "photo": 3,
+    "photoHash": "d22421a43708847953fc313237ed32ec9d321744c0eb8a5066b7c6a096511928"
   },
   "telegram-ce2615b6ccebb70865c24891": {
     "line": "Syberia Indiana - 16LB 100M Green",
-    "name": "Kama Comfort Telescopic 7"
+    "name": "Kama Comfort Telescopic 7",
+    "type": "Маховое",
+    "bait": "Nature Муха",
+    "photo": 1,
+    "photoHash": "0bc92c851b7d0177fbf033ae597e2d100341860e6f2b2a6c0ac8a7d69c9736cc"
   },
   "telegram-ceeb2c35180ea4d3bab2e76c": {
     "reel": "Reef Turion SW 8000",
     "line": "Solid Materials HiPower Braid 240LB MC 600m",
+    "leader": "Флюорокарбон 43,2 кг",
     "name": "Heaven Creek Barracuda SPM88H",
-    "leader": "Флюорокарбон 43,2 кг"
+    "test": "15–80 г",
+    "rig": "Искусственная приманка",
+    "lure": "Handmade Balsa Minnow 90F-002",
+    "photo": 1,
+    "photoHash": "fae4a7a15162c691793a93f567a194d49b7e614bfad295bf78aa33a09e5cf16e"
+  },
+  "telegram-d14d24bf57c85709adc48d7e": {
+    "reel": "Beluga Tagara II 6000",
+    "line": "Solid Materials HiPower Braid 50LB MC 300m",
+    "name": "Zeiman Ventura SPF70H",
+    "lure": "Handmade Balsa Crank 70F-005",
+    "photo": 2,
+    "photoHash": "5649ac8a8e2969eeb89dff13c8f2490554504b41a0b2ee2fc6d46579253bb454"
   },
   "telegram-d512bc83e6782f3118d7ff4f": {
+    "leadcore": "Syberia Leadcore SB Brown 40LB",
     "leader": "Simmons Mono Orig leader FD 15LB",
-    "name": "Kama Impuls FD420"
+    "hook": "Zenith Etalon Mugga S4",
+    "name": "Kama Impuls FD420",
+    "bait": "Old Pal Сладкие сливки 14 (пеллетс)",
+    "photo": 2,
+    "photoHash": "8867341812e7763a47165de535b6fe3b5f587f2295a40e647425ef8302b04f94"
+  },
+  "telegram-d69b575649edb331f7cace51": {
+    "reel": "Beluga Furia 10000 SHS",
+    "line": "Solid Materials HiPower Braid 240LB MC 300m",
+    "leader": "Нейлон 85 кг, 60 см",
+    "name": "Segun Ultima S-M88HH",
+    "photo": 1,
+    "photoHash": "7df5b2dc9643abbe3a415c59fa5796162485d84849f447ace1e2d1670b48402e"
   },
   "telegram-d77cf6198f167780ec73daca": {
     "reel": "Syberia Gold 60s",
     "line": "Solid Materials HiPower Braid 65LB MC 300m",
-    "name": "Syberia Model One FD450XH"
+    "name": "Syberia Model One FD450XH",
+    "rig": "Патерностер",
+    "bait": "Nature Червь навозный \"Волховский\"",
+    "photo": 1,
+    "photoHash": "c8ad548170b1f9a3f943ef8722a9a5603282b7be4ed8fa60bfe0fd4c9cb7daa1"
   },
   "telegram-da52a9d1be033e74529e01cd": {
     "reel": "Beluga Tagara II 6000",
@@ -636,34 +1617,88 @@
   },
   "telegram-dd5d022db206bdcd0723e44b": {
     "line": "Solid Materials HiPower Braid 80LB MC 600m",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 36,2 кг",
     "name": "Syberia Fortuna Carp 360XH",
-    "leader": "Плетёный шнур 36,2 кг"
+    "photo": 3,
+    "photoHash": "8b1be4878ec87a0e1272b7176cf12a7186f31a43dbce0e8377521fd3e2abf167"
   },
   "telegram-df44abbb318f0f16d34bc015": {
     "reel": "Beluga Taiga C 30",
     "line": "Solid Materials HiPower Braid 240LB MC 300m",
+    "leader": "Нейлон 91 кг",
     "name": "Heaven Creek Barracuda CST CSM88H",
-    "leader": "Нейлон 91 кг"
+    "photo": 2,
+    "photoHash": "012a94097dd0ea416e906d3b9837c09c68521235afab87f215a56f9e91b0a942"
+  },
+  "telegram-df9687923fbdfeeb4e718ac8": {
+    "reel": "Beluga Venga II 8000 SHS",
+    "name": "Segun Advent S-F100HHH",
+    "photo": 4,
+    "photoHash": "566e4e1b915989d3ba05dc041f0fd5815d59eeb92c9650a84df4a9a581a7e496"
   },
   "telegram-e0aeefcbb1e2bdfe4dbba4bc": {
     "line": "Snake Power Carbon 61LB 100m",
     "hook": "Simmons Happy Hook CL-13 S9",
-    "name": "Kama Kontakt Telescopic 5"
+    "name": "Kama Kontakt Telescopic 5",
+    "type": "Маховое",
+    "float": "Express Fishing Bob Original 4G WB",
+    "bait": "Nature Червь навозный",
+    "photo": 3,
+    "photoHash": "7a12b1c52d060ffe071174e98ddb4366acc80a11b148270e46885ad8508e3593"
   },
   "telegram-e12d7539f333bea836e5a322": {
     "reel": "Syberia Gold 60s",
     "line": "Simmons ExtraSilk - 34LB BL",
     "hook": "Berserk Hooks Rage Series S1 S1",
-    "name": "Kama Fantazia FD410"
+    "name": "Kama Fantazia FD410",
+    "rig": "Простая донная",
+    "bait": "Nature Червь навозный \"Волховский\"",
+    "photo": 2,
+    "photoHash": "3089950ad8b78c318e266fcba07115bbef9a1711a8b324ffdb32491de6c981e4"
+  },
+  "telegram-e23d7f68345da93f03e413ae": {
+    "leader": "Флюорокарбон 13,6 кг",
+    "name": "Segun Advent S-F93MH",
+    "photo": 4,
+    "photoHash": "9d463dd7630d71137281c29731e8865f90899fcd3d7ffb5f509b1e0cd6c19c73"
   },
   "telegram-e24b46af9e7065c363f9af6d": {
     "hook": "Zenith Etalon Mugga S1",
-    "name": "Westhill Wingate FF130XH"
+    "leader": "Плетёный шнур 27,1 кг",
+    "name": "Westhill Wingate FF130XH",
+    "photo": 1,
+    "photoHash": "b0bb0fe6dca155180e5c372c7564b198ff0c1905b861fe6081d224f3a019f98c"
   },
   "telegram-e9fe322b24e0294d1d9984d2": {
     "reel": "SAT Azimut Blue 10000",
+    "leader": "Флюорокарбон 19 кг",
     "name": "Segun Ultima S-M88HH",
-    "leader": "флюорокарбон 19 кг"
+    "photo": 1,
+    "photoHash": "7aa1d100805a8906e4277b84106fb155fbf6c891b58ffdff8b63c234c6ec4ccf"
+  },
+  "telegram-ebe4063d2b51fba252d7dae6": {
+    "reel": "Beluga Natora 6000",
+    "name": "Syberia Model Two FD390XH",
+    "bait": "Nature Кусочки рыбы",
+    "photo": 2,
+    "photoHash": "f4b913981ff70731fa1c22ac6a49a491bafe0cea17fb4c084aa7e92f2787b4a0"
+  },
+  "telegram-f0566f9adcdc8c423bf41518": {
+    "leader": "Плетёный шнур 23,8 кг",
+    "name": "Westhill Wingate FF130XH",
+    "sinker": "Westhill Pyramid sinker",
+    "bait": "Old Pal Кокос и сливки Pop-Up 22 (бойл) + Old Pal Кокосовый крем (иск. кукуруза)",
+    "photo": 1,
+    "photoHash": "d6f49772b55c647f8caa21d7ec9106074da5a441ebf7beeb434c2262d4bad2f1"
+  },
+  "telegram-f4baddb8cba819d55763ce2f": {
+    "reel": "Beluga Tagara II 6000",
+    "leader": "Флюорокарбон 43,2 кг",
+    "name": "Zeiman Versa SPF88H",
+    "rig": "Искусственная приманка",
+    "photo": 3,
+    "photoHash": "841948ff8c5497e1ad89f9ef0e66a23afd0b251fc67994f5da058ea351885b44"
   },
   "telegram-f993909460a28a6a080f00a5": {
     "reel": "Beluga Natora 6000",
@@ -673,9 +1708,30 @@
     "leader": "Плетёный шнур 22,5 кг",
     "leadcore": "Syberia Leadcore SB Brown 50LB"
   },
+  "telegram-f9b7191e6010f8dc288fc763": {
+    "name": "Express Fishing WalrusStick WS26",
+    "type": "Маховое",
+    "bait": "Nature Личинка поденки",
+    "photo": 1,
+    "photoHash": "18dc4ba26ca82e96d4adbf5f4204086d523452b058149c158eb340434631c990"
+  },
+  "telegram-fa485a833ece19d2f8eed93b": {
+    "reel": "Beluga Venga II 10000",
+    "line": "Solid Materials HiPower Braid 80LB MC 300m",
+    "hook": "Berserk Hooks Bloody Series S4/0",
+    "leader": "Плетёный шнур 36,2 кг, 60 см",
+    "rig": "Простая донная",
+    "bell": "Express Fishing Round bell - FA",
+    "sinker": "Helen Van Zandt CL Rocket Clay SW 50",
+    "bait": "Nature Выползок",
+    "photo": 0,
+    "photoHash": "450d8456a14a825b633c39a070dcd85e97a2ac9175e1dcb51102a3c6b616dcb0"
+  },
   "telegram-fe2a8f334155286409aca916": {
     "reel": "Syberia Gold 60s",
+    "leader": "Флюорокарбон 1 кг",
     "name": "Syberia Fortuna S68MH",
-    "leader": "Флюорокарбон 1 кг"
+    "photo": 2,
+    "photoHash": "110a6464a0b0282fbdb833bea6c9b016b560ae84217f2c433b471e259d5876cf"
   }
 }

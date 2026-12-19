@@ -11,10 +11,13 @@ const LABELS = {
   square: "Квадрат", clip: "Клипса", depth: "Глубина", speed: "Скорость", retrieve: "Проводка", cast: "Заброс",
   gametime: "Время в игре", temperature: "Температура", method: "Вид ловли", bite: "Клёв", catchtime: "Время поимки", watertemp: "Темп. воды",
   rig: "Оснастка", bait: "Наживка", dip: "Дип", lureset: "Сборка приманок", leader: "Поводок", hook: "Крючок",
+  type: "Тип", test: "Тест", float: "Поплавок", sinker: "Грузило", feeder: "Кормушка", bell: "Сигнализатор",
+  lure: "Приманка", quivertip: "Квивертип", extras: "Ещё в сборке",
   gbase: "Основа", gadd: "Добавки", gflavor: "Ароматизатор", author: "Автор",
 };
 const POST_KEYS = ["clip", "method", "bite"];
-const RIG_KEYS = ["rig", "rod", "reel", "line", "leadcore", "shockleader", "leader", "hook"];
+const RIG_DETAILS = ["rig", "test", "quivertip", "float", "sinker", "feeder", "bell", "shockleader", "lure"];
+const RIG_KEYS = ["rod", "reel", "line", "leadcore", "leader", "hook", "type", ...RIG_DETAILS];
 const BAIT_KEYS = ["bait", "lureset", "dip"];
 const GROUND_KEYS = ["gbase", "gadd", "gflavor"];
 const POST_SECTIONS = new Set(["author", ...POST_KEYS, ...RIG_KEYS, ...BAIT_KEYS, ...GROUND_KEYS]);
@@ -212,15 +215,13 @@ function prepare(db) {
     const coordAlt = s.coord ? [s.coord, s.coord.replace(":", "-"), s.coord.replace(":", " ")].join(" ") : "";
     s._t = norm([s.waterbodyName, s.label, coordAlt, s.square].join(" "));
     for (const p of s.posts) {
-      if (p.source === "rf4map" && !p.rod && supplementalRigs[p.id]) p.rod = supplementalRigs[p.id];
       p._ts = p.date ? Date.parse(p.date) : 0;
       // В части старых постов весь рецепт попал в одну строку основы.
       const recipe = p.values.gbase?.text.match(/^(.+?)Добавки:\s*(.+?)Ароматизатор:\s*(.+)$/);
       if (recipe && !p.values.gadd && !p.values.gflavor) {
         GROUND_KEYS.forEach((key, i) => { p.values[key] = { text: recipe[i + 1].trim(), number: null }; });
       }
-      const vals = Object.values(p.values).map((v) => v.text).join(" ");
-      p._t = norm([p.species.join(" "), p.comment, vals, p.flags.join(" "), (p.extra || []).join(" "), p.rod?.name, p.rod?.reel, p.rod?.line, p.rod?.leadcore, p.rod?.leader, p.rod?.hook].join(" "));
+      setPostRig(p, photoRigs.best(p, supplementalRigs[p.id]));
       p._parts = Array.isArray(p.hours) ? [...new Set(p.hours.map(hourPart))] : [];
     }
     s.posts.sort((a, b) => b._ts - a._ts);
@@ -236,6 +237,7 @@ function tokens() {
 }
 
 function postPasses(p, s, toks, skip) {
+  if (fishSpot && !p.species.includes(openFish)) return false;
   if (S.tab === "builds" && !matchesBuildPost(p)) return false;
   if (skip !== "fish" && S.fish.length && !p.species.some((f) => S.fish.includes(f))) return false;
   if (skip !== "flags" && S.flags.length && !p.flags.some((f) => S.flags.includes(f))) return false;
@@ -249,7 +251,9 @@ function postPasses(p, s, toks, skip) {
 }
 
 function spotPasses(s, skip) {
-  if (skip !== "wbs" && S.wbs.length && !S.wbs.includes(s.waterbody)) return false;
+  if (fishSpot) {
+    if (s.id !== fishSpot.id) return false;
+  } else if (skip !== "wbs" && S.wbs.length && !S.wbs.includes(s.waterbody)) return false;
   const lvl = parseInt(S.level, 10);
   if (lvl && s.level && s.level > lvl) return false;
   return true;
@@ -424,7 +428,7 @@ function when(ts) {
 }
 
 function img(path) {
-  return !path ? "" : /^https?:/.test(path) ? path : SRC + path;
+  return !path ? "" : photoRigs.url(path) || (/^https?:/.test(path) ? path : SRC + path);
 }
 
 function highlight(text, toks) {
@@ -524,7 +528,8 @@ function renderActive() {
     for (const f of S.flags) chips.push(["flags", f, f]);
     for (const c of S.countries || []) chips.push(["countries", c, (COUNTRY_INFO.get(c) || ["", c])[1]]);
   }
-  $("#active").innerHTML = chips.map(([k, v, l]) => `<button class="chip on" data-rm="${k}" data-v="${esc(v)}">${esc(l)} ✕</button>`).join("");
+  const spot = fishSpot ? `<button type="button" class="chip on" data-clear-spot title="Показать все точки по этой рыбе (Esc)">${esc(fishSpot.waterbodyName)} · ${esc(fishSpot.coord)} ✕</button>` : "";
+  $("#active").innerHTML = spot + chips.map(([k, v, l]) => `<button class="chip on" data-rm="${k}" data-v="${esc(v)}">${esc(l)} ✕</button>`).join("");
 }
 
 function card({ s, posts }) {
@@ -611,6 +616,7 @@ function selectWater(slug) {
 
 function render(keepShown) {
   if (!keepShown) shown = PAGE;
+  if (fishSpot) fishSpot = findFishSpot(fishSpot.id);
   const inJournal = S.tab === "journal";
   lastRes = DB && S.tab !== "cafe" && !inJournal ? compute() : [];
   $("#toggleFilters").hidden = inJournal;
@@ -682,6 +688,22 @@ function render(keepShown) {
 }
 
 let openFish = null;
+// Временный отбор внутри ленты. В том числе можно посмотреть точку другого
+// водоёма и вернуться к исходному списку без изменения поиска и настроек.
+let fishSpot = null;
+function findFishSpot(id) {
+  if (!id || !openFish || S.tab !== "spots" || S.view !== "fish" || !S.wbs.length) return null;
+  return DB?.grounds.get(fishKey(openFish))?.find(row => row.s.id === id)?.s || null;
+}
+
+function selectFishSpot(id) {
+  const spot = findFishSpot(id);
+  if (id && !spot) return toast("Точка больше не доступна для этой рыбы");
+  if ($("#grounds").open) $("#grounds").close();
+  fishSpot = spot;
+  render();
+  $("main").scrollTop = 0;
+}
 
 /* ---------- кафе ---------- */
 let CAFE = null, cafeLoading = false, cafeTimer, cafeDataAt;
@@ -924,17 +946,90 @@ function renderCafe() {
 let openBuild = null;
 const vtext = (p, k) => (p.values[k]?.text || "").trim();
 const buildKeys = new WeakMap();
+const detailKeys = [...RIG_DETAILS, ...BAIT_KEYS];
+
+function rigPhotoIndex(p, rod = p.rod) {
+  if (!rod || !p.media) return -1;
+  if (rod.photoHash) {
+    const target = norm(rod.photoHash);
+    return p.media.findIndex(url => norm(url).match(/\/([a-f0-9]{64})\.[a-z]+(?:[?#]|$)/)?.[1] === target);
+  }
+  return Number.isInteger(rod.photo) && rod.photo >= 0 && p.media[rod.photo] ? rod.photo : -1;
+}
+
+function chooseRig(p, first, second) {
+  // Индекс может измениться при правке поста. Не показываем сборку с удалённого снимка.
+  let best, score = -1;
+  for (const rod of [first, second]) {
+    if (!rod) continue;
+    const photo = rigPhotoIndex(p, rod);
+    if (rod.photoHash && photo < 0) continue;
+    // Сначала пара на одном снимке, затем пара с дополнением из текста этого поста.
+    const name = gear.clean(rod.name), reel = gear.clean(rod.reel);
+    const pair = (name || gear.clean(vtext(p, "rod"))) && (reel || gear.clean(vtext(p, "reel")));
+    const parts = Object.entries(rod).filter(([k, v]) =>
+      !["photo", "photoHash", "test", "type"].includes(k) && (Array.isArray(v) ? v.length : gear.clean(v))).length;
+    const rank = (name && reel ? 100 : pair ? 50 : 0) + parts * 2 + Number(!!rod.photoHash);
+    if (rank > score) {
+      score = rank;
+      best = photo >= 0 && photo !== rod.photo ? { ...rod, photo } : rod;
+    }
+  }
+  return best;
+}
+
+function setPostRig(p, candidate) {
+  const rod = chooseRig(p, p.rod, candidate);
+  const changed = rod !== p.rod;
+  if (changed) {
+    p.rod = rod;
+    buildKeys.delete(p);
+    gear.invalidate(p);
+  }
+  const vals = Object.values(p.values).map(v => v.text);
+  const equipment = rod ? [rod.name, rod.reel, rod.line, rod.leader, rod.leadcore, rod.hook,
+    rod.type, ...detailKeys.map(k => rod[k]), ...(rod.extras || [])] : [];
+  p._t = norm([...p.species, p.comment, ...vals, ...p.flags, ...(p.extra || []), ...equipment].join(" "));
+  return changed;
+}
+
+function sameLure(a, b) {
+  const [short, full] = [a, b].map(s => norm(s).trim().replace(/\s+/g, " ").replace(/\s*[-–]\s*/g, "-"))
+    .sort((x, y) => x.length - y.length);
+  // Сопоставляем без бренда только полную модель с артикулом, не один номер.
+  return short === full || (/[a-zа-я]{2}/.test(short) && /\d/.test(short) && full.endsWith(" " + short));
+}
+function buildDetails(p) {
+  const rows = detailKeys.map(k => gear.read(p, k)).filter(row => row.name);
+  const lure = rows.find(r => r.kind === "lure");
+  if (lure) {
+    const models = lure.name.split(/\s+\+\s+/);
+    for (const row of rows.filter(r => r.kind === "bait" || r.kind === "lureset")) {
+      row.name = row.name.split(/\s+\+\s+/).filter(name => !models.some(m => sameLure(m, name))).join(" + ");
+    }
+  }
+  const seen = new Set(rows.map(r => norm(r.name)));
+  for (const value of p.rod?.extras || []) {
+    const name = gear.clean(value);
+    if (!name || seen.has(norm(name))) continue;
+    rows.push({ kind: "extras", name, photo: true });
+    seen.add(norm(name));
+  }
+  return rows.filter(r => r.name);
+}
+
 function buildKey(p) {
-  if (!(p.rod?.name || vtext(p, "rod"))) return null;
   if (!buildKeys.has(p)) {
-    const names = gear.parts(p).map(r => norm(r.name.trim()));
-    const specified = name => name && !/^(?:[-–—?]+|на скрине|не указан[ао]?|нет|без катушки|не ставится)$/.test(name);
-    const valid = specified(names[0]) && specified(names[1]);
-    buildKeys.set(p, valid ? JSON.stringify(names) : null);
+    let key = null;
+    if (gear.read(p, "rod").name && gear.read(p, "reel").name) {
+      const rows = [...gear.parts(p), ...buildDetails(p)].filter(r => r.name);
+      key = JSON.stringify(rows.map(r => [r.kind, norm(r.name), norm(r.note || "")]));
+    }
+    buildKeys.set(p, key);
   }
   return buildKeys.get(p);
 }
-const rodModel = p => vtext(p, "rod") || p.rod?.name;
+const rodModel = p => gear.read(p, "rod").name;
 // фильтры сборок: удочка (вид ловли), оснастка, прочность поводка
 const ROD_NAME = {
   "Спиннинговая ловля": "Спиннинг", "Поплавочная ловля": "Поплавок", "Доночная ловля": "Донка / фидер / карп",
@@ -971,8 +1066,9 @@ function buildOptionsHtml() {
       <button class="btn" type="submit">Применить</button>
       ${S.budget ? '<button class="linkbtn" type="button" data-clear-budget>Сбросить</button>' : ""}
     </form>
-    ${S.budget ? '<small>В бюджет входят советы по цене гайда и сборки игроков с леской и ценами всех указанных снастей.</small>' : ""}
+    ${S.budget ? '<small>Для расчёта нужны цены удилища и катушки. Если указаны леска, поводок, лидкор или крючок, их цены тоже учитываются. Для NEREST берётся цена гайда.</small>' : ""}
     ${S.days && S.buildSource !== "guide" ? '<small>Период ограничивает только посты игроков. <button class="linkbtn" type="button" data-all-period>Показать за всё время</button></small>' : ""}
+    ${S.buildSource === "posts" ? '<small>Откройте пост в «Точках», чтобы FishPoint прочитал снасти с фотографий. Сборка появится здесь, когда будут известны удилище и катушка.</small>' : ""}
   </div>`;
 }
 
@@ -1020,9 +1116,10 @@ function methodGroup(title) {
   return ROD_NAME[title] || title;
 }
 const rodOf = p => methodGroup(vtext(p, "method") || buildMethod(p));
-const rigOf = (p) => { const r = vtext(p, "rig"); return /^на скрине$/i.test(r) ? "" : r; };
+const rigOf = p => gear.read(p, "rig").name;
 function leadKg(p) {
-  const t = vtext(p, "leader") || p.rod?.leader || "";
+  const {name, note} = gear.read(p, "leader");
+  const t = [name, note].filter(Boolean).join(" ");
   const m = t.match(/([\d]+(?:[.,]\d+)?)\s*кг/) || t.match(/^([\d]+(?:[.,]\d+)?)$/);
   return m ? parseFloat(m[1].replace(",", ".")) : null;
 }
@@ -1104,18 +1201,28 @@ function sortedBuilds() {
   return byMethodAndPrice(list);
 }
 function buildTitle(b) {
-  return gear.parts(b.items[0].p).slice(0, 2).map(r => r.name).filter(Boolean);
+  return gear.parts(b.latest.p).map(r => r.name).filter(Boolean).slice(0, 2);
+}
+function detailList(p) {
+  const rows = buildDetails(p);
+  if (!rows.length) return "";
+  return `<dl class="build-details" title="Эти детали не входят в расчёт стоимости">${rows.map(({kind, name, photo, note}) =>
+    `<dt>${esc(LABELS[kind])} <span class="gear-source">${photo ? "с фото" : "из поста"}</span></dt>
+     <dd>${esc(name)}${note ? `<span class="gear-note">Из поста · ${esc(note)}</span>` : ""}</dd>`
+  ).join("")}</dl>`;
 }
 function buildCard(b) {
   const posts = b.items.map(x => x.p);
   const fish = speciesRank(posts);
   const {p, s} = b.latest;
   const method = buildMethod(p);
-  const sub = [method, rigOf(p)].filter(Boolean).join(" · ");
   const sources = [...new Set(posts.map(p => p.source === "farmtrof" ? "ФармТроф" : "RF4Map"))].join(" · ");
-  const detail = !p.rod?.line && !vtext(p, "line") ? "Леска не указана" : "";
-  const {level, levelsKnown} = gear.requirements(p);
+  const {level, levelsKnown, missing} = gear.requirements(p);
+  if (missing.length) return "";
   const availability = levelsKnown ? `от ${level} ур.` : "Уровень не уточнён";
+  const photo = rigPhotoIndex(p);
+  const link = p.media?.length ? `<button type="button" class="linkbtn" data-post="${esc(p.id)}" data-sid="${esc(s.id)}"
+    aria-haspopup="dialog" ${photo >= 0 ? `data-rig-photo="${photo}"` : ""}>${photo >= 0 ? "Фото снасти" : "Фото поста"}</button>` : "";
   const chip = sp => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">${esc(sp.waterbodyName)} <span class="coord">${esc(sp.coord || (sp.label === "unlocated" ? "без координат" : "кв. " + sp.label))}</span></button>`;
   const others = [...new Map(b.items.filter(x => x.s.coord && x.s.id !== s.id).map(x => [x.s.id, x.s])).values()]
     .sort((a,c) => b.spots.get(c.id) - b.spots.get(a.id));
@@ -1123,9 +1230,10 @@ function buildCard(b) {
   const spots = others.slice(0, expanded ? others.length : 3).map(chip).join("") +
     (!expanded && others.length > 3 ? `<button class="chip" data-morepoints>ещё ${others.length-3}</button>` : "");
   return `<article class="build${expanded ? " open" : ""}" ${expanded ? "" : `data-buildopen="${esc(b.key)}" tabindex="0" role="button"`}>
-    <div class="b-spots example-spot">${chip(s)}<span>${esc(sources)}</span></div>
-    <div class="b-sub" title="Уровень удилища и катушки по RF4Map">${esc([sub, availability, detail].filter(Boolean).join(" · "))}</div>
+    <div class="b-spots example-spot">${chip(s)}<span>${esc(sources)}</span>${link}</div>
+    <div class="b-sub" title="Уровень снасти по RF4Map">${esc(method)} · ${esc(availability)}</div>
     ${gear.quote(p)}
+    ${detailList(p)}
     ${fish.length ? `<div class="b-fish">${fish.slice(0, expanded ? fish.length : 5).map(([f, n]) =>
       `<span class="catch-fish">${cafePicture(f)}<span>${esc(f)}${n > 1 ? ` <span class="n">×${n}</span>` : ""}</span></span>`
     ).join("")}${!expanded && fish.length > 5 ? `<span class="muted">+${fish.length - 5}</span>` : ""}</div>` : '<span class="muted">Рыба не указана</span>'}
@@ -1142,10 +1250,10 @@ function waterGuides(slug, skipFish = false, skip = "") {
   const result = [];
   for (const [id, reason] of guideCatalog.waters[slug] || []) {
     const kit = guideCatalog.kits[id];
-    if (!kit || (S.budget && kit.price > Number(S.budget))) continue;
+    if (!kit || !gear.clean(kit.rod) || !gear.clean(kit.reel) || (S.budget && kit.price > Number(S.budget))) continue;
     const fish = reason && !["rod", "method"].includes(reason) ? DB.fishName(reason) : "";
     if (!skipFish && S.fish.length && (!fish || !S.fish.includes(fish))) continue;
-    const pole = gear.match("rod", kit.rod), reel = kit.reel && gear.match("reel", kit.reel);
+    const pole = gear.match("rod", kit.rod), reel = gear.match("reel", kit.reel);
     const level = Math.max(kit.level || 0, pole?.level || 0, reel?.level || 0);
     if (S.level && level > Number(S.level)) continue;
     const rod = pole?.name || kit.rod;
@@ -1153,7 +1261,7 @@ function waterGuides(slug, skipFish = false, skip = "") {
     if (skip !== "rod" && BF.rod && BF.rod !== methodGroup(kit.title) && BF.rod !== kit.title) continue;
     if (query.length) {
       const text = norm([DB.wbMap[slug]?.name, "NEREST", id, kit.title, kit.stage, rod,
-        kit.reel && (gear.match("reel", kit.reel)?.name || kit.reel), kit.line, fish].join(" "));
+        reel?.name || kit.reel, kit.line, fish].join(" "));
       if (!query.every(t => text.includes(t))) continue;
     }
     result.push({ ...kit, id, reason, fish, level });
@@ -1175,8 +1283,8 @@ function guideCards(tips) {
       </div>
       <div class="guide-gear">
         ${gear.guideRow("rod", rod)}
-        ${reel ? gear.guideRow("reel", reel) : '<div class="guide-pole">Маховая снасть без катушки</div>'}
-        ${gear.guideRow("line", line)}
+        ${gear.guideRow("reel", reel)}
+        ${gear.clean(line) ? gear.guideRow("line", line) : ""}
       </div>
       <div class="gear-sum"><span class="guide-stage">${esc(stage)}</span><b title="Цена по гайду NEREST">${price.toLocaleString("ru-RU")} серебра</b></div>
     </aside>`;
@@ -1189,7 +1297,7 @@ function renderBuilds() {
   $("#count").textContent = name;
 
   const tips = guideCards(recommendations);
-  const heading = list.length ? `<h3 class="b-bar guide-title" title="С удилищем и катушкой. В сумме учтены известные цены RF4Map">Сборки игроков · ${list.length}</h3>` :
+  const heading = list.length ? `<h3 class="b-bar guide-title" title="В названиях с фото возможны ошибки. Учтены известные цены RF4Map">Сборки игроков · ${list.length}</h3>` :
     tips && S.buildSource !== "guide" ? '<p class="b-bar muted">Подходящих сборок игроков нет.</p>' : "";
   $("#grid").innerHTML = buildOptionsHtml() + buildFilterHtml() + tips + heading + list.slice(0, shown).map(buildCard).join("");
   $("#more").hidden = list.length <= shown;
@@ -1246,9 +1354,13 @@ function renderFishPosts() {
   const items = r ? [...r.items].sort((a, b) => b.p._ts - a.p._ts) : [];
 
   $("#count").innerHTML = `<button class="btn ghost" data-fishback>← Все рыбы</button> <b>${esc(openFish)}</b> · ${items.length} ${plural(items.length, "пост", "поста", "постов")}`;
-  $("#grid").innerHTML = fishStatsHtml(openFish, items) + postCards(items.slice(0, shown));
+  const wb = DB.wbMap[fishSpot?.waterbody || S.wbs[0]];
+  const overview = fishStatsHtml(openFish, items) + groundsButton(wb, openFish, Date.now() + clockOffset);
+  $("#grid").innerHTML = `<div class="fish-overview">${overview}</div>` + postCards(items.slice(0, shown));
   $("#more").hidden = items.length <= shown;
-  if (!items.length) showEmpty("Постов нет", "Попробуйте снять часть фильтров.");
+  if (!items.length) showEmpty("Постов нет", fishSpot
+    ? "На этой точке нет постов по выбранным фильтрам. Проверьте период, сервер и поиск."
+    : "Попробуйте снять часть фильтров.");
 }
 
 function spotLabel(s) {
@@ -1333,18 +1445,19 @@ function postCards(items) {
 function postCard(p, s) {
   const place = postLocation(s);
   const title = p.species.join(", ") || "Рыба не указана";
+  const fact = k => k === "rig" ? rigOf(p) : vtext(p, k);
   const facts = ["clip", "depth", "speed", "method", "rig", "bite", "square"]
-    .filter(k => vtext(p, k)).slice(0, 2).map(k => {
+    .filter(k => fact(k)).slice(0, 2).map(k => {
       const prefix = ["method", "rig"].includes(k) ? "" : LABELS[k] + " ";
-      return `<span>${prefix}${esc(vtext(p, k))}${k === "clip" ? " м" : ""}</span>`;
+      return `<span>${prefix}${esc(fact(k))}${k === "clip" ? " м" : ""}</span>`;
     }).join("");
-  const bait = vtext(p, "bait") || vtext(p, "lureset");
+  const bait = ["bait", "lure", "lureset"].map(k => gear.read(p, k)).find(r => r.name);
   const cover = p.media[0];
   const date = p._ts ? postDate.format(p._ts) : "";
   return `<article class="post-card">
     <div class="post-cover">
       <img loading="lazy" decoding="async" alt="" src="waterbodies/${encodeURIComponent(s.waterbody)}.webp">
-      ${cover ? `<img loading="lazy" decoding="async" alt="" src="${esc(img(cover))}" onerror="this.hidden=true">` : ""}
+      ${cover ? `<img loading="lazy" decoding="async" alt="" data-photo-source="${esc(p.source)}" data-asset="${esc(img(cover))}" onerror="this.hidden=true">` : ""}
       ${p.media.length ? `<span class="photo-count">${p.media.length} фото</span>` : ""}
     </div>
     <div class="post-preview">
@@ -1357,7 +1470,7 @@ function postCard(p, s) {
       </div>
       <div class="post-species" title="${esc(title)}">${esc(title)}</div>
       ${facts ? `<div class="post-facts">${facts}</div>` : ""}
-      ${bait || p.comment ? `<div class="post-snippet">${bait ? `<span class="muted">${vtext(p, "bait") ? "Наживка" : "Приманки"} </span>${esc(bait)}` : esc(p.comment)}</div>` : ""}
+      ${bait || p.comment ? `<div class="post-snippet">${bait ? `<span class="muted">${LABELS[bait.kind]} </span>${esc(bait.name)}` : esc(p.comment)}</div>` : ""}
       <div class="post-footer">
         <span title="${esc(p.countryName)}">${p.country ? cc(p.country) : ""}${postSource(p)}</span>
         <span title="${date ? date + " МСК" : ""}">${when(p._ts)}</span>
@@ -1372,6 +1485,9 @@ function postInfo(p) {
     .map(k => [LABELS[k], vtext(p, k) + (k === "clip" ? " м" : "")]);
   const details = Object.keys(p.values).filter(k => !POST_SECTIONS.has(k) && vtext(p, k))
     .map(k => [LABELS[k] || k, vtext(p, k)]);
+  const extraGear = buildDetails(p);
+  const bait = Object.fromEntries(extraGear.filter(r => BAIT_KEYS.includes(r.kind))
+    .map(r => [r.kind, {text: r.name, photo: r.photo}]));
   if (p.hoursFrom === "comment" && p._parts.length) {
     details.push(["По комментарию", p._parts.map(x => TOD_NAME[x]).join(", ")]);
   }
@@ -1383,6 +1499,7 @@ function postInfo(p) {
   ].filter(Boolean);
   return `<div class="post-info">
     <div class="post-heading">
+      <small class="muted" data-photo-status role="status" hidden></small>
       <h2 id="postTitle">${esc(p.species.join(", ") || "Рыба не указана")}</h2>
       <div class="post-meta">${meta.map(x => `<span>${x}</span>`).join("")}${p.flags.filter(visibleFlag).map(flagTag).join("")}</div>
     </div>
@@ -1391,8 +1508,8 @@ function postInfo(p) {
       ${p.comment ? `<p>${highlight(p.comment, tokens())}</p>` : ""}
       ${(p.extra || []).map(x => `<p>${esc(typeof x === "string" ? x : JSON.stringify(x))}</p>`).join("")}
     </section>` : ""}
-    ${rigHtml(p.values, p.rod)}
-    ${ingredientSection("Наживка и дип", BAIT_KEYS, p.values)}
+    ${rigHtml(p, extraGear)}
+    ${ingredientSection("Наживка и дип", BAIT_KEYS, bait)}
     ${ingredientSection("Прикормка", GROUND_KEYS, p.values)}
     ${details.length ? `<details class="rigbox post-details"><summary>Другие параметры ловли</summary>
       <dl>${details.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>
@@ -1401,7 +1518,7 @@ function postInfo(p) {
   </div>`;
 }
 
-function postGallery(photos) {
+function postGallery(photos, source) {
   if (!photos.length) return "";
   return `<section class="post-gallery" aria-label="Снимки поста">
     <button class="photo-main" data-zoom-photo aria-label="Увеличить снимок">
@@ -1410,7 +1527,7 @@ function postGallery(photos) {
     ${photos.length > 1 ? `<div class="photo-strip">
       <button data-step="-1" aria-label="Предыдущий снимок">‹</button>
       <div class="photo-thumbs">${photos.map((src, i) => `<button data-photo="${i}" aria-pressed="${i === 0}" aria-label="Снимок ${i+1} из ${photos.length}">
-        <img src="${esc(src)}" alt="${i+1}"></button>`).join("")}</div>
+        <img data-asset="${esc(src)}" data-photo-source="${esc(source)}" data-gallery-photo alt="${i+1}"></button>`).join("")}</div>
       <button data-step="1" aria-label="Следующий снимок">›</button>
     </div>` : ""}
   </section>`;
@@ -1418,7 +1535,7 @@ function postGallery(photos) {
 
 const postView = $("#postView"), lightbox = $("#lightbox");
 let currentPost;
-function openPost(sid, pid) {
+function openPost(sid, pid, showRig = false) {
   const s = DB.spots.find(x => x.id === sid);
   const p = s?.posts.find(x => String(x.id) === pid);
   if (!p) return toast("Пост не найден в текущей базе");
@@ -1433,10 +1550,21 @@ function openPost(sid, pid) {
       <button class="btn" data-sharepost>Поделиться</button>
       <form method="dialog"><button class="x" aria-label="Закрыть пост">×</button></form>
     </header>
-    <div class="post-layout">${postGallery(photos)}${postInfo(p)}</div>
+    <div class="post-layout">${postGallery(photos, p.source)}${postInfo(p)}</div>
     <div class="toast" role="status" hidden></div>`;
   postView.showModal();
+  if (showRig) showRigPhoto();
   history.replaceState(null, "", "#" + new URLSearchParams({ spot: sid, post: pid }));
+}
+
+function showRigPhoto() {
+  const {p, photos} = currentPost;
+  const index = photos.indexOf(img(p.media[rigPhotoIndex(p)]));
+  if (index >= 0) showPhoto(index);
+}
+
+function refreshPostRig(p) {
+  if (currentPost?.p === p && postView.open) $(".post-info", postView).outerHTML = postInfo(p);
 }
 
 postView.addEventListener("close", () => {
@@ -1448,7 +1576,7 @@ postView.addEventListener("close", () => {
 function openClickedPost(target) {
   const button = target.closest("[data-post]");
   if (!button) return false;
-  openPost(button.dataset.sid, button.dataset.post);
+  openPost(button.dataset.sid, button.dataset.post, "rigPhoto" in button.dataset);
   return true;
 }
 
@@ -1468,6 +1596,8 @@ async function loadIngredients() {
       // При совпадении после замены ё на е учитываем исходное написание.
       index.set(key, index.has(key) ? null : item);
       index.set("=" + name, item);
+      // На фото перед названием всегда указана марка.
+      index.set("=" + brand + " " + name, {brand: "", src: item.src});
     }
     ingredientCatalog.set(kind, index);
   }
@@ -1482,7 +1612,7 @@ function ingredientItem(kind, text) {
     return index?.get("=" + name) || index?.get(key);
   };
   if (kind === "bait" || kind === "gadd") {
-    if (/искусственная кукуруза/i.test(text)) return lookup("corn");
+    if (/иск(?:усственная|\.) кукуруза/i.test(text)) return lookup("corn");
     if (/кормовой пеллетс/i.test(text)) return lookup("gadd");
     if (/пеллетс/i.test(text)) return lookup("pellet");
     if (/бойл|дробл[её]н/i.test(text) || key.includes("popup")) return lookup("boilie");
@@ -1509,7 +1639,7 @@ function ingredientSection(title, keys, values) {
         const label = variant?.[1] || (key === "gadd" ? "Добавка" : LABELS[key]) + (parts.length > 1 ? " " + (i + 1) : "");
         const icon = product ? `<img class="ingredient-icon" data-asset="${esc(product.src)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true">` : "";
         items.push(`<li data-ingredient="${key}">${icon}<div>
-          <small>${esc(label)}${product?.brand ? " · " + esc(product.brand) : ""}</small>
+          <small>${esc(label)}${product?.brand ? " · " + esc(product.brand) : ""}${values[key].photo ? " · с фото" : ""}</small>
           <strong>${esc(text)}</strong>
         </div></li>`);
       }
@@ -1523,25 +1653,22 @@ function rigPart(key, text) {
   return `<span class="rig-part">${gear.icon(key, gear.match(key, text), text)}${esc(text)}</span>`;
 }
 
-function rigSection(title, keys, values) {
-  const rows = keys.filter((k) => values[k]?.text).map((k) => {
-    const parts = values[k].text.split(/\s+\+\s+/).filter(Boolean);
-    const val = parts.length > 1 ? `<ul>${parts.map((x) => `<li>${rigPart(k, x)}</li>`).join("")}</ul>` : rigPart(k, parts[0] || values[k].text);
-    return `<dt>${esc(LABELS[k])}</dt><dd>${val}</dd>`;
+function rigSection(title, items) {
+  const rows = items.map(({kind, name, note}) => {
+    const parts = name.split(/\s+\+\s+/).filter(Boolean);
+    const val = parts.length > 1 ? `<ul>${parts.map((x) => `<li>${rigPart(kind, x)}</li>`).join("")}</ul>` : rigPart(kind, name);
+    return `<dt>${esc(LABELS[kind])}</dt><dd>${val}${note ? `<span class="gear-note">Из поста · ${esc(note)}</span>` : ""}</dd>`;
   });
   return rows.length ? `<section><h4>${title}</h4><dl>${rows.join("")}</dl></section>` : "";
 }
 
-function rodSection(rod) {
-  if (!rod) return "";
-  const rows = [["rod", rod.name], ["type", rod.type], ["test", rod.test], ["reel", rod.reel], ["line", rod.line],
-    ["leadcore", rod.leadcore], ["leader", rod.leader], ["hook", rod.hook]]
-    .filter(([, v]) => v).map(([k, v]) => `<dt>${LABELS[k] || (k === "type" ? "Тип" : "Тест")}</dt><dd>${rigPart(k, v)}</dd>`).join("");
-  return `<section><h4 title="Прочитано со скриншота снасти: в названии возможна ошибка">Удочка</h4><dl>${rows}</dl></section>`;
-}
-function rigHtml(values, rod) {
-  const keys = RIG_KEYS.filter(k => !rod || !values[k]?.text || values[k].text !== rod[k === "rod" ? "name" : k]);
-  const html = rigSection("Снасть", keys, values) + rodSection(rod);
+function rigHtml(p, details) {
+  const rows = [...gear.parts(p), gear.read(p, "type"), ...details.filter(r => !BAIT_KEYS.includes(r.kind))]
+    .filter(r => r.name);
+  const button = rigPhotoIndex(p) >= 0 ? '<button class="linkbtn" type="button" data-rig-photo>Показать снимок</button>' : "";
+  const title = `<span title="В распознанных названиях возможны ошибки">Снасть с фото</span> ${button}`;
+  const html = rigSection(title, rows.filter(r => r.photo)) +
+    rigSection(p.rod ? "Из поста" : "Снасть", rows.filter(r => !r.photo));
   return html ? `<aside class="rigbox">${html}</aside>` : "";
 }
 
@@ -1811,6 +1938,7 @@ $("#fishList").addEventListener("change", (e) => {
   if (f) { S.fish = toggleIn(S.fish, f); save(); render(); }
 });
 $("#active").addEventListener("click", (e) => {
+  if (e.target.closest("[data-clear-spot]")) return selectFishSpot(null);
   const c = e.target.closest("[data-rm]");
   if (!c) return;
   S[c.dataset.rm] = S[c.dataset.rm].filter((x) => x !== c.dataset.v);
@@ -1944,6 +2072,7 @@ postView.addEventListener("click", e => {
   if ("copy" in data) return copyText(s.coord);
   if ("sharepost" in data) return copyText(shareText(s, [p], true), "Пост скопирован для чата");
   if ("cost" in data) return gear.open(p);
+  if ("rigPhoto" in data) return showRigPhoto();
   if ("photo" in data) return showPhoto(+data.photo);
   if ("step" in data) return showPhoto(index + +data.step);
   if ("zoomPhoto" in data) {
@@ -1963,6 +2092,7 @@ $("#tabs").addEventListener("click", (e) => {
     S.q = ""; $("#q").value = ""; S.wbs = [];
   }
   if (b.dataset.tab === "builds") {
+    photoRigs.sync();
     S.wbs = [];
     resetBuildFilters();
   }
@@ -1997,10 +2127,12 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if (!$("#drawer").hidden) closeDrawer();
+  else if (fishSpot) selectFishSpot(null);
   else if (openFish) { openFish = null; render(); }
   else if (S.tab === "spots" && S.wbs.length) selectWater(null);
 });
 document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyA" && !e.target.closest("input, textarea, [contenteditable=true]")) e.preventDefault();
   if (e.key === "/" && !document.querySelector("dialog[open]") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
 });
 
@@ -2323,7 +2455,7 @@ $("#grid").addEventListener("toggle", (e) => {
   if (e.target.id === "maplegend") try { localStorage.setItem("fp.legend", e.target.open ? "1" : "0"); } catch {}
 }, true);
 $("#grid").addEventListener("click", (e) => {
-  if (e.target.closest("a, [data-calc], [data-spot], [data-copy], [data-bf]")) return;
+  if (e.target.closest("a, [data-calc], [data-post], [data-spot], [data-copy], [data-bf]")) return;
   const bo = e.target.closest("[data-buildopen]");
   if (bo) { openBuild = bo.dataset.buildopen; render(); $("main").scrollTop = 0; }
 });
@@ -2480,7 +2612,7 @@ $("#importFile").addEventListener("change", async (e) => {
   toast(`Добавлено: ${nf} в избранное, ${nn} ${plural(nn, "заметка", "заметки", "заметок")}, ${nj} ${plural(nj, "рыбалка", "рыбалки", "рыбалок")}`, 5000);
 });
 
-Promise.all([pullUser(), gear.load(), loadRigs(), loadGuides(), loadFishImages(), loadIngredients()]).finally(() => {
+Promise.all([pullUser(), gear.load(), loadRigs(), photoRigs.sync(), loadGuides(), loadFishImages(), loadIngredients()]).finally(() => {
   buildStatic();
   load();
 });

@@ -4,8 +4,8 @@
 катушку. В тексте поста этого нет, поэтому фото читаются встроенным в Windows
 распознаванием текста (Windows.Media.Ocr, русский язык).
 
-Запускается только на компьютере сборщика базы; результат копится в data/rods.json
-и при сборке базы (merge.py) попадает в посты, так что игрокам ничего читать не нужно.
+При ручном сборе результат копится в data/rods.json и попадает в посты через
+merge.py. В приложении тот же движок читает только открытые снимки поста.
 
     python rodocr.py --minutes 10      читать фото 10 минут, потом остановиться
     python rodocr.py --parse FILE.txt  проверить разбор уже распознанного текста
@@ -37,25 +37,38 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.Encoding]::UTF8
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select -First 1
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }
 [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
 [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime] | Out-Null
 [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
 [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime] | Out-Null
 $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('ru'))
+if (!$eng) { throw 'Windows OCR ru' }
+$latin = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en'))
 while ($null -ne ($path = [Console]::In.ReadLine())) {
+  $s = $bmp = $null
   try {
+    $reader = $eng
+    if ($path.StartsWith('en|')) {
+      if (!$latin) { continue }
+      $path = $path.Substring(3)
+      $reader = $latin
+    }
     $f = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
     $s = Await ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
     $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    if ($dec.PixelWidth -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension -or $dec.PixelHeight -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension) { throw 'Image dimensions' }
     $bmp = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $r = Await ($eng.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
-    $s.Dispose()
+    $r = Await ($reader.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
     foreach ($l in $r.Lines) { [Console]::Out.WriteLine($l.Text) }
   } catch { [Console]::Out.WriteLine('<<ERROR>> ' + $_.Exception.Message) }
-  [Console]::Out.WriteLine('<<END>>')
-  [Console]::Out.Flush()
+  finally {
+    if ($bmp) { $bmp.Dispose() }
+    if ($s) { $s.Dispose() }
+    [Console]::Out.WriteLine('<<END>>')
+    [Console]::Out.Flush()
+  }
 }
 """
 
@@ -64,16 +77,15 @@ class Ocr:
     """Один процесс PowerShell на весь прогон: запуск Windows OCR дорогой, распознавание быстрое."""
 
     def __init__(self):
-        self.script = Path(tempfile.gettempdir()) / "fishpoint_ocr.ps1"
-        self.script.write_text(OCR_PS, encoding="utf-8-sig")
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         self.p = subprocess.Popen(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.script)],
+            [str(powershell), "-NoProfile", "-NonInteractive", "-Command", OCR_PS],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             encoding="utf-8", errors="replace", bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
-    def read(self, path):
-        self.p.stdin.write(str(path) + "\n")
+    def read(self, path, latin=False):
+        self.p.stdin.write(("en|" if latin else "") + str(path) + "\n")
         self.p.stdin.flush()
         lines = []
         for line in self.p.stdout:
@@ -87,18 +99,36 @@ class Ocr:
             raise RuntimeError(lines[0][10:])
         return "\n".join(lines)
 
+    def scan(self, path):
+        """Английский движок лучше читает латинские артикулы на том же снимке."""
+        from rig_photo import read_rig
+        text = self.read(path)
+        if not is_rig_screen(text):
+            return text, None
+        try:
+            latin = self.read(path, latin=True)
+        except (OSError, RuntimeError):
+            latin = ""
+        return text, read_rig(text, latin)
+
     def close(self):
         try:
             self.p.stdin.close()
-            self.p.wait(timeout=10)
-        except Exception:
+            self.p.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
             self.p.kill()
+            self.p.wait()
+        finally:
+            self.p.stdout.close()
 
 
 # ---------- разбор текста скриншота ----------
 
 LAT = str.maketrans("АВЕКМНОРСТХаеорсухіІ", "ABEKMHOPCTXaeopcyxiI")
 RIG_MARKS = ("Разобрать", "Сила фр", "Квивертип", "шпули", "Оснастка собрана", "Взять в руки")
+RIG_SCREEN = re.compile("|".join(RIG_MARKS) +
+                        r"|^\s*(?:оснастка\b|монтаж\b[^\n]*\s*измен|rig\b|disassemble\b)"
+                        r"|\b(?:spool capacity|line capacity|max drag|фр\.?\s*тормоз|olta mak[iıl]neler[iıl])", re.I | re.M)
 ROD_TYPES = [("фидер", "Фидер"), ("пикер", "Пикер"), ("спиннинг", "Спиннинг"), ("матч", "Матчевое"),
              ("болонск", "Болонское"), ("телескоп", "Телескоп"), ("карпов", "Карповое"),
              ("морск", "Морское"), ("донн", "Донное"), ("кастинг", "Кастинг"), ("нахлыст", "Нахлыст")]
@@ -153,17 +183,19 @@ def looks_model(s):
 
 
 def is_rig_screen(text):
-    return sum(m in text for m in RIG_MARKS) >= 2
+    return bool(RIG_SCREEN.search(text))
 
 
 def reparse(state):
-    """Повторный разбор сохранённых текстов после улучшения parse(): без скачивания фото."""
+    """Повторный разбор сохранённых текстов без скачивания фото."""
+    from rig_photo import read_rig
+
     n = 0
     for rec in state["posts"].values():
         if rec.get("rod"):
             continue
         for t in rec.get("texts", []):
-            rod = catalog_rig(t) if rec.get("source") == "rf4map" else parse(t)
+            rod = read_rig(t)
             if rod:
                 rec["rod"] = rod
                 rec["done"] = True
@@ -171,32 +203,45 @@ def reparse(state):
                 break
     return n
 
+# В OCR буквы и цифры одинаковой формы часто меняются местами. Ищем полное совпадение
+# нормализованных названий. Если ключ общий для двух артикулов, не выбираем ни один.
+_GLYPHS = str.maketrans({
+    "0": "o", "i": "l", "1": "l", "5": "s", "2": "z", "8": "b",
+    "в": "b", "к": "k", "м": "m", "н": "h", "т": "m", "ь": "b", "з": "3", "б": "6",
+})
 
 
 def catalog_key(value):
     value = fix_name(value).translate(LAT).lower()
-    value = value.replace("beлидa", "beluga").replace("ka тa ", "kama ").replace("kaтa ", "kama ").replace("lmpuls", "impuls")
-    value = value.replace("oпeдa rods", "onega rods")
-    value = value.replace("maдтa", "magma").replace("bjade", "blade").replace("meдa pirk", "mega pirk")
-    value = value.replace("caтp", "carp").replace("caгp", "carp").replace("caтo", "camo")
-    value = value.replace("b1ack", "black").replace("pигe fcarbon", "pure fcarbon")
-    value = value.replace("lndiana", "indiana").replace("lnferno", "inferno")
-    value = value.replace("m1 oohh", "m100hh")
-    value = value.replace("model oпe", "model one").replace("vvingate", "wingate")
-    value = value.replace("h00ks", "hooks").replace("b100dy", "bloody")
-    value = re.sub(r"([зб])(?=[o0]{2}[тm]\b)", lambda m: "3" if m[1]=="з" else "6", value)
-    value = re.sub(r"(\d)[o0]{2}[тm]\b", r"\g<1>00m", value)
-    value = re.sub(r"(?<=\d)т\b", "m", value)
-    return re.sub(r"[^a-zа-я0-9/]", "", value)
+    # В русской локали латинские слова нередко распознаются кириллицей.
+    value = re.sub(r"be(?:[л!']ид|юд)a", "beluga", value)
+    value = re.sub(r"[тt]aдaгa", "tagara", value)
+    value = re.sub(r"[мm]eдa", "mega", value)
+    value = value.replace("oпeдa rods", "onega rods").replace("ka тa ", "kama ")
+    value = value.replace("maдтa", "magma").replace("bjade", "blade").replace("1-eдacy", "legacy")
+    value = value.replace("caтp", "carp").replace("caгp", "carp").replace("mecтa", "mechta")
+    value = value.replace("mиддa", "mugga").replace("pигe", "pure").replace("moпo", "mono")
+    value = value.replace("model oпe", "model one").replace("vvingate", "wingate").replace("ипe", "line")
+    value = value.replace("syberia gdd", "syberia gold").replace("fishing ubra", "fishing libra")
+    value = value.replace("orig'nal", "original").replace("wh'te", "white")
+    value = value.replace("0ragon", "dragon").replace("pro [p", "pro lp")
+    value = re.sub(r"(?<=[o0][o0])t\b", "m", value)
+    value = re.sub(r"(tagara|venga|bestia)\s*[пи](?=\s*\d)", r"\1ii", value)
+    # Не смешиваем 3.5 и 35 LB, а также крючки 1/0 и 10.
+    key = "".join(re.findall(r"[a-zа-я0-9/]|(?<=[0-9o])\.(?=[0-9o])", value.replace(",", ".")))
+    return key.translate(_GLYPHS)
+
+
+@lru_cache(maxsize=1)
+def _shop():
+    path = APP / "web" / "shop.json"
+    return json.loads(path.read_bytes()) if path.exists() else {"series": []}
 
 
 @lru_cache(maxsize=1)
 def catalog():
     result = {}
-    path = APP / "web" / "shop.json"
-    if not path.exists():
-        return result
-    for kind, _, brand, models in json.loads(path.read_text(encoding="utf-8"))["series"]:
+    for kind, _, brand, models in _shop()["series"]:
         for model, _price, *_ in models:
             name = brand + " " + model
             for label in (name, model):
@@ -207,6 +252,13 @@ def catalog():
                 else:
                     result[key] = item
     return result
+
+
+@lru_cache(maxsize=1)
+def _poles():
+    types = _shop().get("rodTypes", {})
+    return {brand + " " + model for kind, slug, brand, models in _shop()["series"]
+            if kind == "rod" and types.get(slug) == "Маховое" for model, *_ in models}
 
 
 def equipment(rod, lines):
@@ -222,30 +274,125 @@ def equipment(rod, lines):
     return rod
 
 
-def catalog_rig(text):
-    """Принимаем только однозначно опознанные снасти с одного снимка RF4Map."""
-    if not any(mark in text for mark in RIG_MARKS):
+_LABEL = re.compile(r"^(?:удилище|катушка|леска|лидкор|поводок|крючок|rod|reel|line|leader|hook)\s*:\s*", re.I)
+_MATERIAL = re.compile(
+    r"(плет[её]ный\s+шнур|нейлон|флюорокарбон|braided [il]ine|ny[il]on|fluorocarbon)"
+    r"\s*([\dЗз]{1,3}(?:[.,]\s*\d{1,2})?)\s*(?:кг|kg|Кд)\b", re.I)
+_SHOCK = re.compile(r"\b(?:шок|shock)[\s‑–-]*(?:лидер|leader)\b", re.I)
+_LENGTH = re.compile(r"(?:длина|length)\s*[:.]\s*(\d{1,3}(?:[.,]\d+)?)\s*(см|cm|ст|м|m)\b", re.I)
+
+# Подписи без цены в shop.json. Например, на фото «Syberia T-Tech» без
+# суффикса: нельзя по названию серии выбрать между STT-R и STT-HSR.
+PHOTO_REELS = (
+    "Syberia T-Tech", "Trident 2 TPC-R", "Trident 2 TPC-R-HS", "Trident Horizon 1000S",
+    "Trident Mayor 3000S 9 Years", "Beluga Tagara 6000", "Beluga Venga 10000",
+    "Reef Electro Raptor 20 Dragon Edition", "Reef Electro Raptor 40 Dragon Edition",
+    "Beluga Chronica II 6000 LE-B", "Beluga Chronica II 6000 LE-G",
+    "Sputnik Alfa Pro LP Acid", "Sputnik Alfa Pro LP Orange", "Sputnik Alfa Pro LP Red",
+    "Sputnik Alfa Pro LP White", "Zeiman Minister CS SG60 Purple",
+)
+_PHOTO_KEYS = {catalog_key(name): name for name in PHOTO_REELS}
+_REEL_INFO = re.compile(r"шпул|фр\.?\s*(?:тормоз|[:\d])|сила фр|spool capacity|line capacity|max\s*drag"
+                        r"|size:\s*\d+[^/]{0,20}/\s*\d+\s*[mт]\b", re.I)
+
+
+def _models(text):
+    """OCR иногда разбивает название на несколько строк. Не ищем подстроки моделей:
+    иначе, например, длинную леску или вариант XL можно перепутать с базовым."""
+    lookup = catalog()
+    lines = [line.strip() for line in re.split(r"[\nⓘ©|]", text) if line.strip()]
+    keys = [catalog_key(_LABEL.sub("", line)) for line in lines]
+    i = 0
+    while i < len(keys):
+        for end in range(min(i + 3, len(keys)), i, -1):
+            key = "".join(keys[i:end])
+            item = lookup.get(key)
+            if item:
+                yield item
+                i = end
+                break
+            if key in _PHOTO_KEYS:
+                # Указано и название, и характеристики катушки. Не приписываем
+                # варианту Dragon Edition цену базовой катушки на соседней строке.
+                if _REEL_INFO.search(" ".join(lines[end:end + 3])):
+                    yield "reel", _PHOTO_KEYS[key]
+                i = end
+                break
+        else:
+            i += 1
+
+
+def _leaders(text):
+    """Самодельные поводки подписаны ником игрока, материалом и прочностью.
+    Тип и длину читаем только из характеристик того же предмета."""
+    for m in _MATERIAL.finditer(text):
+        material = m[1].lower().replace("ё", "е")
+        if material.startswith(("ней", "ny")):
+            name = "Нейлон"
+        elif material.startswith(("плет", "braid")):
+            name = "Плетёный шнур"
+        else:
+            name = "Флюорокарбон"
+        weight = re.sub(r"\s+", "", m[2]).replace(".", ",").replace("З", "3").replace("з", "3")
+        if not float(weight.replace(",", ".")):
+            continue
+        name += f" {weight} кг"
+        prefix = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+        tail = text[m.end():m.end() + 120].lstrip(" \r\n\tОO0ⓘ©")
+        # Строка с названием приманки прерывает блок, её длина относится к ней.
+        details = re.match(r"(?:(?:тип|type|туре|материал|material|длина|length)\b[^\n]*\n?){0,3}"
+                           r"(?:\s*\d{1,3}(?:[.,]\d+)?\s*(?:см|cm|ст|м|m)\b)?", tail, re.I)[0]
+        shock = _SHOCK.search(prefix) or _SHOCK.search(details)
+        length = _LENGTH.search(re.sub(r"(?<=\d)[ОO](?=\s*(?:см|cm)\b)", "0", details))
+        if length:
+            unit = "см" if len(length[2]) == 2 else "м"
+            name += f", {length[1].replace('.', ',')} {unit}"
+        yield "shockleader" if shock else "leader", name
+
+
+def catalog_rig(text, *, details=None, latin=""):
+    """Читаем одно фото. Не объединяем разные удилища, катушки или разные фото."""
+    if not is_rig_screen(text):
         return None
     fields = {}
-    for line in text.splitlines():
-        match = catalog().get(catalog_key(line))
-        if match:
-            kind, name = match
-            fields.setdefault(kind, set()).add(name)
+    double_hook = False
+    for reading in (text, latin):
+        hooks = []
+        for kind, name in _models(reading):
+            if kind == "leader" and _SHOCK.search(name):
+                kind = "shockleader"
+            if kind == "hook":
+                hooks.append(name)
+            fields.setdefault(kind, {})[name] = None
+        if len(hooks) == 2 and hooks[0] == hooks[1] and len(re.findall(r"(?im)^\s*(?:крючок|hook)\s*$", text)) >= 2:
+            double_hook = True
+    # Русский движок иногда обрезает суффикс STT-R или STT-HSR у T-Tech.
+    reels = fields.get("reel", {})
+    if any(name.startswith("Syberia T-Tech STT-") for name in reels):
+        reels.pop("Syberia T-Tech", None)
+    if any(len(fields.get(key, ())) > 1 for key in ("rod", "reel")):
+        return None
+    for kind, name in _leaders(text):
+        fields.setdefault(kind, {})[name] = None
     kit = {k: next(iter(names)) for k, names in fields.items() if len(names) == 1}
+    if len(fields.get("hook", ())) == 2:
+        # У морской оснастки есть второй крючок. Сохраняем обе модели в порядке на фото.
+        kit["hook"] = " + ".join(fields["hook"])
+    elif double_hook and "hook" in kit:
+        kit["hook"] = " + ".join([kit["hook"]] * 2)
     if "rod" not in kit:
+        if ("reel" not in kit and "line" in kit and "hook" in kit
+                and re.search(r"^\s*Маховое\s*$", text, re.I | re.M)):
+            return {**kit, "type": "Маховое"}
+        # При прокрутке заголовок порой обрезан. Нужна хотя бы пара катушка + леска.
+        return kit if "reel" in kit and "line" in kit else None
+    if len(kit) < 2 and not any(k in (details or {}) for k in ("bait", "lure", "feeder", "float", "sinker")):
         return None
     kit["name"] = kit.pop("rod")
-    if "reel" in fields and "reel" not in kit:
-        return None
-    if "reel" not in kit and "маховое" in text.lower():
+    if kit["name"] in _poles():
+        if "reel" in kit:
+            return None
         kit["type"] = "Маховое"
-    if not any(k in kit for k in ("line", "reel", "hook", "leadcore", "leader")):
-        return None
-    if "leader" not in fields:
-        leader = re.search(r"(плет[её]ный шнур|нейлон|флюорокарбон)\s+(\d+(?:[.,]\d+)?)\s*кг\b", text, re.I)
-        if leader:
-            kit["leader"] = leader[0].strip()
     return kit
 
 
@@ -358,7 +505,7 @@ def run(minutes, log=print):
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": UA})
                     img.write_bytes(urllib.request.urlopen(req, timeout=30).read())
-                    text = ocr.read(img)
+                    text, rod = ocr.scan(img)
                 except Exception as e:
                     # пост не помечаем проверенным: в следующий раз попробуем снова
                     log(f"  {p['id']}: {url.rsplit('/', 1)[-1][:16]}… ошибка ({str(e)[:80]})")
@@ -378,11 +525,14 @@ def run(minutes, log=print):
                 streak = 0
                 rec["checked"] += 1
                 read += 1
-                rod = catalog_rig(text) if p["source"] == "rf4map" else parse(text)
                 if not rod and is_rig_screen(text):
                     rec.setdefault("texts", []).append(text[:4000])   # перечитаем, когда разбор станет лучше
                 time.sleep(PAUSE)
                 if rod:
+                    rod["photo"] = rec["checked"] - 1
+                    match = re.search(r"/([0-9a-f]{64})\.(?:jpg|jpeg|png|webp)$", url)
+                    if match:
+                        rod["photoHash"] = match[1]
                     rec["rod"] = rod
                     found += 1
                     break

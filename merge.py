@@ -166,78 +166,27 @@ def rf4_from_previous(prev):
 
 
 def attach_rods(spot_list):
-    """Удочка со скриншота снасти (rodocr.py → rods.json) в посты обоих источников.
+    """Переносим один комплект целиком. Даже соседние артикулы могут быть разными."""
+    from rig_photo import quality
+    from rodocr import RODS
 
-    Одна модель, прочитанная с разными ошибками, сводится к самому частому написанию."""
-    import difflib
-    import rodocr
-    prev = {}   # у игроков нет rods.json: удочки берём из прошлой (скачанной) базы
+    old = previous() or {}
+    prev = {p["id"]: p["rod"] for spot in old.get("spots", []) for p in spot["posts"] if p.get("rod")}
     try:
-        for s in json.loads(OUT.read_text(encoding="utf-8")).get("spots", []):
-            for p in s.get("posts", []):
-                if p.get("rod"):
-                    prev[p["id"]] = p["rod"]
-    except Exception:
-        pass
-    found = {}
-    try:
-        found = {k: v["rod"] for k, v in json.loads(rodocr.RODS.read_text(encoding="utf-8")).get("posts", {}).items()
-                 if v.get("rod")}
-    except Exception:
-        pass
-    if not found:
-        n = 0
-        for s in spot_list:
-            for p in s["posts"]:
-                if p["id"] in prev:
-                    p["rod"] = prev[p["id"]]
-                    n += 1
-        return n
-    canon = {}
-    for field in ("name", "reel"):
-        counts = {}
-        for rod in found.values():
-            if rod.get(field):
-                k = rodocr.name_key(rod[field])
-                counts.setdefault(k, {}).setdefault(rod[field], 0)
-                counts[k][rod[field]] += 1
-        keys = sorted(counts, key=lambda k: -sum(counts[k].values()))
-        head = {}
-        for k in keys:   # редкое написание с одной-двумя ошибками распознавания — к частому
-            near = difflib.get_close_matches(k, list(head), n=1, cutoff=0.94)
-            head[near[0] if near else k] = head.get(near[0] if near else k, []) + [k]
-        for main, group in head.items():
-            total = {}
-            for k in group:
-                for name, n in counts[k].items():
-                    total[name] = total.get(name, 0) + n
-            best = max(total, key=total.get)
-            for k in group:
-                canon[(field, k)] = best
-    n = 0
-    for s in spot_list:
-        for p in s["posts"]:
-            p.pop("rod", None)
-            rod = found.get(p["id"])
-            if not rod:
-                if p["id"] in prev:
-                    p["rod"] = prev[p["id"]]
-                    n += 1
-                continue
-            if p.get("source") == "rf4map":
-                # Точная модель из каталога, не объединяем похожие артикулы.
-                p["rod"] = rod
-                n += 1
-                continue
-            out = {"name": canon.get(("name", rodocr.name_key(rod["name"])), rod["name"])}
-            for k in ("type", "test", "line", "leadcore", "leader", "hook"):
-                if rod.get(k):
-                    out[k] = rod[k]
-            if rod.get("reel"):
-                out["reel"] = canon.get(("reel", rodocr.name_key(rod["reel"])), rod["reel"])
-            p["rod"] = out
-            n += 1
-    return n
+        found = json.loads(RODS.read_bytes()).get("posts", {})
+    except (OSError, ValueError):
+        found = {}
+    count = 0
+    for spot in spot_list:
+        for post in spot["posts"]:
+            pid = post["id"]
+            candidates = [post.pop("rod", None), found.get(pid, {}).get("rod"), prev.get(pid)]
+            valid = [kit for kit in candidates if kit and (not kit.get("photoHash") or
+                     any("/" + kit["photoHash"] + "." in path for path in post.get("media", [])))]
+            if valid:
+                post["rod"] = max(valid, key=quality)
+                count += 1
+    return count
 
 
 def build(remote=None):

@@ -6,20 +6,17 @@
 import http.client
 import json
 import os
-import re
 import shutil
 import subprocess
 import time
 from datetime import datetime
 
 from paths import APP, DATA
-from rodocr import catalog_rig
+from rig_photo import MAX_BYTES, RF_IMAGE as IMAGE, complete_kit, quality, read_rig
 
 
 CACHE = DATA / "rf4-ocr.json"
 RIGS = APP / "web" / "rigs.json"
-IMAGE = re.compile(r"/media/(?:spots/submissions/final|telegram)/[0-9a-f]{2}/([0-9a-f]{64})\.(?:jpg|jpeg|webp|png)")
-MAX_BYTES = 8 * 1024 * 1024
 MAX_IMAGES = 32
 TIME_BUDGET = 180
 RECENT_DAYS = 14
@@ -49,9 +46,7 @@ def read_screen(path):
         ["tesseract", "stdin", "stdout", "-l", "rus+eng", "--psm", "11"],
         input=image, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=15,
         env={"PATH": os.environ.get("PATH", ""), "OMP_THREAD_LIMIT": "1", "LANG": "C.UTF-8"})
-    # Удилище и катушка должны однозначно читаться на одном снимке.
-    kit = catalog_rig(result.stdout.decode("utf-8", "replace"))
-    return kit if kit and kit.get("reel") else None
+    return read_rig(result.stdout.decode("utf-8", "replace"))
 
 
 def enrich(posts, cache, bundled, read=read_screen, limit=MAX_IMAGES):
@@ -60,12 +55,16 @@ def enrich(posts, cache, bundled, read=read_screen, limit=MAX_IMAGES):
     queue = []
     stats = dict(images=0, matched=0, bundled=0, errors=0)
     for post in posts:
-        if post.get("source") != "rf4map" or (post.get("rod") or {}).get("reel"):
+        if post.get("source") != "rf4map":
             continue
+        media = [path for path in post.get("media", []) if isinstance(path, str) and IMAGE.fullmatch(path)]
         kit = bundled.get(post["id"])
-        if kit and kit.get("reel"):
-            post["rod"] = kit
-            stats["bundled"] += 1
+        current = post.get("rod")
+        if kit and (not kit.get("photoHash") or any(IMAGE.fullmatch(path)[1] == kit["photoHash"] for path in media)):
+            if not current or quality(kit) > quality(current):
+                post["rod"] = current = kit
+                stats["bundled"] += 1
+        if current and complete_kit(current):
             continue
         try:
             posted = datetime.fromisoformat(post.get("date") or "").timestamp()
@@ -73,10 +72,9 @@ def enrich(posts, cache, bundled, read=read_screen, limit=MAX_IMAGES):
             continue
         if posted < cutoff:
             continue
-        media = [path for path in post.get("media", []) if isinstance(path, str) and IMAGE.fullmatch(path)]
         if media:
             # Первым часто идёт скриншот улова. Начинаем со второго и третьего фото.
-            queue.append((posted, post, media[1:3] + media[:1] + media[3:]))
+            queue.append((posted, post, media[1:4] + media[:1] + media[4:]))
 
     active = {IMAGE.fullmatch(path)[1] for _, _, media in queue for path in media}
     for key in list(cache):
@@ -84,11 +82,15 @@ def enrich(posts, cache, bundled, read=read_screen, limit=MAX_IMAGES):
             del cache[key]
     failures = 0
     for _, post, media in sorted(queue, key=lambda row: row[0], reverse=True):
+        best = post.get("rod")
+        initial = best
         for path in media:
             key = IMAGE.fullmatch(path)[1]
+            if best and best.get("photoHash") == key:
+                continue
             if key not in cache:
                 if stats["images"] >= limit or time.monotonic() >= deadline:
-                    break
+                    continue
                 if stats["images"]:
                     time.sleep(1)
                 stats["images"] += 1
@@ -108,9 +110,13 @@ def enrich(posts, cache, bundled, read=read_screen, limit=MAX_IMAGES):
                         return stats
                     continue
             if cache[key]:
-                post["rod"] = cache[key]
-                stats["matched"] += 1
-                break
+                kit = {**cache[key], "photoHash": key, "photo": post["media"].index(path)}
+                if not best or quality(kit) > quality(best):
+                    if best is initial:
+                        stats["matched"] += 1
+                    post["rod"] = best = kit
+                if complete_kit(best):
+                    break
     return stats
 
 

@@ -21,6 +21,7 @@ def post(day=0, **kwargs):
 
 
 KIT = {"name": "Westhill Wingate FF130XH", "reel": "Beluga Tagara II 6000"}
+FULL = {**KIT, "line": "Snake Invisible 7LB EMD 100m"}
 
 
 class CloudOCRTests(unittest.TestCase):
@@ -33,14 +34,14 @@ class CloudOCRTests(unittest.TestCase):
             self.assertTrue(cloud_ocr.ocr_available())
 
     def test_only_recent_public_rf4map_media(self):
-        read = Mock(return_value=KIT)
-        posts = [post(source="farmtrof"), post(20), post(rod=KIT), post(media=[
+        read = Mock(return_value=FULL)
+        posts = [post(source="farmtrof"), post(20), post(rod=FULL), post(media=[
             "https://rr4farmtrof.com/" + image("a"), "/media/../../a.jpg", "//other" + image("a")]),
             post(media=[image("a"), image("b")])]
         stats = cloud_ocr.enrich(posts, {}, {}, read=read)
         read.assert_called_once_with(image("b"))
         self.assertEqual(stats["matched"], 1)
-        self.assertEqual(posts[-1]["rod"], KIT)
+        self.assertEqual(posts[-1]["rod"], {**FULL, "photo": 1, "photoHash": "b" * 64})
         with self.assertRaises(ValueError):
             cloud_ocr.read_screen("https://example.org/" + image("a"))
 
@@ -48,7 +49,7 @@ class CloudOCRTests(unittest.TestCase):
         posts = [post(), post(id="p2"), post(id="p3", media=[image("b")])]
         cache = {"a" * 64: KIT, "b" * 64: None}
         read = Mock()
-        stats = cloud_ocr.enrich(posts, cache, {"p2": KIT}, read=read)
+        stats = cloud_ocr.enrich(posts, cache, {"p2": FULL}, read=read)
         read.assert_not_called()
         self.assertEqual(stats["matched"], 1)
         self.assertEqual(stats["bundled"], 1)
@@ -78,7 +79,49 @@ class CloudOCRTests(unittest.TestCase):
             command.return_value.stdout += "\nTagara II 8000".encode()
             self.assertIsNone(cloud_ocr.read_screen(image("a")))
             command.return_value.stdout = "Разобрать\nWingate FF130XH\nSnake Invisible 7LB EMD 100m".encode()
-            self.assertIsNone(cloud_ocr.read_screen(image("a")))
+            self.assertEqual(cloud_ocr.read_screen(image("a")), {"name": KIT["name"], "line": FULL["line"]})
+
+    def test_select_whole_photo_and_keep_it_after_reordering(self):
+        first = {"name": "Kama Comfort FD360", "hook": "APX Reactive WG #4"}
+        p = post(media=[image("a"), image("b"), image("c")], rod=first)
+        cache = {"b" * 64: first, "c" * 64: FULL}
+        read = Mock()
+        stats = cloud_ocr.enrich([p], cache, {}, read=read)
+        self.assertEqual(stats["matched"], 1)
+        self.assertEqual(p["rod"], {**FULL, "photo": 2, "photoHash": "c" * 64})
+        read.assert_not_called()
+        p["media"].reverse()
+        cloud_ocr.enrich([p], cache, {}, read=read)
+        self.assertEqual(p["rod"]["photoHash"], "c" * 64)
+        read.assert_not_called()
+
+    def test_partial_kit_survives_limit_without_rescanning_its_photo(self):
+        p = post(media=[image("a"), image("b")])
+        partial = {"name": KIT["name"], "line": FULL["line"]}
+        read = Mock(return_value=partial)
+        cloud_ocr.enrich([p], {}, {}, read=read, limit=1)
+        self.assertEqual(p["rod"], {**partial, "photo": 1, "photoHash": "b" * 64})
+        read = Mock(return_value=None)
+        cloud_ocr.enrich([p], {}, {}, read=read)
+        read.assert_called_once_with(image("a"))
+        self.assertEqual(p["rod"]["photo"], 1)
+
+    def test_pair_without_line_wins_and_stops_downloads(self):
+        partial = {"name": KIT["name"], "line": FULL["line"], "hook": "S4", "bait": "Мотыль"}
+        p = post(media=[image("a"), image("b")], rod=partial)
+        read = Mock(return_value=KIT)
+        cloud_ocr.enrich([p], {}, {}, read=read)
+        self.assertEqual(p["rod"], {**KIT, "photo": 1, "photoHash": "b" * 64})
+        cloud_ocr.enrich([p], {}, {}, read=read)
+        read.assert_called_once_with(image("b"))
+
+    def test_pole_without_reel_does_not_hide_a_pair_on_another_photo(self):
+        pole = {"type": "Маховое", "name": "Soul Pole 7", "line": FULL["line"], "hook": "S4"}
+        p = post(media=[image("a"), image("b")], rod=pole)
+        read = Mock(return_value=KIT)
+        cloud_ocr.enrich([p], {}, {}, read=read)
+        read.assert_called_once_with(image("b"))
+        self.assertEqual(p["rod"], {**KIT, "photo": 1, "photoHash": "b" * 64})
 
     def test_new_rig_publishes_without_new_post_and_does_not_repeat(self):
         with tempfile.TemporaryDirectory() as work, \
@@ -86,6 +129,7 @@ class CloudOCRTests(unittest.TestCase):
                 patch.object(autopublish, "DATA", Path(work)), \
                 patch.object(cloud_publish.updater, "SPOTS", Path(work) / "spots.json") as file, \
                 patch.object(cloud_ocr, "CACHE", Path(work) / "cache.json"), \
+                patch.object(cloud_ocr, "ocr_available", return_value=False), \
                 patch.object(cloud_ocr, "RIGS", Path(work) / "rigs.json") as bundled, \
                 patch.object(cloud_publish.updater, "remote_manifest", return_value={"generatedAt": "1"}), \
                 patch.object(cloud_publish.scraper, "main") as scrape, \

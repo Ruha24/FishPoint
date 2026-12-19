@@ -67,14 +67,37 @@ const gear = (() => {
     const hint = !item && hash ? ' title="Значок типа снасти. Точная модель не указана"' : "";
     return '<span class="gear-icon" aria-hidden="true"' + hint + '>' + image + fallback + '</span>';
   }
+  const unknown = /^(?:\?+|(?:см\.?\s*)?на (?:скрине|скриншоте|фото)|не указан[ао]?)[.!]?$/i;
+  function clean(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    return unknown.test(text) || /^(?:[-–—]+|нет|без катушки|не ставится)[.!]?$/i.test(text) ? "" : text;
+  }
+  function read(p, kind) {
+    const raw = p.rod?.[kind === "rod" ? "name" : kind];
+    const text = p.values[kind]?.text?.trim();
+    const scan = clean(raw), value = clean(text);
+    // В посте у поводка может быть указана длина и нагрузка, а на снимке — модель.
+    let note = "";
+    if (scan && (kind === "leader" || kind === "shockleader") && /\d\s*(кг|см)/i.test(value)) {
+      if (!/\d\s*(кг|см)/i.test(scan)) note = value;
+      else if (!/см/i.test(scan) && key(value).replaceAll(",", "").startsWith(key(scan).replaceAll(",", ""))) {
+        note = value.match(/\d+(?:[.,]\d+)?\s*см/i)?.[0] || "";
+      }
+    }
+    if (kind === "hook" && scan && value.includes(" + ")) {
+      const hooks = value.split(/\s+\+\s+/).map(key);
+      if (hooks.every(h => h && key(scan).endsWith(h)) && new Set(hooks).size === 1) {
+        note = hooks.length + " шт.";
+      }
+    }
+    return { kind, name: scan || value, photo: !!scan, note, unknown: unknown.test(raw) || unknown.test(text) };
+  }
   function parts(p) {
     return slots.map(([kind, label]) => {
-      const value = p.values[kind]?.text?.trim() || "";
-      const scan = p.rod?.[kind === "rod" ? "name" : kind] || "";
-      const name = kind === "leader" && scan ? scan : value || scan;
+      const row = read(p, kind);
       // Несколько одинаковых крючков требуют одной позиции в списке покупок.
-      const item = match(kind, name);
-      return { kind, label, name, item };
+      const item = match(kind, row.name);
+      return { ...row, label, item };
     });
   }
   function sumPrices(known) {
@@ -86,13 +109,17 @@ const gear = (() => {
     return (known.length === items.length ? "Итого" : "За " + known.length + " из " + items.length) +
       " · " + fmt.format(sumPrices(known)) + " серебра";
   }
-  function priceRow({kind, label, name, item}, minimum = false) {
+  function priceRow({kind, label, name, item, photo, note}, minimum = false) {
     const hint = minimum ? "Самый дешёвый вариант лески · " + item.name + " · " : "";
     const price = item ? '<a href="' + url(item) + '" target="_blank" rel="noopener" title="' + esc(hint) +
       'Цена в серебре · RF4Map, ' + date + '">' + (minimum ? "от " : "") + fmt.format(item.price) + '</a>' :
       '<span class="muted">—</span>';
-    return '<div class="gear-row">' + icon(kind, item, name) + '<div><small>' + label + '</small><strong>' +
-      esc(name) + '</strong></div>' + price + '</div>';
+    const caption = photo == null ? '<small>' + label + '</small>' :
+      '<div class="gear-label"><small>' + label + '</small><span class="gear-source">' +
+      (photo ? "с фото" : "из поста") + '</span></div>';
+    return '<div class="gear-row">' + icon(kind, item, name) + '<div>' + caption + '<strong>' +
+      esc(name) + '</strong>' + (note ? '<span class="gear-note">Из поста · ' + esc(note) + '</span>' : "") +
+      '</div>' + price + '</div>';
   }
   function guideRow(kind, name) {
     const item = match(kind, name);
@@ -101,7 +128,7 @@ const gear = (() => {
     return priceRow({kind, label: LABELS[kind], name: item?.name || name, item: item || cheapest}, !!cheapest);
   }
   function pricedRows(p) {
-    return parts(p).filter(r => r.name && !/^[-—]$/.test(r.name));
+    return parts(p).filter(r => r.name);
   }
   function price(p) {
     const known = pricedRows(p).map(r => r.item).filter(Boolean);
@@ -110,14 +137,19 @@ const gear = (() => {
   const costCache = new WeakMap();
   function requirements(p) {
     if (!costCache.has(p)) {
-      const rows = pricedRows(p);
-      const pair = rows.filter(r => r.kind === "rod" || r.kind === "reel");
-      const levels = pair.map(r => r.item?.level);
-      const full = rows.some(r => r.kind === "line") && rows.every(r => r.item);
+      const all = parts(p);
+      const [rod, reel] = all;
+      const pole = !reel.name && (rod.item?.rodType || p.rod?.type) === "Маховое";
+      const required = [rod, reel];
+      const levels = required.map(r => r.item?.level);
+      const missing = required.filter(r => !r.name).map(r => r.label);
+      const rows = all.filter(r => r.name);
+      const priced = !missing.length && all.every(r => r.name ? r.item : !r.unknown || r.kind === "line");
       costCache.set(p, {
+        pole, missing,
         level: Math.max(0, ...levels.map(n => n || 0)),
-        levelsKnown: levels.length === 2 && levels.every(n => n != null),
-        price: full ? sumPrices(rows.map(r => r.item)) : null,
+        levelsKnown: levels.every(n => n != null),
+        price: priced ? sumPrices(rows.map(r => r.item)) : null,
       });
     }
     return costCache.get(p);
@@ -125,12 +157,16 @@ const gear = (() => {
   function quote(p) {
     const rows = pricedRows(p);
     const html = rows.map(row => priceRow(row)).join("");
-    return '<div class="gear-list">' + html + '<div class="gear-sum"><b>' + total(rows.map(r => r.item)) +
+    const priced = rows.filter(r => r.item);
+    const sum = priced.length ? "Учтено " + priced.length + " из " + rows.length + " · " +
+      fmt.format(sumPrices(priced.map(r => r.item))) + " серебра" : "Цена неизвестна";
+    return '<div class="gear-list">' + html + '<div class="gear-sum"><b title="' +
+      esc(priced.map(r => r.label).join(", ")) + '">' + sum +
       '</b><button class="linkbtn" data-calc="' + esc(p.id) + '">Рассчитать</button></div></div>';
   }
 
   function open(p) {
-    const rows = parts(p);
+    const rows = parts(p).filter(r => r.kind !== "reel" || !requirements(p).pole);
     modal.innerHTML = '<form method="dialog"><button class="btn ghost sm">Закрыть</button></form>' +
       '<h2 id="calcTitle">Стоимость снасти</h2><p class="muted">Цены в серебре по каталогу ' +
       '<a href="https://rf4-map.ru/shops/fishing" target="_blank" rel="noopener">RF4Map</a> на ' + date +
@@ -154,5 +190,6 @@ const gear = (() => {
     update();
     modal.showModal();
   }
-  return { load, parts, price, quote, open, icon, match, guideRow, requirements };
+  return { load, read, clean, parts, price, quote, open, icon, match, guideRow, requirements,
+    invalidate: p => costCache.delete(p) };
 })();

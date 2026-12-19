@@ -20,6 +20,7 @@ import updater
 
 from image_cache import ImageCache
 from paths import APP, DATA
+from photo_reader import PhotoReader, photo_index
 
 ROOT = APP
 WEB = APP / "web"
@@ -308,6 +309,32 @@ class Handler(SimpleHTTPRequestHandler):
             pass  # пользователь ушёл с карточки
 
     def do_GET(self):
+        if self.path == "/api/rigs":
+            reader = getattr(self.server, "photos", None)
+            snapshot = reader.snapshot() if reader else {}
+            if reader and self.headers.get("X-FishPoint-Photo-Cache") == "1":
+                snapshot["cached"] = [key for cache in reader.sources.values() for key in cache.keys()]
+            return self.send_json(snapshot)
+        if self.path.startswith("/photos/"):
+            if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+                return self.send_json({"ok": False}, 403)
+            reader = getattr(self.server, "photos", None)
+            image = reader and reader.get(self.path[len("/photos/"):])
+            if not image:
+                return self.send_json({"ok": False}, 404)
+            kind, body = image
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except OSError:
+                pass
+            return
         if self.path.startswith("/assets/"):
             return self.send_image()
         if self.path == "/api/assets":
@@ -324,6 +351,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not f.exists():
                 return self.send_json({"error": "no data"}, 404)
             body = f.read_bytes()
+            if getattr(self.server, "photos", None):
+                self.server.photos.index = photo_index(json.loads(body))
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -424,6 +453,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 class FishPointServer(ThreadingHTTPServer):
     def server_close(self):
+        if getattr(self, "photos", None):
+            self.photos.close()
         if hasattr(self, "assets"):
             self.assets.stop.set()
         super().server_close()
@@ -431,6 +462,7 @@ class FishPointServer(ThreadingHTTPServer):
 
 def make_server(port=PORT):
     srv = FishPointServer(("127.0.0.1", port), Handler)
+    srv.photos = PhotoReader() if os.name == "nt" else None
     srv.assets = ImageCache()
     srv.assets.start()
     cafe.start()

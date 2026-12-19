@@ -31,6 +31,7 @@
 #dbHistory small, #versionStatus { color: var(--muted); }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
+body, dialog { user-select: none; }
 body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -40,6 +41,8 @@ body {
   color: var(--text);
   font: 15px/1.45 var(--font);
 }
+input, textarea, [contenteditable="true"] { user-select: text; }
+img, a { -webkit-user-drag: none; }
 button, input, select { font: inherit; color: inherit; }
 a { color: var(--water); }
 
@@ -598,7 +601,6 @@ main:not(:has(> .cafegrid)) > .bar {
   font-size: 13px; padding: 2px 8px; margin-bottom: 5px; background: var(--panel-2); border-radius: 7px;
 }
 .guide-basis .cafe-photo { width: 52px; height: 30px; grid-template: minmax(0, 1fr) / minmax(0, 1fr); font-size: 18px; }
-.guide-pole { display: flex; align-items: center; min-height: 58px; color: var(--muted); font-size: 13px; }
 .guide .gear-sum { margin-top: auto; padding-bottom: 0; color: var(--muted); font-size: 13px; }
 .guide-stage { color: #b6e4ee; background: #193744; border-radius: 6px; padding: 3px 8px; font-weight: 600; }
 .guide { display: flex; flex-direction: column; min-width: 0; background: var(--panel); border: 1px dashed var(--frame); border-radius: 12px; padding: 14px; }
