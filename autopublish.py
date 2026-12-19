@@ -63,8 +63,14 @@ def content_hash():
         db = json.loads((DATA / "spots.json").read_text(encoding="utf-8"))
     except Exception:
         return None
-    ids = sorted(f"{s.get('id')}|{p.get('id')}" for s in db.get("spots", []) for p in s.get("posts", []))
-    return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
+    # Тот же ID может получить новую снасть, уточнённые координаты или исправленный текст.
+    # Даты самой сборки и порядок записи строк на результат не влияют.
+    spots = sorted(db.get("spots", []), key=lambda s: s["id"])
+    for spot in spots:
+        spot["posts"].sort(key=lambda p: str(p.get("id")))
+    waters = sorted(db.get("waterbodies", []), key=lambda w: w["slug"])
+    content = json.dumps([waters, spots], sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
 @contextlib.contextmanager

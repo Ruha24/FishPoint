@@ -1,0 +1,46 @@
+.build-options {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+  font-size: 13px;
+}
+.build-options .seg { grid-template-columns: repeat(3, auto); }
+.build-options .seg button { padding: 7px 14px; }
+.build-options .seg button:hover:not(.on) { background: var(--panel-2); }
+.build-options small { flex: 1 0 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.build-options .linkbtn { font-size: inherit; }
+.build-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.build-budget input {
+  width: 116px;
+  padding: 7px 9px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+}
+.build-budget input:focus-visible { outline: 1px solid var(--water); }
+.build-budget .btn { color: var(--accent); }
+@media (max-width: 920px) {
+  .build-budget { margin-left: 0; }
+  .build-options .seg button { padding: 7px 10px; }
+}
+@media (max-width: 420px) {
+  .build-options > .seg { width: 100%; }
+  .build-budget { column-gap: 6px; }
+  .build-budget input { flex: 1; min-width: 74px; }
+}

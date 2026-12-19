@@ -1,0 +1,82 @@
+/* Общие данные о рыбалке, в том числе в модальном окне кафе */
+.card-rating, .spot-rating, .ground-row > div, .ground-row footer {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+}
+.card-rating { justify-content:space-between; }
+.spot-rating { font-size:12px; color:var(--muted); gap:6px; }
+.spot-rating b { font:600 12px/1.6 var(--mono); color:var(--text); padding:0 6px; background:var(--panel-2); border-radius:5px; }
+.spot-rating[data-band="high"] b { color:var(--fresh); }
+.spot-rating[data-band="medium"] b { color:var(--water); }
+.coord-warning { font-size:12px; color:var(--trophy); }
+.drawer-panel .card-rating { margin-block:10px; }
+.sync-info, .ground-row dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 16px; font-size:14px; }
+.sync-info dt,.ground-row dt,.ground-row footer { color:var(--muted); }
+.sync-info dd, .ground-row dd { margin:0; overflow-wrap:anywhere; }
+.sync-info dd { text-align:right; font-variant-numeric:tabular-nums; }
+#grounds {
+  width:min(660px,94vw); max-height:86dvh; padding:0 18px 18px; border:1px solid var(--frame);
+  background:var(--bg); color:var(--text); border-radius:14px; box-shadow:0 12px 70px #0008;
+}
+#grounds::backdrop { background:#0009; }
+#grounds .bar { position:sticky; top:0; padding:14px 0; background:var(--bg); border-bottom:1px solid var(--line); }
+#groundsTitle { font-size:18px; overflow-wrap:anywhere; }
+#grounds h3 { margin:14px 0 6px; font-size:16px; }
+#grounds summary { cursor:pointer; padding:12px 0; color:var(--accent); }
+.ground-row { margin-top:10px; padding:14px; border-radius:10px; border:1px solid var(--frame); background:var(--panel); }
+.ground-row .spot-rating { margin-left:auto; }
+.ground-row footer { justify-content:space-between; font-size:13px; }
+.ground-row .coord { padding:3px 8px; color:var(--accent); }
+.ground-row dd { white-space:pre-line; }
+.cafe-order .per-fish { font-size:12px; line-height:1.45; color:var(--muted); }
+.find-ground {
+  display:block; min-width:0; padding:5px 1px; border-radius:6px; margin-top:5px;
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel)); color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);
+  font:600 12px/1.3 var(--font); cursor:pointer; overflow-wrap:anywhere;
+}
+.find-ground:hover, .find-ground:focus-visible { background:var(--accent); color:var(--accent-ink); }
+#cafeSort, #cafeWater { min-width:0; max-width:100%; text-overflow:ellipsis; }
+#cafeSort { width:min(100%,165px); }
+#cafeWater { width:min(100%,212px); }
+main:has(> .cafegrid) .summary { flex:1 1 270px; }
+main:has(> .cafegrid) .sort { max-width:100%; }
+@container (max-width: 115px) { .find-ground span { display:none; } }
+@container (max-height: 640px) {
+  .cafe-single .cafe-order .cafe-photo { min-height:30px; }
+  .cafe-single .cafe-order .cafe-name { min-height:1.3em; font-size:14px; }
+  .cafe-single .cafe-order .find-ground { padding:3px 1px; margin-top:2px; }
+  .cafe-single .cafe-price { margin-top:3px; padding-top:2px; }
+}
+@container (min-width:860px) and (max-height:545px) {
+  .cafe-single .cafe-order { display:grid; min-height:172px; padding:4px;
+    grid-template-columns:auto minmax(0,1fr); grid-template-rows:minmax(24px,1fr) auto auto auto auto;
+    gap:2px 6px; }
+  .cafe-single .cafe-photo, .cafe-single .cafe-name, .cafe-single .find-ground { grid-column:1 / -1; }
+  .cafe-single .cafe-order .cafe-photo { min-height:22px; padding:0; }
+  .cafe-single .cafe-deadline { margin:0; }
+  .cafe-single .cafe-terms { align-self:center; font-size:12px; }
+  .cafe-single .cafe-price, .cafe-single .per-fish { grid-column:auto; border:0; margin:0; padding:0; align-self:center; }
+  .cafe-single .cafe-price { font-size:14px; gap:3px; }
+  .cafe-single .cafe-price svg { width:14px; }
+}
+@media (min-width:861px) and (max-width:1399px) {
+  .top { gap:10px; padding-inline:14px; }
+  .tabs button { padding-inline:9px; }
+  .meta { gap:6px; }
+}
+@media (max-width:860px) {
+  .top { gap:7px; }
+  #cafeWater, #cafeSort { flex:1 1 120px; }
+  main:has(> .cafegrid) .sort { flex:1 1 385px; }
+  .tabs button { padding-inline:5px; }
+  .sortbox { max-width:100%; }
+  .sortbox select { min-width:0; }
+}
+@media (max-width:540px) {
+  #grounds .bar { gap:4px; }
+  .ground-row .spot-rating { margin-left:0; }
+  #groundsTitle { font-size:15px; }
+  .ground-row dl { grid-template-columns:1fr; gap:2px; }
+  .ground-row dd { margin-bottom:6px; }
+  .tabs button { font-size:13px; }
+}

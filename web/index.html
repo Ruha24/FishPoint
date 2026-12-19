@@ -7,6 +7,9 @@
 <link rel="icon" href="icon.ico" sizes="any">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="appearance.css">
+<link rel="stylesheet" href="fishing.css">
+<link rel="stylesheet" href="builds.css">
+<link rel="stylesheet" href="journal.css">
 </head>
 <body>
 <header class="top">
@@ -15,6 +18,7 @@
     <button data-tab="spots" class="on">Точки</button>
     <button data-tab="cafe" title="Заказы кафе на водоёмах">Кафе</button>
     <button data-tab="builds" title="Снасти и уловы по водоёмам">Сборки</button>
+    <button data-tab="journal" title="Рыбалки и трофеи по водоёмам">Журнал</button>
   </nav>
   <div class="search">
     <input id="q" type="search" aria-label="Поиск" placeholder="Рыба, наживка, координаты…" autocomplete="off">
@@ -72,10 +76,18 @@
 <dialog id="changes" aria-labelledby="changesTitle">
   <form method="dialog" class="bar"><strong id="changesTitle">Обновления</strong><button class="btn ghost">Закрыть</button></form>
   <div id="versionStatus"></div>
+  <h3>Состояние данных</h3>
+  <dl id="syncInfo" class="sync-info"></dl>
+  <p class="hint">Время московское. Запуск сбора может задержаться. Карты сохраняются автоматически, значки рыб и снастей — при просмотре.</p>
   <h3>База точек</h3>
   <div id="dbStatus" role="status"></div>
   <ol id="dbHistory"></ol>
   <h3>Что изменилось в FishPoint</h3>
+  <p><b>1.8.2</b> В новом «Журнале» записывайте рыбалки по водоёмам. Укажите улов, наживку, клёв, время и доход. Для каждого трофея можно добавить вес и координаты. Журнал считает заработок за час и переносится вместе с избранным и заметками.</p>
+  <p>В «Кафе» нажмите «Где ловить», чтобы найти точки по заказу и посмотреть клипсу, наживку и прикормку. Заказы можно отсортировать по цене за рыбу, оставшемуся времени и свежим точкам. Таймер учитывает часовой интервал между сборами.</p>
+  <p>В «Сборках» выбирайте NEREST или посты игроков, задавайте бюджет, уровень и рыбу. Период ограничивает только посты игроков. Добавили 16 свежих сборок и автоматическое распознавание снастей на снимках RF4Map.</p>
+  <p>В списке точек появилась оценка актуальности от 0 до 100. Она учитывает свежесть постов, разных авторов и повторные сообщения. Координаты за границами карты отмечены в списке.</p>
+  <p>Карты и просмотренные значки сохраняются для работы без сети. В «Обновлениях» видны время сбора и проверки базы, число новых постов и состояние кэша. Исправили сохранение заметок при закрытии и загрузку изображений рыб, включая золотого карася и плотву.</p>
   <p><b>1.8.1</b> В «Точках» и «Сборках» выбранный период виден на кнопке «Фильтры». Чтобы увидеть все рекомендации NEREST, сбросьте фильтры.</p>
   <p>Убрали лишние подписи, счётчики рядом с названием водоёма и ряд координат над постами. Координаты можно скопировать прямо из карточки. Подсказка в строке поиска теперь зависит от раздела.</p>
   <p>Сбор заказов кафе и точек ФармТрофа объединили в один часовой запуск. В «Кафе» таймер показывает время до планового сбора. Если новые заказы не поступали 75 минут, появятся предупреждение и время последнего сбора по Москве.</p>
@@ -141,7 +153,7 @@
 
     <section class="mydata">
       <h3>Мои данные</h3>
-      <p class="hint">Избранное, заметки и метки «Я здесь» хранятся на этом компьютере.</p>
+      <p class="hint">Журнал, избранное, заметки и метки «Я здесь» хранятся на этом компьютере.</p>
       <div class="row2">
         <button id="exportUser" class="btn ghost">Сохранить в файл</button>
         <button id="importUser" class="btn ghost">Загрузить из файла</button>
@@ -160,11 +172,17 @@
       <div class="sort">
         <div class="seg view" id="viewSwitch" hidden><button data-view="fish">По рыбе</button><button data-view="spots">По точкам</button><button data-view="map">Карта</button></div>
         <select id="cafeWater" aria-label="Водоём для заказов кафе" hidden></select>
+        <select id="cafeSort" aria-label="Сортировка заказов на водоёме" hidden>
+          <option value="price">По награде ↑</option>
+          <option value="unit">За рыбу ↓</option>
+          <option value="time">Сначала срочные</option>
+          <option value="fresh">Сначала со свежими точками</option>
+        </select>
         <button id="toggleFilters" class="btn ghost" aria-haspopup="dialog" aria-controls="filters">Фильтры</button>
         <span id="sortBox" class="sortbox"><label for="sort">Сортировка</label>
         <select id="sort">
           <option value="name">Водоёмы от А до Я</option>
-          <option value="hot" title="Свежие посты весят больше старых: пост месячной давности считается за половину">Активные сейчас</option>
+          <option value="hot" title="По свежести постов, разным авторам и повторным сообщениям за неделю">По актуальности</option>
           <option value="recent">Свежие посты</option>
           <option value="posts">Больше постов</option>
           <option value="level">По уровню водоёма</option>
@@ -196,8 +214,16 @@
 </dialog>
 <div id="toast" class="toast" hidden></div>
 
+<dialog id="grounds" aria-labelledby="groundsTitle">
+  <form method="dialog" class="bar"><strong id="groundsTitle">Где ловить</strong><button class="btn ghost">Закрыть</button></form>
+  <div id="groundsList"></div>
+  <div class="toast" role="status" hidden></div>
+</dialog>
 <dialog id="gearCalc" aria-labelledby="calcTitle"></dialog>
+<script src="asset-cache.js"></script>
 <script src="gear.js"></script>
+<script src="fishing.js"></script>
+<script src="journal.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

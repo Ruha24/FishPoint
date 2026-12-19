@@ -45,6 +45,7 @@ def rod_type(data):
 def build():
     series = []
     rod_types = {}
+    levels = {}
     for path in sorted(CACHE.glob("*.html")):
         payload = scraper.rsc_payload(path.read_text(encoding="utf-8"))
         match = re.search(r'"placeholderKey":"([^"]+)","series":', payload)
@@ -57,19 +58,24 @@ def build():
             continue
         data, _ = json.JSONDecoder().raw_decode(payload, match.end())
         models = []
+        minimums = []
         for item in data["models"]:
             price = item.get("silver")
             if price and item["availability"] == "priced":
                 image = re.fullmatch(r"/media/gear/images/[a-f0-9]{2}/([a-f0-9]{64})\.webp", item.get("imagePath") or "")
                 models.append([item["name"], price, image[1] if image else None])
+                minimums.append(item.get("minimumLevel"))
         if models:
             series.append([kind, path.stem, data["brandName"], models])
             if kind == "rod":
                 rod_types[path.stem] = rod_type(data)
+            if kind in {"rod", "reel"}:
+                # Позиция модели в серии не меняется между ценой и уровнем.
+                levels[path.stem] = minimums
     if not set(KINDS.values()).union({"leader", "leadcore"}) <= {s[0] for s in series}:
         raise RuntimeError("Неполный каталог магазина")
     result = {"date": datetime.now(timezone(timedelta(hours=3))).date().isoformat(),
-              "series": series, "rodTypes": rod_types}
+              "series": series, "rodTypes": rod_types, "levels": levels}
     tmp = OUTPUT.with_suffix(".tmp")
     tmp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUTPUT)

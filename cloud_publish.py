@@ -4,6 +4,7 @@ import os
 import sys
 
 import autopublish
+import cloud_ocr
 import publish
 import scraper
 import updater
@@ -41,11 +42,16 @@ def run(prepare=False):
     if farm - new_farm or new_count < count * 0.9:
         raise RuntimeError(f"Неполный сбор: rf4-map {count} → {new_count}, "
                            f"потеряно постов ФармТрофа: {len(farm - new_farm)}")
+    try:
+        cloud_ocr.run(updater.SPOTS)
+    except Exception as exc:
+        # Сбой распознавания не должен препятствовать обновлению точек.
+        print(f"::warning::Не удалось обновить снасти RF4Map ({type(exc).__name__}).")
     after = autopublish.content_hash()
     if not before or not after or new_version <= version:
         raise RuntimeError("Не удалось проверить новую версию базы")
     if before == after:
-        print("Состав постов не изменился")
+        print("Точки, посты и сборки не изменились")
         return
     if updater.remote_manifest()["generatedAt"] != version:
         raise RuntimeError("За время сбора уже вышла другая версия базы")

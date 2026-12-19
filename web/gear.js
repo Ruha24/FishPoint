@@ -17,8 +17,9 @@ const gear = (() => {
       const data = await (await fetch("/shop.json")).json();
       date = data.date.split("-").reverse().join(".");
       for (const [kind, slug, brand, models] of data.series) {
-        for (const [model, price, image] of models) {
+        for (const [index, [model, price, image]] of models.entries()) {
           const item = { kind, slug, model, name: brand + " " + model, price, image, id: catalog.length };
+          item.level = data.levels?.[slug]?.[index] ?? null;
           if (kind === "rod") item.rodType = data.rodTypes?.[slug];
           catalog.push(item);
           for (const name of new Set([item.name, model])) {
@@ -61,8 +62,8 @@ const gear = (() => {
   function icon(kind, item, name = "") {
     const fallback = '<svg viewBox="0 0 40 40"><path d="' + (shapes[kind] || shapes.line) + '"/></svg>';
     const hash = item?.image || example(kind, name)?.image;
-    const image = hash ? '<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' +
-      SRC + '/media/gear/images/' + hash.slice(0, 2) + '/' + hash + '.webp" onerror="this.remove()">' : "";
+    const image = hash ? '<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-asset="' +
+      '/assets/gear/' + hash + '.webp" onerror="this.remove()">' : "";
     const hint = !item && hash ? ' title="Значок типа снасти. Точная модель не указана"' : "";
     return '<span class="gear-icon" aria-hidden="true"' + hint + '>' + image + fallback + '</span>';
   }
@@ -106,6 +107,21 @@ const gear = (() => {
     const known = pricedRows(p).map(r => r.item).filter(Boolean);
     return known.length ? sumPrices(known) : Infinity;
   }
+  const costCache = new WeakMap();
+  function requirements(p) {
+    if (!costCache.has(p)) {
+      const rows = pricedRows(p);
+      const pair = rows.filter(r => r.kind === "rod" || r.kind === "reel");
+      const levels = pair.map(r => r.item?.level);
+      const full = rows.some(r => r.kind === "line") && rows.every(r => r.item);
+      costCache.set(p, {
+        level: Math.max(0, ...levels.map(n => n || 0)),
+        levelsKnown: levels.length === 2 && levels.every(n => n != null),
+        price: full ? sumPrices(rows.map(r => r.item)) : null,
+      });
+    }
+    return costCache.get(p);
+  }
   function quote(p) {
     const rows = pricedRows(p);
     const html = rows.map(row => priceRow(row)).join("");
@@ -138,5 +154,5 @@ const gear = (() => {
     update();
     modal.showModal();
   }
-  return { load, parts, price, quote, open, icon, match, guideRow };
+  return { load, parts, price, quote, open, icon, match, guideRow, requirements };
 })();

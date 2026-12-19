@@ -1,4 +1,16 @@
 {
+  "site-039a146fc6109c2b847b9631": {
+    "reel": "Express Fishing Spark 2 2000S",
+    "line": "Syberia Indiana - 8LB 100M Trns",
+    "name": "Express Fishing Sensiv Bolognese II SB13",
+    "hook": "Syberia CHK401 S10"
+  },
+  "site-0c60b07d3bd9441f247b9584": {
+    "reel": "Zeiman JSX 10S",
+    "line": "Snake Power Braid 18LB LIM 300m",
+    "name": "Segun Ultima S-M60UL",
+    "leader": "Флюорокарбон 8,2 кг"
+  },
   "site-0d8dc27eb1c0fa838cb32a15": {
     "hook": "Berserk Hooks Marlin Series S 3/0",
     "name": "WTA 7 Seas - 80-120420",
@@ -44,6 +56,12 @@
     "name": "Segun Ultima CST-M60UL",
     "leader": "Нейлон 6.4 кг"
   },
+  "site-27b9ab043fac0556f36e9f7b": {
+    "reel": "Zeiman Black Box ZBB60 LCTR",
+    "name": "WTA 7 Seas - 80-120420",
+    "leader": "Нейлон 49 кг",
+    "hook": "Berserk Hooks Marlin Series S 3/0"
+  },
   "site-28eddfeae5429fe513422bf2": {
     "reel": "Beluga Tagara II 6000",
     "line": "Solid Materials HiPower Braid 65LB MC 300m",
@@ -63,17 +81,36 @@
     "name": "Express Fishing Ellite Match EM20",
     "leader": "Нейлон 6,8 кг"
   },
+  "site-340243d8e043fe8de9853692": {
+    "reel": "Zeiman Black Box ZBB60 LCTR",
+    "name": "WTA 7 Seas - 80-120420",
+    "leader": "Нейлон 49 кг",
+    "hook": "Cobra SW Aberdeen S 3/0"
+  },
   "site-3880a60f09751ce5279a2ecc": {
     "line": "Syberia Hybrid - 42LB 350M Black",
     "hook": "Berserk Hooks Rage Series S3 S16",
     "name": "Kama Comfort Telescopic 7",
     "type": "Маховое"
   },
+  "site-3a2f99383dc13067f2a983ed": {
+    "reel": "Syberia Gold 60s",
+    "line": "Snake Ultra Braid 51 LB YLW 300m",
+    "name": "Kama Mechta FD420",
+    "leader": "Плетёный шнур 22,6 кг",
+    "hook": "Berserk Hooks Rage Series S1 S1"
+  },
   "site-3a6db9417b1452c447f57aff": {
     "reel": "Reef Electro Raptor 40",
     "line": "Solid Materials HiPower Braid 450LB MC 1200m",
     "name": "WTA Poseidon Ultra 80-100",
     "leader": "Плетёный шнур 205 кг"
+  },
+  "site-3b3f413047610435e2b57f39": {
+    "reel": "Sputnik Titan 8000",
+    "leader": "Simmons Steel Leader 15",
+    "name": "Kama Mechta SF78MH",
+    "line": "Syberia Hybrid - 42LB 350M Green"
   },
   "site-3f33409f35c9b36d2fdd6eab": {
     "reel": "Syberia Dragon 30s",
@@ -83,6 +120,14 @@
     "line": "Solid Materials HiPower Braid 320LB MC 1200m",
     "name": "Segun Ultima S-M87H",
     "leader": "Флюорокарбон 19 кг"
+  },
+  "site-4deb135d84fa3ff63c7a5368": {
+    "line": "Snake Power Braid 79LB GRN 300m",
+    "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
+    "hook": "Alliance Curved Shank XM-4",
+    "name": "Westhill Royal FM130XXH",
+    "leader": "Флюорокарбон 31,5 кг",
+    "reel": "Beluga Tagara II 6000"
   },
   "site-4f691884d532887b7b90ea82": {
     "line": "Snake Invisible 7LB EMD 100m",
@@ -142,11 +187,22 @@
     "name": "Blade Monster Match 360",
     "leader": "Нейлон 11,3 кг"
   },
+  "site-734a0b012f81fad0420cddbc": {
+    "reel": "Zeiman JSX 10S",
+    "name": "Segun Ultima S-M60UL",
+    "leader": "Флюорокарбон 7,8 кг"
+  },
   "site-7e36f7d5228d208fe432f77b": {
     "reel": "SAT Azimut 6000",
     "line": "Solid Materials HiPower Braid 100LB MC 300m",
     "name": "Segun Ultima S-M87H",
     "leader": "Флюорокарбон 18 кг"
+  },
+  "site-7f9283aba506543ecef37126": {
+    "reel": "Express Fishing Adriatica 5000S",
+    "hook": "Syberia CHK101 S20",
+    "name": "Express Fishing Asteria FD130",
+    "leader": "Флюорокарбон 7,8 кг"
   },
   "site-8de1471430252215600a5a32": {
     "hook": "Berserk Hooks Marlin Series S 3/0",
@@ -401,10 +457,21 @@
     "line": "Syberia Fine Fluorocarbon 4LB 100M",
     "name": "Kama Ultra Telescopic 5"
   },
+  "telegram-5a3f7ca6d755a223bae514aa": {
+    "reel": "Syberia Meteor 30s",
+    "name": "Syberia Linear S68ML",
+    "leader": "Флюорокарбон 11,6 кг"
+  },
   "telegram-5a65641c125b7de396a6fcef": {
     "line": "Syberia Hybrid - 72LB 350M Black",
     "name": "Westhill Wingate FF130XH",
     "leader": "Плетёный шнур 21 кг"
+  },
+  "telegram-5cf07fd278dd832e2322a7f4": {
+    "reel": "Syberia T-Tech STT-HSR",
+    "name": "Sputnik Alfa Caster CF70UL Red",
+    "leader": "Флюорокарбон 6,4 кг",
+    "line": "Solid Materials HiPower Braid 30LB MC 300m"
   },
   "telegram-5ea3b29ee5f6c881123b3fc4": {
     "line": "Simmons ExtraSilk - 17LB BL XL",
@@ -422,6 +489,11 @@
     "line": "Solid Materials HiPower Braid 80LB MC 300m",
     "name": "Kama Mechta SF60MH",
     "leader": "Флюорокарбон 42 кг"
+  },
+  "telegram-7578c60f8459626e4a5f1b78": {
+    "reel": "Sputnik Titan 8000",
+    "leadcore": "Syberia Leadcore SB Green 40LB",
+    "name": "Syberia Classic Model Carp 360XH"
   },
   "telegram-7d97347f088577a261b1bb9b": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
@@ -494,6 +566,13 @@
     "hook": "Berserk Hooks Rage Series S1 S12",
     "name": "Silver Fish Crimson Star TL 800"
   },
+  "telegram-b2c5358f43b2e7d4c5611e86": {
+    "reel": "Syberia Caliber HSV 80 SLC",
+    "name": "Syberia Fortuna Match M140MH",
+    "leader": "Флюорокарбон 10 кг",
+    "line": "Syberia Hybrid - 55LB 350M Black",
+    "hook": "Berserk Hooks Rage Series S4 S4"
+  },
   "telegram-b6875d20cc7331d907fbdf95": {
     "leadcore": "Solid Materials Carp Leadcore Brown Camo 80LB",
     "name": "Westhill Carp Dominator CM128XH",
@@ -502,6 +581,13 @@
   "telegram-b8149786cf353b560cd9a842": {
     "line": "Snake Power Braid 18LB SMO 300m",
     "name": "Segun Ultima S-M60UL"
+  },
+  "telegram-b82d175528120d18d439bbae": {
+    "line": "Solid Materials HiPower Braid 130LB MC 600m",
+    "leader": "Solid Materials HiPower Shock Leader 130LB 2m",
+    "name": "WTA Poseidon Sensi 88-50190",
+    "reel": "SAT Rigal 20 2S",
+    "hook": "Berserk Hooks Rage MR-AB Series S 3/0"
   },
   "telegram-bba3e4f2679a0a8c954ed0c3": {
     "line": "Syberia Indiana - 28LB 350M Green",
@@ -543,6 +629,11 @@
     "line": "Solid Materials HiPower Braid 65LB MC 300m",
     "name": "Syberia Model One FD450XH"
   },
+  "telegram-da52a9d1be033e74529e01cd": {
+    "reel": "Beluga Tagara II 6000",
+    "name": "Syberia Classic Model Carp 360XH",
+    "leader": "Флюорокарбон 27,1 кг"
+  },
   "telegram-dd5d022db206bdcd0723e44b": {
     "line": "Solid Materials HiPower Braid 80LB MC 600m",
     "name": "Syberia Fortuna Carp 360XH",
@@ -573,6 +664,14 @@
     "reel": "SAT Azimut Blue 10000",
     "name": "Segun Ultima S-M88HH",
     "leader": "флюорокарбон 19 кг"
+  },
+  "telegram-f993909460a28a6a080f00a5": {
+    "reel": "Beluga Natora 6000",
+    "line": "Syberia Hybrid - 42LB 350M Green",
+    "hook": "Zenith WG Hook S1",
+    "name": "Kama Fantazia FD390",
+    "leader": "Плетёный шнур 22,5 кг",
+    "leadcore": "Syberia Leadcore SB Brown 50LB"
   },
   "telegram-fe2a8f334155286409aca916": {
     "reel": "Syberia Gold 60s",

@@ -1,0 +1,102 @@
+/* Журнал рыбалок */
+.grid.journalgrid { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.journalgrid, #jEditor { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.j-tools, .j-tools > div, .j-entry header, .j-entry footer, .j-earnings, .j-entry li,
+#jEditor .j-section, #jEditor footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.j-tools, .j-stats, .j-entry, .j-empty, #jEditor {
+  border: 1px solid var(--frame); border-radius: var(--radius); background: var(--panel);
+  background-image: var(--surface); color: var(--text);
+}
+.j-tools { padding: 10px 14px; font-size: 14px; }
+.j-tools > div { margin-left: auto; }
+.j-empty { text-align: center; color: var(--muted); padding: 36px 12px; }
+.j-stats {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0; gap: 1px; overflow: hidden; background: var(--frame);
+}
+.j-stats div { padding: 10px 14px; background: var(--panel); }
+.j-stats dt { font-size: 12px; color: var(--muted); }
+.j-stats dd { margin: 2px 0 0; font-size: clamp(16px, 1.4vw, 22px); font-weight: 600; }
+.j-stats div:last-child dd, .j-earnings span, #jRate { color: var(--accent); }
+.j-stats div:nth-child(4) dd, .journalgrid .j-gold, #jEditor .j-gold, #jEditor .j-trophy label:first-child {
+  color: var(--trophy);
+}
+.j-waters, .j-entries { display: grid; gap: 14px; }
+.j-waters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.j-waters .water-card { min-height: 145px; aspect-ratio: auto; height: clamp(145px, 11vw, 190px); }
+.j-waters strong { margin-top: auto; }
+.j-waters .water-spots { color: #e6f4ff; font-size: 13px; }
+.j-waters .water-card::before { background: linear-gradient(transparent 8%, #030d144d 39%, #030d14ed); }
+.j-entries { grid-template-columns: repeat(auto-fill, minmax(min(100%, 394px), 1fr)); align-items: start; }
+.j-entry { padding: 14px 16px; }
+.j-entry header { padding-bottom: 10px; }
+.j-entry time { font-size: 18px; font-weight: 600; }
+.j-entry header > span { font-size: 13px; color: var(--muted); }
+.j-entry .j-bite { margin-left: auto; color: var(--water); border-radius: 6px; padding: 3px 7px; background: var(--bg); }
+.j-earnings { justify-content: space-between; font-size: 14px; }
+.j-entry ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.j-entry li {
+  margin: 4px 0; padding: 7px 10px; gap: 4px 8px; border-radius: 5px;
+  background: color-mix(in srgb, var(--bg) 62%, transparent); font-size: 14px;
+}
+.j-trophy { box-shadow: inset 3px 0 var(--trophy); }
+.j-entry .j-gold { font-size: 12px; font-weight: 600; }
+.j-entry .coord { padding: 3px 7px; font-size: 13px; margin-left: auto; }
+.j-entry p { white-space: pre-wrap; margin: 10px 0 0; font-size: 14px; }
+.j-entry footer { border-top: 1px solid var(--seam); margin-top: 12px; padding-top: 10px; }
+.j-entry [data-j-delete] { color: var(--muted); margin-left: auto; }
+.j-entry [data-j-delete]:hover, #jEditor [data-j-remove]:hover, #jEditor [role="alert"] { color: #ffaf98; }
+
+/* Редактор находится вне списка, чтобы фоновое обновление базы не стирало введённое. */
+#jEditor {
+  width: min(764px, 96vw); max-width: none; max-height: 92dvh; padding: 0;
+  overscroll-behavior: contain; scroll-padding-block: 16px 86px; box-shadow: 0 14px 60px #0008;
+}
+#jEditor::backdrop { background: #03090ec4; backdrop-filter: blur(3px); }
+#jEditor form { --pad: clamp(12px, 3vw, 22px); padding: var(--pad) var(--pad) 0; }
+#jEditor h2 { font-size: 21px; margin: 0 0 16px; }
+#jEditor h3 { font-size: 17px; margin: 0 auto 0 0; }
+#jEditor label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
+#jEditor :is(input, select, textarea) {
+  min-width: 0; width: 100%; margin: 0; font: 15px/1.35 var(--font); color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px;
+}
+#jEditor :is(input, select) { height: 39px; }
+#jEditor textarea { resize: vertical; min-height: 62px; }
+#jEditor :is(input, select, textarea):focus { outline: 1px solid var(--water); }
+.j-fields, .j-row { display: grid; align-items: end; gap: 10px; }
+.j-fields { grid-template-columns: 1.3fr repeat(2, 1fr); }
+#jRate { font-weight: 600; align-self: center; padding-top: 20px; }
+#jEditor .j-section { margin-top: 20px; gap: 8px; }
+#jEditor .j-section .btn { font-size: 14px; padding: 5px 9px; }
+#jEditor .hint { margin-bottom: 12px; }
+#jRows { display: grid; gap: 8px; margin-bottom: 14px; }
+.j-row { grid-template-columns: 1.3fr 100px 1fr 36px; border-radius: 6px; background: #0002; padding: 9px; }
+.j-row.j-trophy { grid-template-columns: 1.2fr 95px 100px 1fr 36px; }
+#jEditor [data-j-remove] { padding: 0; font-size: 21px; height: 39px; color: var(--muted); }
+#jEditor footer {
+  position: sticky; bottom: 0; justify-content: end; margin: 16px calc(0px - var(--pad)) 0;
+  padding: 12px var(--pad); border-top: 1px solid var(--line); background: var(--panel);
+}
+#jEditor [role="alert"] { flex: 1 1 180px; margin-right: auto; font-size: 14px; }
+#jEditor [role="alert"]:empty { display: none; }
+@media (max-width: 1320px) { .j-waters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 940px) {
+  .j-stats, .j-waters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .j-waters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .j-stats div, .j-waters .water-card { padding: 8px; }
+  .j-tools > div { margin-left: 0; }
+  .j-tools .muted { width: 100%; }
+  .j-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .j-fields label:first-child, #jRate { grid-column: 1 / -1; }
+  #jRate { padding: 0; }
+  #jRate:empty { display: none; }
+  .j-row, .j-row.j-trophy { grid-template-columns: repeat(2, minmax(0, 1fr)) 32px; gap: 7px; }
+  .j-row.j-trophy label:first-child, .j-row label:has([name="bait"]) { grid-column: 1 / 3; }
+}
+@media (max-width: 410px) {
+  .j-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .j-waters .water-card { min-height: 166px; }
+}

@@ -14,7 +14,7 @@ def collect(page):
     return page.evaluate(cafe_collect.COLLECT)
 
 
-def export(result):
+def export(result, started=None):
     if not result or result.get("error") or result.get("missed") or not result.get("groups"):
         raise ValueError("Сбор неполный. Прежние заказы оставлены без изменений.")
     now = int(time.time() * 1000)
@@ -26,7 +26,7 @@ def export(result):
     total = sum(len(g["orders"]) for g in groups)
     if not total:
         raise ValueError("Нет активных заказов. Публикация отменена.")
-    payload = json.dumps({"at": now, "groups": groups}, ensure_ascii=False)
+    payload = json.dumps({"at": now, "startedAt": started or now, "groups": groups}, ensure_ascii=False)
     path = Path("dist/cafe.json")
     path.parent.mkdir(exist_ok=True)
     tmp = path.with_suffix(".tmp")

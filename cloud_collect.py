@@ -1,5 +1,6 @@
 """Один вход в ФармТроф и два независимых результата для GitHub Actions."""
 import os
+import time
 
 import cloud_cafe
 import cloud_points
@@ -7,9 +8,10 @@ from cloud_login import CollectionError, read_accounts, signed_in_page
 
 
 def collect(browser, accounts, points_ready):
+    started = int(time.time() * 1000)
     page = signed_in_page(browser, accounts[:1], viewport={"width": 1440, "height": 960})
     try:
-        cloud_cafe.export(cloud_cafe.collect(page))
+        cloud_cafe.export(cloud_cafe.collect(page), started)
         cafe_ok = True
     except CollectionError:
         raise

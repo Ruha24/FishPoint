@@ -83,6 +83,21 @@ jobs:
         run: gh release upload db dist/cafe.json --repo Ruha24/FishPoint --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Восстановить результаты распознавания снастей RF4Map
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: data/rf4-ocr.json
+          key: rf4-ocr-v1-${{ github.run_id }}
+          restore-keys: rf4-ocr-v1-
+      - name: Подготовить распознавание снастей RF4Map
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus
       - name: Собрать RF4Map и опубликовать общую базу
         if: steps.base.outcome == 'success'
         run: python -u cloud_publish.py

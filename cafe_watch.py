@@ -32,7 +32,8 @@ def next_attempt(api, now, current_id):
             continue
         if datetime.fromisoformat(run["updated_at"]).timestamp() <= now - SCHEDULE_INTERVAL:
             continue
-        for job in api(f"actions/runs/{run['id']}/jobs")["jobs"]:
+        # Повторный запуск может пропустить вход, хотя первая попытка уже его выполнила.
+        for job in api(f"actions/runs/{run['id']}/jobs?filter=all&per_page=100")["jobs"]:
             for step in job.get("steps", []):
                 if step["name"] in COLLECT_STEPS and step["conclusion"] != "skipped" and step["started_at"]:
                     last = max(last, datetime.fromisoformat(step["started_at"]).timestamp())

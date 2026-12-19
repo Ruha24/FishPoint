@@ -40,6 +40,17 @@ class HourlyCollectionTest(unittest.TestCase):
         self.assertEqual(cafe_watch.next_attempt(api, now, 3), now + 15 * 60)
         self.assertIn("Собрать заказы кафе", cafe_watch.COLLECT_STEPS)
 
+    def test_retry_cannot_hide_a_recent_attempt(self):
+        now = datetime.fromisoformat("2026-12-17T19:50:00+00:00").timestamp()
+        def api(path):
+            if "workflows" in path:
+                return {"workflow_runs": [dict(id=8, status="completed", updated_at="2026-12-17T19:49:00Z")]}
+            self.assertIn("filter=all", path)
+            return {"jobs": [{"steps": [dict(name="Собрать кафе и точки ФармТрофа",
+                    started_at=ts, conclusion=result)]} for ts, result in (
+                    ("2026-12-17T19:48:00Z", "skipped"), ("2026-12-17T19:30:00Z", "success"))]}
+        self.assertEqual(cafe_watch.next_attempt(api, now, 9), now + 40 * 60)
+
     def test_external_scheduler_and_manual_trigger(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output"

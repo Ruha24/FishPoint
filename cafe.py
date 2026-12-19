@@ -99,13 +99,21 @@ def current():
     check, offset, error = _schedule
     now = time.time()
     remote = bool(updater.base_url())
-    scheduled = _next_run(now + offset) - offset
-    remaining = check - time.monotonic()
-    # Во время загрузки перечитаем локальный кэш через секунду.
-    poll = min(math.ceil(max(1, remaining)), math.ceil(scheduled - now))
     shared = _read(SHARED)
+    # Старые публикации содержат только отметку завершения сбора.
+    # Не переносим ожидание на следующий час, если публикация опоздала.
+    start = shared.get("startedAt")
+    if type(start) is not int or not 0 < start <= shared["at"]:
+        start = None
+    anchor = start or shared["at"]
+    scheduled = (anchor / 1000 + SCHEDULE_INTERVAL if anchor else _next_run(now + offset)) - offset
+    remaining = check - time.monotonic()
+    poll = math.ceil(max(1, remaining))
+    if scheduled > now:
+        poll = min(poll, math.ceil(scheduled - now))
     info = {"sharedAt": shared["at"], "refreshIn": poll if remote else SCHEDULE_INTERVAL,
             "refreshAt": round(scheduled * 1000) if remote else None,
+            "startedAt": start, "nextEstimate": not bool(start),
             "syncError": error}
     if not updater.is_collector():
         return {"groups": shared["groups"], **info}

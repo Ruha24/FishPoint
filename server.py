@@ -18,6 +18,7 @@ import appupdate
 import cafe
 import updater
 
+from image_cache import ImageCache
 from paths import APP, DATA
 
 ROOT = APP
@@ -174,7 +175,8 @@ def scrape(log):
 USER = DATA / "user.json"
 USER_BACKUPS = DATA / "backup"
 USER_MAX = 5 * 1024 * 1024
-_user_lock = threading.Lock()
+_user_lock = threading.RLock()
+_user_writes = {}
 
 
 def read_user():
@@ -204,6 +206,29 @@ def write_user(obj):
         tmp = USER.with_suffix(".tmp")
         tmp.write_text(body, encoding="utf-8")
         os.replace(tmp, USER)
+
+
+def accept_user_write(obj, client, sequence, note_only=False):
+    """Поздний запрос из того же окна не должен затереть новую запись."""
+    with _user_lock:
+        if client and sequence <= _user_writes.get(client, -1):
+            return
+        if note_only:
+            sid, entry = obj["id"], obj["note"]
+            saved = read_user()
+            if saved is None and USER.exists():
+                raise ValueError("не удалось прочесть настройки")
+            obj = saved or {"v": 1}
+            notes = obj.setdefault("notes", {})
+            if entry is None:
+                notes.pop(sid, None)
+            else:
+                notes[sid] = entry
+        write_user(obj)
+        if client:
+            if len(_user_writes) >= 128 and client not in _user_writes:
+                _user_writes.pop(next(iter(_user_writes)))
+            _user_writes[client] = sequence
 
 
 class WindowSession:
@@ -260,7 +285,33 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_image(self):
+        cache = getattr(self.server, "assets", None)
+        key = self.path[len("/assets/"):]
+        if self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
+            return self.send_json({"ok": False}, 403)
+        if cache is None or key not in cache.assets:
+            return self.send_json({"ok": False}, 404)
+        body = cache.get(key)
+        if not body:
+            return self.send_json({"ok": False}, 503)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png" if key.startswith("fish/") else "image/webp")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass  # пользователь ушёл с карточки
+
     def do_GET(self):
+        if self.path.startswith("/assets/"):
+            return self.send_image()
+        if self.path == "/api/assets":
+            return self.send_json(self.server.assets.info())
         if self.path == "/api/window":
             window = getattr(self.server, "window", None)
             if window is None:
@@ -292,11 +343,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path.startswith("/api/user"):
             u = read_user()
+            if USER.exists() and not isinstance(u, dict):
+                return self.send_json({"readError": True}, 500)
             return self.send_json(u if u is not None else {"empty": True})
         if self.path.startswith("/api/config"):
             return self.send_json({"collector": COLLECTOR, "remote": bool(updater.base_url())})
         if self.path.startswith("/api/status"):
-            return self.send_json(state)
+            return self.send_json({**state, **updater.changes()})
         if self.path.startswith("/api/app"):
             return self.send_json(appupdate.status)
         if self.path == "/api/clock":
@@ -324,7 +377,10 @@ class Handler(SimpleHTTPRequestHandler):
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > USER_MAX:
                     raise ValueError("слишком большой файл")
-                write_user(json.loads(self.rfile.read(n).decode("utf-8")))
+                accept_user_write(json.loads(self.rfile.read(n).decode("utf-8")),
+                                  self.headers.get("X-FishPoint-Window", "")[:64],
+                                  int(self.headers.get("X-FishPoint-Write", "0")),
+                                  self.path == "/api/user/note")
             except Exception as e:
                 return self.send_json({"ok": False, "error": str(e)}, 400)
             return self.send_json({"ok": True})
@@ -366,8 +422,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
 
+class FishPointServer(ThreadingHTTPServer):
+    def server_close(self):
+        if hasattr(self, "assets"):
+            self.assets.stop.set()
+        super().server_close()
+
+
 def make_server(port=PORT):
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = FishPointServer(("127.0.0.1", port), Handler)
+    srv.assets = ImageCache()
+    srv.assets.start()
     cafe.start()
     if updater.base_url():
         start_task(lambda log: updater.update(log=log))

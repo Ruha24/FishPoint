@@ -27,7 +27,6 @@ const TOD = [
 const TOD_NAME = Object.fromEntries(TOD.map(([k, n]) => [k, n.toLowerCase()]));
 const hourPart = (h) => (h >= 4 && h <= 9 ? "morning" : h >= 10 && h <= 16 ? "day" : h >= 17 && h <= 21 ? "evening" : "night");
 const STALE = 180 * 86400000;
-const HOT_HALF = 30 * 86400000;
 const NO_COUNTRY = "none";
 function cc(code) {
   if (!code || code === NO_COUNTRY) return '<span class="cc cc-none">?</span>';
@@ -110,17 +109,20 @@ let DB = null;
 let userTimer = null, userReady = false;
 function lsSet(k, v) {
   try { localStorage.setItem(k, v); } catch {}
-  if (userReady) { clearTimeout(userTimer); userTimer = setTimeout(pushUser, 400); }
+  if (userReady) { clearTimeout(userTimer); userTimer = setTimeout(() => pushUser(), 300); }
 }
 let favs = new Set(JSON.parse(localStorage.getItem("fp.favs") || "[]"));
 let notes = JSON.parse(localStorage.getItem("fp.notes") || "{}");
-const DEFAULTS = { q: "", wbs: [], fish: [], flags: [], days: 0, level: "", sort: "name", view: "fish", countries: [], tab: "spots" };
+const DEFAULTS = { q: "", budget: "", buildSource: "", cafeSort: "price", wbs: [], fish: [], flags: [], days: 0, level: "", sort: "name", view: "fish", countries: [], tab: "spots" };
 const HIDDEN_POND = "strafnoi_prud";
 function restoreFilters(filters) {
   const state = { ...DEFAULTS };
   for (const key of Object.keys(DEFAULTS)) {
     if (filters?.[key] !== undefined) state[key] = filters[key];
   }
+  if (!["", "guide", "posts"].includes(state.buildSource)) state.buildSource = "";
+  if (state.budget && !(Number(state.budget) > 0)) state.budget = "";
+  if (!["price","unit","time","fresh"].includes(state.cafeSort)) state.cafeSort = "price";
   state.wbs = Array.isArray(state.wbs) ? state.wbs.filter(w => w !== HIDDEN_POND).slice(-1) : [];
   state.flags = []; // Фильтры легенды карты действуют только в текущем сеансе.
   return state;
@@ -129,7 +131,7 @@ let S = restoreFilters(JSON.parse(localStorage.getItem("fp.filters") || "{}"));
 let shown = PAGE;
 if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
 if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
-if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
+if (!["spots", "builds", "cafe", "journal"].includes(S.tab)) S.tab = "spots";
 let fishQuery = "";
 
 async function load(applyLink = true) {
@@ -145,7 +147,7 @@ async function load(applyLink = true) {
       ? 'Нажмите «Обновить базу» вверху: приложение скачает точки с rf4-map.ru (займёт несколько минут).'
       : 'База скачивается автоматически. Если ничего не появилось, проверьте интернет и нажмите «Обновить базу» вверху.');
     $("#stamp").textContent = "нет данных";
-    if (S.tab === "cafe") render();
+    if (S.tab === "cafe" || S.tab === "journal") render();
     return;
   }
   const d = new Date(DB.generatedAt);
@@ -163,7 +165,7 @@ async function load(applyLink = true) {
     save();
     render();
   }
-  if (["spots", "builds", "cafe"].includes(h.get("tab"))) { S.tab = h.get("tab"); save(); render(); }
+  if (["spots", "builds", "cafe", "journal"].includes(h.get("tab"))) { S.tab = h.get("tab"); save(); render(); }
   if (h.get("spot")) {
     if (h.has("post")) openPost(h.get("spot"), h.get("post"));
     else openSpot(h.get("spot"));
@@ -224,6 +226,7 @@ function prepare(db) {
     s.posts.sort((a, b) => b._ts - a._ts);
   }
   db.wbMap = wbMap;
+  db.grounds = fishingIndex(db);
   db.fishName = (f) => canon.get(fishKey(f)) || f;
   return db;
 }
@@ -233,7 +236,7 @@ function tokens() {
 }
 
 function postPasses(p, s, toks, skip) {
-  if (S.tab === "builds" && !buildKey(p)) return false;
+  if (S.tab === "builds" && !matchesBuildPost(p)) return false;
   if (skip !== "fish" && S.fish.length && !p.species.some((f) => S.fish.includes(f))) return false;
   if (skip !== "flags" && S.flags.length && !p.flags.some((f) => S.flags.includes(f))) return false;
   if (skip !== "days" && S.days && p._ts < Date.now() - S.days * DAY) return false;
@@ -273,9 +276,7 @@ function setNote(id, text) {
 }
 
 function hotScore(posts, now) {
-  let sc = 0;
-  for (const p of posts) sc += Math.pow(0.5, Math.max(0, now - (p._ts || 0)) / HOT_HALF);
-  return sc;
+  return activity(posts, now).score;
 }
 
 function isStale(s) {
@@ -441,7 +442,7 @@ function save() {
 }
 
 function toast(msg, ms = 2500) {
-  const t = $("#postView").open ? $("#postView .toast") : $("#toast");
+  const t = $("#postView").open ? $("#postView .toast") : $("#grounds").open ? $("#grounds .toast") : $("#toast");
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toast._t);
@@ -458,6 +459,7 @@ function buildStatic() {
   $("#q").value = S.q;
   $("#lvl").value = S.level;
   $("#sort").value = S.sort;
+  $("#cafeSort").value = S.cafeSort;
 }
 
 const PERIODS = [[1, "Сутки"], [3, "3 дня"], [7, "Неделя"], [14, "2 недели"], [0, "Всё время"]];
@@ -545,6 +547,7 @@ function card({ s, posts }) {
     </div>
     <div class="body">
       <div class="fish">${names}${rest}</div>
+      <div class="card-rating">${activityBadge(use)}${s.outsideMap ? '<span class="coord-warning">Вне карты</span>' : ""}</div>
       <div class="foot">
         <span>${use.length} ${plural(use.length, "пост", "поста", "постов")}${use.length !== s.posts.length ? ` из ${s.posts.length}` : ""}</span>
         ${latest ? `<time class="${stale ? "stale-note" : ""}" datetime="${new Date(latest).toISOString()}" title="Последний пост по МСК">${postDate.format(latest)} МСК</time>` : '<span>Дата неизвестна</span>'}
@@ -579,16 +582,17 @@ function renderWaterGrid() {
   const tips = new Map();
   if (builds) for (const w of DB.waterbodies) tips.set(w.slug, waterGuides(w.slug).length);
   const waters = DB.waterbodies.filter(w => (!w.level || w.level <= level) &&
-    (!postFiltersActive() || counts.has(w.slug) || tips.get(w.slug)));
+    ((!postFiltersActive() && !(builds && (S.budget || S.buildSource || S.level))) || counts.has(w.slug) || tips.get(w.slug)));
   $("#count").innerHTML = `<b>${waters.length}</b> ${plural(waters.length, "водоём", "водоёма", "водоёмов")}`;
-  $("#grid").innerHTML = waters.map(w => {
-    const n = counts.get(w.slug) || 0;
+  $("#grid").innerHTML = (builds ? buildOptionsHtml() : "") + waters.map(w => {
+    const onlyGuides = builds && S.buildSource === "guide";
+    const n = (onlyGuides ? tips : counts).get(w.slug) || 0;
     return `<button type="button" class="water-card" data-water="${esc(w.slug)}">
       <img class="water-cover" src="waterbodies/${encodeURIComponent(w.slug)}.webp" alt="">
       <span class="water-level">${w.level ? esc(w.level) + " ур." : "Любой уровень"}</span>
-      ${tips.get(w.slug) ? `<span class="water-guides">NEREST · ${tips.get(w.slug)}</span>` : ""}
+      ${!onlyGuides && tips.get(w.slug) ? `<span class="water-guides">NEREST · ${tips.get(w.slug)}</span>` : ""}
       <strong>${esc(w.name)}</strong>
-      <span class="water-spots">${n} ${builds ? plural(n, "сборка", "сборки", "сборок") : plural(n, "точка", "точки", "точек")}</span>
+      <span class="water-spots">${n} ${onlyGuides ? plural(n, "рекомендация", "рекомендации", "рекомендаций") : builds ? plural(n, "сборка", "сборки", "сборок") : plural(n, "точка", "точки", "точек")}</span>
     </button>`;
   }).join("");
   $("#more").hidden = true;
@@ -607,28 +611,33 @@ function selectWater(slug) {
 
 function render(keepShown) {
   if (!keepShown) shown = PAGE;
-  lastRes = DB && S.tab !== "cafe" ? compute() : [];
-  renderFacets();
-  renderActive();
+  const inJournal = S.tab === "journal";
+  lastRes = DB && S.tab !== "cafe" && !inJournal ? compute() : [];
+  $("#toggleFilters").hidden = inJournal;
+  $("#active").hidden = inJournal;
+  $("#grid").classList.toggle("journalgrid", inJournal);
+  $("#cafeSort").hidden = S.tab !== "cafe";
+  if (!inJournal) { renderFacets(); renderActive(); }
   $("#reset").disabled = !(S.wbs.length || S.level || S.fish.length || S.q.trim() ||
-    (S.tab !== "cafe" && postFiltersActive()));
+    (S.tab !== "cafe" && postFiltersActive()) ||
+    (S.tab === "builds" && (S.budget || S.buildSource || BF.rod || BF.model || BF.rig || BF.lead)));
   const tab = S.tab;
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   const cafeMode = tab === "cafe";
-  $("#stamp").hidden = cafeMode;
-  $("#q").placeholder = cafeMode ? "Рыба, водоём…" :
+  $("#stamp").hidden = cafeMode || inJournal;
+  $("#q").placeholder = inJournal ? "Водоём, рыба, заметка…" : cafeMode ? "Рыба, водоём…" :
     tab === "builds" ? "Рыба, снасть, этап…" : "Рыба, наживка, координаты…";
   $("#cafeRefresh").hidden = !cafeMode || !CAFE;
   $("#cafeWater").hidden = !cafeMode || !DB || !CAFE;
   const buildMode = tab === "builds";
-  const waterMode = !cafeMode && !S.wbs.length;
+  const waterMode = !inJournal && !cafeMode && !S.wbs.length;
   if (waterMode || !buildMode) openBuild = null;
   if (openBuild && !buildIndex().has(openBuild)) openBuild = null;
   const mapMode = tab === "spots" && S.wbs.length > 0 && S.view === "map";
   const fishMode = tab === "spots" && S.wbs.length > 0 && S.view === "fish";
   const mode = mapMode ? "map" : fishMode ? "fish" : "spots";
   $("#viewSwitch").hidden = tab !== "spots" || !S.wbs.length;
-  $("#allWaters").hidden = cafeMode || waterMode;
+  $("#allWaters").hidden = cafeMode || !S.wbs.length;
   $("#sortBox").hidden = tab !== "spots" || waterMode || mapMode || fishMode;
   document.querySelectorAll("#viewSwitch button").forEach((b) => b.classList.toggle("on", b.dataset.view === mode));
   $("#grid").classList.toggle("watergrid", waterMode);
@@ -640,7 +649,7 @@ function render(keepShown) {
   $("#grid").classList.toggle("cafegrid", cafeMode);
   if (!cafeMode) $("#grid").classList.remove("cafe-single");
   if (!mapMode) { MAP.wb = null; MAP.prevWbs = null; }
-  if (!DB && !cafeMode) {
+  if (!DB && !cafeMode && !inJournal) {
     $("#count").textContent = "";
     $("#grid").innerHTML = "";
     $("#more").hidden = true;
@@ -653,6 +662,7 @@ function render(keepShown) {
     if (enteringCafe && CAFE) loadCafe();
     return renderCafe();
   }
+  if (inJournal) { $("#more").hidden = true; return journal.render(); }
   if (waterMode) return renderWaterGrid();
   if (mapMode) return renderMap();
   if (fishMode) return openFish ? renderFishPosts() : renderFishGrid();
@@ -702,16 +712,16 @@ async function loadFishImages() {
     if (!fishImages.has(key) || fishSpelling(name) === key) fishImages.set(key, file);
   }
 }
-const failedFish = new Set();
+const failedFish = new Map();
 function cafePicture(name) {
   const file = fishImages.get(fishKey(name));
-  if (!file || failedFish.has(file)) return '<span class="cafe-photo" aria-hidden="true">🐟</span>';
+  if (!file || failedFish.get(file) > Date.now()) return '<span class="cafe-photo" aria-hidden="true">🐟</span>';
   return `<span class="cafe-photo"><img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-    alt="" src="https://rr4farmtrof.com/cafe_img/static/fish_render/${encodeURIComponent(file)}"></span>`;
+    alt="" data-asset="/assets/fish/${encodeURIComponent(file)}"></span>`;
 }
 $("#grid").addEventListener("error", e => {
   if (!e.target.matches(".cafe-photo img")) return;
-  failedFish.add(decodeURIComponent(e.target.src.split("/").pop()));
+  failedFish.set(decodeURIComponent(e.target.dataset.asset.split("/").pop()), Date.now() + 60000);
   e.target.parentNode.textContent = "🐟";
 }, true);
 async function loadCafe() {
@@ -761,7 +771,7 @@ function updateCafeTimers(now) {
   refresh.hidden = !status && CAFE.refreshAt == null;
   refresh.textContent = status
     ? status + (cafeDataAt ? " · " + postDate.format(cafeDataAt) + " МСК" : "")
-    : left > 0 ? "До сбора " + cafeTime(left) : "Ожидаем сбор";
+    : left > 0 ? (CAFE.nextEstimate ? "До сбора ≈ " : "До сбора ") + cafeTime(left) : "Ожидаем сбор";
   for (const timer of document.querySelectorAll(".cafe-timer")) {
     const remaining = Number(timer.dataset.expires) - now;
     if (remaining <= 0) return renderCafe();
@@ -775,7 +785,7 @@ function updateCafeTimers(now) {
   }
 }
 
-function cafeOrder(order, wb, expired) {
+function cafeOrder(order, wb, expired, now) {
   const fish = DB?.fishName(order.fish) || order.fish;
   const [quantity, ...mass] = order.details.split(/\s*·\s*/);
   const requirements = mass.length
@@ -795,6 +805,7 @@ function cafeOrder(order, wb, expired) {
         <ellipse cx="15.5" cy="13" rx="6.5" ry="3"/><path d="M9 13v5c0 4 13 4 13 0v-5"/>
       </svg><b>${esc(order.price)}</b>
     </div>
+    ${orderActions(order, wb, expired, now)}
   </article>`;
 }
 
@@ -816,7 +827,7 @@ function cafeGroup(group, wb, orders, active, now) {
       </div>
     </header>
     <div class="cafe-orders">
-      ${orders.map(o => cafeOrder(o, wb, o.expires <= now)).join("")}
+      ${orders.map(o => cafeOrder(o, wb, o.expires <= now, now)).join("")}
     </div>
   </section>`;
 }
@@ -840,6 +851,7 @@ function renderCafe() {
   const selectedFish = new Map(S.fish.map(f => [fishKey(f), f]));
   const level = parseInt(S.level, 10) || Infinity;
   const query = norm(S.q).trim();
+  $("#cafeSort").value = S.cafeSort;
   const now = Date.now() + clockOffset;
   let total = 0, html = "";
   for (const name of ordered) {
@@ -867,7 +879,7 @@ function renderCafe() {
       }
     }
     if (!orders.length) continue;
-    orders.sort((a, b) => cafeSilver(a.price) - cafeSilver(b.price));
+    sortOrders(orders, wb, now);
     total += active;
     html += cafeGroup(g, wb, orders, active, now);
   }
@@ -884,7 +896,7 @@ function renderCafe() {
   cafeDataAt = group?.at || CAFE.sharedAt;
   $("#count").textContent = total + " " + plural(total, "заказ", "заказа", "заказов");
   $("#cafeRefresh").title = [CAFE.syncError, cafeDataAt && "Заказы от " + postDate.format(cafeDataAt) + " МСК",
-    CAFE.refreshAt && "Плановый сбор раз в час"].filter(Boolean).join(" · ");
+    CAFE.refreshAt && "Следующий сбор — ориентировочно через час. Запуск может задержаться"].filter(Boolean).join(" · ");
   const controls = CFG.collector ? `<div class="cafe-box">
     <button class="btn primary" data-cafeopen ${CAFE.running ? "disabled" : ""}>Открыть кафе ФармТрофа</button>
     <button class="btn ghost" data-cafecollect ${CAFE.running ? "disabled" : ""}>${CAFE.running ? "Собираю заказы…" : "Собрать все водоёмы"}</button>
@@ -935,6 +947,61 @@ function resetBuildFilters() {
   BF = { rod: "", model: "", rig: "", lead: "" };
   try { localStorage.removeItem("fp.bfilter"); } catch {}
 }
+function matchesBuildPost(p) {
+  if (S.buildSource === "guide" || !buildKey(p)) return false;
+  const {price, level} = gear.requirements(p);
+  if (S.budget && (price == null || price > Number(S.budget))) return false;
+  return !S.level || level <= Number(S.level);
+}
+
+function buildOptionsHtml() {
+  const choices = [["", "Все"], ["guide", "NEREST"], ["posts", "Игроки"]];
+  const buttons = choices.map(([key, name]) => {
+    const active = (S.buildSource || "") === key;
+    return `<button type="button" class="${active ? "on" : ""}" data-build-source="${key}" aria-pressed="${active}">${name}</button>`;
+  }).join("");
+  const caption = [S.fish.length ? "Рыба · " + S.fish.length : "Рыба", S.level ? esc(S.level) + " ур." : "уровень"];
+  return `<div class="build-options">
+    <div role="group" aria-label="Источник сборок" class="seg">${buttons}</div>
+    <button class="btn ghost" data-build-filters aria-haspopup="dialog" type="button">${caption.join(" · ")}</button>
+    <form class="build-budget">
+      <label for="gearBudget">Бюджет до</label>
+      <input id="gearBudget" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="любой" value="${esc(S.budget || "")}">
+      <span>серебра</span>
+      <button class="btn" type="submit">Применить</button>
+      ${S.budget ? '<button class="linkbtn" type="button" data-clear-budget>Сбросить</button>' : ""}
+    </form>
+    ${S.budget ? '<small>В бюджет входят советы по цене гайда и сборки игроков с леской и ценами всех указанных снастей.</small>' : ""}
+    ${S.days && S.buildSource !== "guide" ? '<small>Период ограничивает только посты игроков. <button class="linkbtn" type="button" data-all-period>Показать за всё время</button></small>' : ""}
+  </div>`;
+}
+
+function changeBuildOptions(patch) {
+  Object.assign(S, patch);
+  openBuild = null;
+  save();
+  render();
+}
+
+$("#grid").addEventListener("submit", e => {
+  if (!e.target.matches(".build-budget")) return;
+  e.preventDefault();
+  changeBuildOptions({ budget: $("#gearBudget").value });
+});
+$("#grid").addEventListener("click", e => {
+  const source = e.target.closest("[data-build-source]");
+  if (source) {
+    resetBuildFilters();
+    changeBuildOptions({ buildSource: source.dataset.buildSource });
+  } else if (e.target.closest("[data-clear-budget]")) {
+    changeBuildOptions({ budget: "" });
+  } else if (e.target.closest("[data-all-period]")) {
+    changeBuildOptions({ days: 0 });
+  } else if (e.target.closest("[data-build-filters]")) {
+    $("#filters").showModal();
+    $("#fishQ").focus();
+  }
+});
 const ROD_METHOD = {
   "Маховое": "Маховая ловля", "Матчевое": "Матчевая ловля", "Болонское": "Болонская ловля",
   "Карповое": "Карповая ловля", "Джерковое": "Джерковая ловля", "Кастинговое": "Кастинг",
@@ -968,13 +1035,22 @@ function buildPasses(p, skip) {
   return true;
 }
 function buildFacet(skip, fn) {
-  const c = new Map();
+  const groups = new Map();
+  function count(key, id) {
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(id);
+  }
   for (const { posts } of lastRes) for (const p of posts) {
     if (!buildKey(p) || !buildPasses(p, skip)) continue;
-    const v = fn(p);
-    if (v) c.set(v, (c.get(v) || 0) + 1);
+    count(fn(p), buildKey(p));
   }
-  return c;
+  if (skip === "rod" || skip === "model") {
+    for (const g of waterGuides(S.wbs[0], false, skip)) {
+      count(skip === "rod" ? methodGroup(g.title) : gear.match("rod", g.rod)?.name || g.rod, g.id);
+    }
+  }
+  return new Map([...groups].map(([key, ids]) => [key, ids.size]));
 }
 function buildFilterHtml() {
   const chip = (k, v, label, n, title = "") =>
@@ -988,7 +1064,7 @@ function buildFilterHtml() {
   const active = [BF.rod, BF.model, BF.rig, BF.lead].filter(Boolean).length;
   return `<details class="bfilters" ${active || BF.modelAll ? "open" : ""}><summary>Фильтры снастей${active ? " · " + active : ""}</summary>
     ${row("Вид ловли", rods.map(([v, n]) => chip("rod", v, v, n)), "rod")}
-    ${row("Удилище", models.slice(0, BF.modelAll ? 200 : 12).map(([v, n]) => chip("model", v, v, n, "Модель прочитана со скриншота снасти в посте"))
+    ${row("Удилище", models.slice(0, BF.modelAll ? models.length : 12).map(([v, n]) => chip("model", v, v, n))
       .concat(models.length > 12 && !BF.modelAll ? [`<button class="chip ghost" data-bfmore>ещё ${models.length - 12}…</button>`] : []), "model")}
     ${row("Оснастка", rigs.slice(0, 14).map(([v, n]) => chip("rig", v, v, n)), "rig")}
     ${row("Поводок", LEAD.filter(([v]) => leads.get(v) || BF.lead === v).map(([v, name]) => chip("lead", v, name, leads.get(v) || 0, "Прочность поводка: чем мощнее удочка, тем прочнее можно ставить")), "lead")}
@@ -1038,6 +1114,8 @@ function buildCard(b) {
   const sub = [method, rigOf(p)].filter(Boolean).join(" · ");
   const sources = [...new Set(posts.map(p => p.source === "farmtrof" ? "ФармТроф" : "RF4Map"))].join(" · ");
   const detail = !p.rod?.line && !vtext(p, "line") ? "Леска не указана" : "";
+  const {level, levelsKnown} = gear.requirements(p);
+  const availability = levelsKnown ? `от ${level} ур.` : "Уровень не уточнён";
   const chip = sp => `<button class="chip" data-spot="${esc(sp.id)}" title="Открыть точку">${esc(sp.waterbodyName)} <span class="coord">${esc(sp.coord || (sp.label === "unlocated" ? "без координат" : "кв. " + sp.label))}</span></button>`;
   const others = [...new Map(b.items.filter(x => x.s.coord && x.s.id !== s.id).map(x => [x.s.id, x.s])).values()]
     .sort((a,c) => b.spots.get(c.id) - b.spots.get(a.id));
@@ -1046,7 +1124,7 @@ function buildCard(b) {
     (!expanded && others.length > 3 ? `<button class="chip" data-morepoints>ещё ${others.length-3}</button>` : "");
   return `<article class="build${expanded ? " open" : ""}" ${expanded ? "" : `data-buildopen="${esc(b.key)}" tabindex="0" role="button"`}>
     <div class="b-spots example-spot">${chip(s)}<span>${esc(sources)}</span></div>
-    ${sub || detail ? `<div class="b-sub">${esc([sub, detail].filter(Boolean).join(" · "))}</div>` : ""}
+    <div class="b-sub" title="Уровень удилища и катушки по RF4Map">${esc([sub, availability, detail].filter(Boolean).join(" · "))}</div>
     ${gear.quote(p)}
     ${fish.length ? `<div class="b-fish">${fish.slice(0, expanded ? fish.length : 5).map(([f, n]) =>
       `<span class="catch-fish">${cafePicture(f)}<span>${esc(f)}${n > 1 ? ` <span class="n">×${n}</span>` : ""}</span></span>`
@@ -1056,24 +1134,29 @@ function buildCard(b) {
   </article>`;
 }
 // В NEREST нет поля «водоём». У каждого совета хранится основание подбора.
-function waterGuides(slug, skipFish = false) {
-  if (S.flags.length || S.countries?.length || S.days || BF.rig || BF.lead) return [];
+function waterGuides(slug, skipFish = false, skip = "") {
+  // Срок давности, сервер и отметки относятся только к постам игроков.
+  if (S.buildSource === "posts" || BF.rig || BF.lead) return [];
+  if (S.level && DB.wbMap[slug]?.level > Number(S.level)) return [];
   const query = tokens();
   const result = [];
   for (const [id, reason] of guideCatalog.waters[slug] || []) {
     const kit = guideCatalog.kits[id];
-    if (!kit) continue;
+    if (!kit || (S.budget && kit.price > Number(S.budget))) continue;
     const fish = reason && !["rod", "method"].includes(reason) ? DB.fishName(reason) : "";
     if (!skipFish && S.fish.length && (!fish || !S.fish.includes(fish))) continue;
-    const rod = gear.match("rod", kit.rod)?.name || kit.rod;
-    if (BF.model && BF.model !== rod && BF.model !== kit.rod) continue;
-    if (BF.rod && BF.rod !== methodGroup(kit.title) && BF.rod !== kit.title) continue;
+    const pole = gear.match("rod", kit.rod), reel = kit.reel && gear.match("reel", kit.reel);
+    const level = Math.max(kit.level || 0, pole?.level || 0, reel?.level || 0);
+    if (S.level && level > Number(S.level)) continue;
+    const rod = pole?.name || kit.rod;
+    if (skip !== "model" && BF.model && BF.model !== rod && BF.model !== kit.rod) continue;
+    if (skip !== "rod" && BF.rod && BF.rod !== methodGroup(kit.title) && BF.rod !== kit.title) continue;
     if (query.length) {
       const text = norm([DB.wbMap[slug]?.name, "NEREST", id, kit.title, kit.stage, rod,
         kit.reel && (gear.match("reel", kit.reel)?.name || kit.reel), kit.line, fish].join(" "));
       if (!query.every(t => text.includes(t))) continue;
     }
-    result.push({ ...kit, id, reason, fish });
+    result.push({ ...kit, id, reason, fish, level });
   }
   return byMethodAndPrice(result);
 }
@@ -1081,12 +1164,12 @@ function waterGuides(slug, skipFish = false) {
 function guideCards(tips) {
   if (!tips.length) return "";
   return `<div class="b-bar">
-    <h3 class="guide-title"><a title="Этап определён FishPoint. Цена комплекта из гайда, цены снастей с RF4Map" href="https://nerest-lab.com/tools/builds" target="_blank" rel="noopener">NEREST · potryasov ↗</a></h3>
+    <h3 class="guide-title"><a title="Этап определён FishPoint. Цена комплекта из гайда, цены снастей с RF4Map" href="https://nerest-lab.com/tools/builds" target="_blank" rel="noopener">NEREST · potryasov ↗</a> · ${tips.length}</h3>
   </div>` + tips.map(({id, title, stage, rod, reel, line, price, level, reason, fish}) => {
     const basis = fish ? `По рыбе · ${esc(fish)}` : reason === "rod" ? "По удилищу из постов" :
       reason === "method" ? "По виду ловли" : "Водоём указан в гайде";
     return `<aside class="guide">
-      <div class="example-spot b-spots"><b>${esc(title)}</b><span>№ ${esc(id)}${level ? ` · от ${level} ур.` : ""}</span></div>
+      <div class="example-spot b-spots"><b>${esc(title)}</b><span>№ ${esc(id)}${level ? ` · от ${level} ур.` : " · уровень не указан"}</span></div>
       <div class="guide-basis" title="${reason ? "Сборку для водоёма подобрал FishPoint" : "Водоём назван автором NEREST"}">
         ${fish ? cafePicture(fish) : ""}${basis}
       </div>
@@ -1106,10 +1189,11 @@ function renderBuilds() {
   $("#count").textContent = name;
 
   const tips = guideCards(recommendations);
-  const heading = list.length ? '<h3 class="b-bar guide-title" title="С удилищем и катушкой. В сумме учтены известные цены RF4Map">Сборки из постов</h3>' : "";
-  $("#grid").innerHTML = buildFilterHtml() + tips + heading + list.slice(0, shown).map(buildCard).join("");
+  const heading = list.length ? `<h3 class="b-bar guide-title" title="С удилищем и катушкой. В сумме учтены известные цены RF4Map">Сборки игроков · ${list.length}</h3>` :
+    tips && S.buildSource !== "guide" ? '<p class="b-bar muted">Подходящих сборок игроков нет.</p>' : "";
+  $("#grid").innerHTML = buildOptionsHtml() + buildFilterHtml() + tips + heading + list.slice(0, shown).map(buildCard).join("");
   $("#more").hidden = list.length <= shown;
-  if (!list.length && !tips) showEmpty("Сборок из постов нет", BF.rod || BF.model || BF.rig || BF.lead ? "Под выбранную удочку, оснастку и поводок сборок нет. Нажмите «Все» в одной из строк." : "Нет постов, где указаны и удилище, и катушка. Попробуйте выбрать другой водоём или сбросить фильтры.");
+  if (!list.length && !tips) showEmpty("Нет подходящих сборок", "Попробуйте изменить источник, бюджет, уровень или сбросить фильтры.");
 }
 function renderBuildPosts() {
   const b = buildIndex().get(openBuild);
@@ -1213,11 +1297,12 @@ function openSpot(id) {
       <button class="btn" data-fav="${esc(s.id)}">${favs.has(s.id) ? "★ В избранном" : "☆ В избранное"}</button>
       ${s.url ? `<a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Открыть на ${src} ↗</a>` : ""}
     </div>
+    <div class="card-rating">${activityBadge(posts)}${s.outsideMap ? '<span class="coord-warning">Координаты из поста вне карты. Проверьте перед поездкой.</span>' : ""}</div>
     <div class="passport">${pass.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
     <div class="note">
       <label for="noteTa">Моя заметка <span class="muted">видна только вам</span></label>
       <textarea id="noteTa" rows="2" maxlength="2000" placeholder="Например: проверил 12.12, ночью не клюёт, лучше клипса 22">${esc(note?.t || "")}</textarea>
-      <div class="muted note-ts" id="noteTs">${note ? "сохранено " + when(note.ts) : ""}</div>
+      <div class="muted note-ts" id="noteTs">${pendingNote?.id === s.id ? "Сохраняем…" : note ? "сохранено " + when(note.ts) : ""}</div>
     </div>
     ${ranked.length ? `<div class="d-fish-h">Рыба на точке</div>
     <div class="d-fish">${ranked.length > 1 ? `<button type="button" class="chip ${drawerFish.length ? "" : "on"}" data-dfish="">Все <span class="n">${s.posts.length}</span></button>` : ""}${ranked.map(([f, n]) => `<button type="button" class="chip ${drawerFish.includes(f) ? "on" : ""}" data-dfish="${esc(f)}">${esc(f)} <span class="n">${n}</span></button>`).join("")}</div>` : ""}
@@ -1379,7 +1464,7 @@ async function loadIngredients() {
     const index = new Map();
     for (const [name, [brand, hash]] of Object.entries(items)) {
       const key = ingredientKey(name);
-      const item = { brand, src: SRC + "/media/gear/images/" + hash.slice(0, 2) + "/" + hash + ".webp" };
+      const item = { brand, src: "/assets/gear/" + hash + ".webp" };
       // При совпадении после замены ё на е учитываем исходное написание.
       index.set(key, index.has(key) ? null : item);
       index.set("=" + name, item);
@@ -1422,7 +1507,7 @@ function ingredientSection(title, keys, values) {
         const text = part.replace(/(\([^()]+)$/, "$1)").replace(/^([^"]*"[^"]+)$/, '$1"');
         const product = ingredientItem(key, text);
         const label = variant?.[1] || (key === "gadd" ? "Добавка" : LABELS[key]) + (parts.length > 1 ? " " + (i + 1) : "");
-        const icon = product ? `<img class="ingredient-icon" src="${esc(product.src)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true">` : "";
+        const icon = product ? `<img class="ingredient-icon" data-asset="${esc(product.src)}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true">` : "";
         items.push(`<li data-ingredient="${key}">${icon}<div>
           <small>${esc(label)}${product?.brand ? " · " + esc(product.brand) : ""}</small>
           <strong>${esc(text)}</strong>
@@ -1461,7 +1546,8 @@ function rigHtml(values, rod) {
 }
 
 let noteTimer = null, noteDirty = false, noteChanged = false;
-function flushNote() {
+let pendingNote = null;
+async function flushNote(leaving = false) {
   clearTimeout(noteTimer);
   const ta = $("#noteTa"), id = $("#drawer").dataset.id;
   if (!ta || !id || !noteDirty) return;
@@ -1469,8 +1555,23 @@ function flushNote() {
   noteDirty = false;
   noteChanged = true;
   const ts = $("#noteTs");
-  if (ts) ts.textContent = notes[id] ? "сохранено" : "";
+  if (ts) ts.textContent = "Сохраняем…";
+  const revision = pendingNote = {id, note: notes[id] || null};
+  const ok = await pushUser(leaving);
+  if (pendingNote !== revision) return;
+  if (ok) pendingNote = null;
+  if (!noteDirty && $("#drawer").dataset.id === id && $("#noteTs")) {
+    $("#noteTs").textContent = ok ? (notes[id] ? "сохранено" : "") : "Ошибка сохранения";
+  }
 }
+
+function finishEdits() {
+  if (!userReady) return;
+  if (noteDirty) flushNote(true);
+  else if (pendingNote || userTimer) pushUser(true);
+}
+window.addEventListener("pagehide", finishEdits);
+document.addEventListener("visibilitychange", () => { if (document.hidden) finishEdits(); });
 
 function shareSpot(id) {
   const s = DB.spots.find((x) => x.id === id);
@@ -1535,6 +1636,7 @@ function showHistory() {
 
 $("#updates").addEventListener("click", () => {
   showHistory();
+  syncDetails();
   $("#changes").showModal();
 });
 const BTN_TEXT = { refresh: "Обновить базу", publish: "Опубликовать" };
@@ -1694,6 +1796,8 @@ $("#farmtrof").addEventListener("click", async () => {
   }
 });
 initConfig();
+connectGrounds();
+setInterval(() => { if ($("#changes").open) syncDetails(); }, 15000);
 $("#toggleFilters").addEventListener("click", () => $("#filters").showModal());
 $("#allWaters").addEventListener("click", () => selectWater(null));
 
@@ -1803,7 +1907,7 @@ $("#drawer").addEventListener("input", (e) => {
   noteDirty = true;
   $("#noteTs").textContent = "…";
   clearTimeout(noteTimer);
-  noteTimer = setTimeout(flushNote, 600);
+  noteTimer = setTimeout(() => flushNote(), 300);
 });
 
 async function copyText(t, msg) {
@@ -1854,6 +1958,10 @@ $("#count").addEventListener("click", (e) => {
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");
   if (!b || b.dataset.tab === S.tab) return;
+  clearTimeout(qTimer);
+  if (b.dataset.tab === "journal" || S.tab === "journal") {
+    S.q = ""; $("#q").value = ""; S.wbs = [];
+  }
   if (b.dataset.tab === "builds") {
     S.wbs = [];
     resetBuildFilters();
@@ -1994,8 +2102,9 @@ function renderMap() {
   const wbSlug = MAP.pick;
   const wb = DB.wbMap[wbSlug];
   const fish = openFish;
-  const items = lastRes.filter((r) => r.s.waterbody === wbSlug && r.s.map && (!fish || r.posts.some((p) => p.species.includes(fish))));
-  const unplaced = lastRes.filter((r) => r.s.waterbody === wbSlug && !r.s.map).length;
+  const eligible = lastRes.filter(r => r.s.waterbody === wbSlug && (!fish || r.posts.some(p => p.species.includes(fish))));
+  const items = eligible.filter(r => validMarker(r.s));
+  const unplaced = eligible.length - items.length;
   $("#more").hidden = true;
 
   const picker = S.wbs.length > 1
@@ -2003,7 +2112,7 @@ function renderMap() {
     : "";
   $("#count").innerHTML = `${esc(wb?.name || wbSlug)}: <b>${items.length}</b> ${plural(items.length, "точка", "точки", "точек")} на карте` +
     (fish ? ` · рыба <b>${esc(fish)}</b> <button class="chip on" data-fishclear>✕</button>` : "") +
-    (unplaced ? ` <span class="muted">· ${unplaced} без координат</span>` : "");
+    (unplaced ? ` <span class="muted">· ${unplaced} без метки</span>` : "");
 
   if (!wb?.mapImg) {
     $("#grid").innerHTML = `<div class="chips mappicker">${picker}</div>`;
@@ -2017,7 +2126,7 @@ function renderMap() {
       <div class="chips mappicker">${picker}</div>
       <div class="mapwrap" id="mapwrap">
         <div class="mapstage" id="mapstage" style="width:${wb.mapW}px;height:${wb.mapH}px">
-          <img src="${SRC + wb.mapImg}" alt="Карта: ${esc(wb.name)}" draggable="false" width="${wb.mapW}" height="${wb.mapH}">
+          <img data-asset="/assets${esc(wb.mapImg)}" alt="Карта: ${esc(wb.name)}" draggable="false" width="${wb.mapW}" height="${wb.mapH}">
           <canvas id="heat" class="heat" hidden></canvas>
           <div id="markers"></div>
           <div id="memark" class="memark" hidden><span>Я</span></div>
@@ -2135,7 +2244,7 @@ function spotTip(s) {
   const clip = mostCommon(posts, "clip"), depth = mostCommon(posts, "depth");
   const fl = flagsOf(posts).slice(0, 4);
   return `${fl.length ? `<div class="tipflags">${fl.map(flagTag).join("")}</div>` : ""}<b>${esc(s.waterbodyName)} <span class="coord">${esc(spotLabel(s).replace(s.waterbodyName + " ", ""))}</span></b>
-    <div>${esc(fish || "рыба не указана")}</div>
+    <div>${esc(fish || "рыба не указана")}</div>${activityBadge(posts)}
     <div class="muted">${posts.length} ${plural(posts.length, "пост", "поста", "постов")} · ${when(posts[0]?._ts)}${clip ? ` · клипса ${esc(clip)} м` : ""}${depth ? ` · глубина ${esc(depth)}` : ""}</div>`;
 }
 
@@ -2275,27 +2384,44 @@ themeForm.addEventListener("submit", e => {
 appearance.addEventListener("close", () => displayTheme(savedTheme));
 
 function userSnapshot() {
-  return { v: 1, savedAt: new Date().toISOString(), favs: [...favs], notes, me: ME, filters: S, heat: !!MAP.heat, theme: savedTheme };
+  return { v: 1, savedAt: new Date().toISOString(), favs: [...favs], notes, journal: journal.snapshot(), me: ME, filters: S, heat: !!MAP.heat, theme: savedTheme };
 }
 
-async function pushUser() {
+const writeWindow = crypto.randomUUID();
+let writeSeq = 0;
+async function pushUser(leaving = false) {
+  if (!userReady) { toast("Личные данные ещё не загружены. Запись недоступна.", 5000); return false; }
   clearTimeout(userTimer);
+  userTimer = null;
   try {
-    const r = await fetch("/api/user", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(userSnapshot()) });
+    let path = "/api/user";
+    let body = JSON.stringify(userSnapshot());
+    // keepalive ограничен 64 КиБ на все незавершённые запросы.
+    if (leaving && pendingNote && new Blob([body]).size > 28000) {
+      path += "/note";
+      body = JSON.stringify(pendingNote);
+    }
+    const headers = { "Content-Type": "application/json", "X-FishPoint-Window": writeWindow,
+      "X-FishPoint-Write": String(++writeSeq) };
+    const r = await fetch(path, { method: "POST", headers, body,
+      keepalive: leaving && new Blob([body]).size < 64000 });
     if (!r.ok) throw new Error(r.status);
+    return true;
   } catch {
     toast("Не удалось сохранить настройки и личные данные в файл", 5000);
+    return false;
   }
 }
 
 function applyUser(u) {
+  journal.restore(u.journal);
   savedTheme = displayTheme(u.theme);
   favs = new Set(Array.isArray(u.favs) ? u.favs : []);
   notes = u.notes && typeof u.notes === "object" ? u.notes : {};
   S = restoreFilters(u.filters);
   if (![0, 1, 3, 7, 14].includes(S.days)) S.days = 14;
   if (S.view === "builds") { S.tab = "builds"; S.view = "fish"; }
-  if (!["spots", "builds", "cafe"].includes(S.tab)) S.tab = "spots";
+  if (!["spots", "builds", "cafe", "journal"].includes(S.tab)) S.tab = "spots";
   for (const k of Object.keys(ME)) delete ME[k];
   Object.assign(ME, u.me || {});
   MAP.heat = !!u.heat;
@@ -2308,7 +2434,11 @@ async function pullUser() {
     const r = await fetch("/api/user", { cache: "no-store" });
     if (r.ok) u = await r.json();
   } catch {}
-  if (u && u.v) applyUser(u);
+  if (!u || u.readError) {
+    toast("Не удалось прочитать личные данные. Сохранение отключено до перезапуска, чтобы не потерять записи.", 10000);
+    return;
+  }
+  if (u.v) applyUser(u);
   // При запуске показываем список водоёмов. Прямую ссылку на водоём обработает load().
   if (S.tab === "spots") S.wbs = [];
   userReady = true;
@@ -2326,11 +2456,11 @@ function mergeUser(inc) {
   }
   for (const [wb, c] of Object.entries(inc.me || {})) if (!ME[wb] && parseCoord(c)) ME[wb] = parseCoord(c);
   noteNormCache.clear();
-  return [nFavs, nNotes];
+  return [nFavs, nNotes, journal.merge(inc.journal)];
 }
 
 $("#exportUser").addEventListener("click", async () => {
-  await pushUser();
+  if (!await pushUser()) return;
   location.href = "/api/user/export";
   toast("Файл сохранён в папку «Загрузки»", 4000);
 });
@@ -2341,11 +2471,13 @@ $("#importFile").addEventListener("change", async (e) => {
   if (!f) return;
   let inc;
   try { inc = JSON.parse(await f.text()); } catch { return toast("Это не файл FishPoint", 4000); }
-  if (!inc || typeof inc !== "object" || (!inc.favs && !inc.notes)) return toast("В файле нет избранного и заметок FishPoint", 4000);
-  const [nf, nn] = mergeUser(inc);
-  await pushUser();
+  if (!inc || typeof inc !== "object" || (!Array.isArray(inc.favs) && !inc.notes && !Array.isArray(inc.journal)))
+    return toast("В файле нет данных FishPoint", 4000);
+  const old = JSON.parse(JSON.stringify(userSnapshot()));
+  const [nf, nn, nj] = mergeUser(inc);
+  if (!await pushUser()) { applyUser(old); return; }
   render(true);
-  toast(`Добавлено: ${nf} в избранное, ${nn} ${plural(nn, "заметка", "заметки", "заметок")}`, 5000);
+  toast(`Добавлено: ${nf} в избранное, ${nn} ${plural(nn, "заметка", "заметки", "заметок")}, ${nj} ${plural(nj, "рыбалка", "рыбалки", "рыбалок")}`, 5000);
 });
 
 Promise.all([pullUser(), gear.load(), loadRigs(), loadGuides(), loadFishImages(), loadIngredients()]).finally(() => {
