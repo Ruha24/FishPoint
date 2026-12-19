@@ -1,7 +1,8 @@
 import unittest
 from datetime import datetime
+from unittest.mock import Mock, call, patch
 
-from cleanup_runs import obsolete
+from cleanup_runs import API, cleanup, obsolete
 
 
 class HistoryTest(unittest.TestCase):
@@ -18,3 +19,15 @@ class HistoryTest(unittest.TestCase):
         runs[5]["updated_at"] = "2026-12-19T11:00:00Z"
         self.assertEqual(obsolete(runs + [runs[-1]], now), [0, 6])
         self.assertEqual(obsolete(runs[-10:], now), [])
+
+    @patch.dict("os.environ", GH_TOKEN="test")
+    @patch("cleanup_runs.candidates", return_value=[12, 14])
+    @patch("cleanup_runs.time.sleep")
+    @patch("cleanup_runs.http.client.HTTPSConnection")
+    def test_retry_same_run_after_timeout(self, connect, sleep, candidates):
+        conn = connect.return_value
+        conn.getresponse.side_effect = [TimeoutError(), Mock(status=404), Mock(status=204)]
+        cleanup()
+        headers = {"Authorization": "Bearer test", "User-Agent": "FishPoint"}
+        self.assertEqual(conn.request.call_args_list, [
+            call("DELETE", f"/{API}/{run_id}", headers=headers) for run_id in (12, 12, 14)])
