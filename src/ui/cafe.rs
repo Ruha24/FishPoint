@@ -7,7 +7,7 @@ use chrono::Utc;
 use egui::{Color32, ComboBox, RichText, ScrollArea, Ui, vec2};
 use regex::Regex;
 use serde_json::Value;
-use std::{collections::HashMap, sync::LazyLock, time::Duration};
+use std::{collections::HashMap, sync::LazyLock};
 
 const SORTS: [(&str, &str); 4] = [
     ("price", "По награде ↑"),
@@ -459,8 +459,16 @@ fn columns(width: f32, capacity: usize, single: bool) -> usize {
     ((width / 158.0) as usize).clamp(1, capacity.div_ceil(2).max(1))
 }
 
-pub(super) fn show(ui: &mut Ui, v: &mut View<'_>) {
-    ui.ctx().request_repaint_after(Duration::from_secs(1));
+#[derive(Default)]
+pub(super) struct Orders<'a> {
+    groups: Vec<Group<'a>>,
+    sort: usize,
+}
+
+// Счётчик в шапке и прокручиваемый список используют одну выборку за кадр.
+pub(super) fn header<'a>(ui: &mut Ui, v: &mut View<'a>) -> Orders<'a> {
+    ui.spacing_mut().interact_size.y = 34.;
+    ui.spacing_mut().item_spacing.x = 9.;
     let selected_sort = s(&v.user["filters"]["cafeSort"]);
     let mut sort = SORTS
         .iter()
@@ -477,6 +485,17 @@ pub(super) fn show(ui: &mut Ui, v: &mut View<'_>) {
                     ui.selectable_value(&mut sort, i, *label);
                 }
             });
+        if sort != old {
+            v.user["filters"]["cafeSort"] = SORTS[sort].0.into();
+            v.dirty = true;
+        }
+        let groups = groups(v.db, v.cafe, &v.user["filters"], v.water, v.now);
+        if !groups.is_empty() {
+            let count: usize = groups.iter().map(|g| g.active).sum();
+            let text =
+                RichText::new(format!("Действующих заказов · {count}")).color(colors(ui).muted);
+            ui.add(egui::Label::new(text).extend());
+        }
         let (label, color) = deadline(v.cafe, v.now, Utc::now().timestamp_millis());
         if !label.is_empty() {
             let stamp = msk(v.cafe["sharedAt"].as_i64().unwrap_or_default());
@@ -491,16 +510,17 @@ pub(super) fn show(ui: &mut Ui, v: &mut View<'_>) {
             } else {
                 color
             };
-            ui.colored_label(fg, label).on_hover_text(hint);
+            ui.add(egui::Label::new(RichText::new(label).color(fg)).extend())
+                .on_hover_text(hint);
         }
-    });
-    if sort != old {
-        v.user["filters"]["cafeSort"] = SORTS[sort].0.into();
-        v.dirty = true;
-    }
+        Orders { groups, sort }
+    })
+    .inner
+}
+
+pub(super) fn show(ui: &mut Ui, v: &mut View<'_>, orders: Orders<'_>) {
+    let Orders { groups, sort } = orders;
     let filters = &v.user["filters"];
-    let groups = groups(v.db, v.cafe, filters, v.water, v.now);
-    let count: usize = groups.iter().map(|g| g.active).sum();
     if groups.is_empty() {
         let text = if !s(&filters["q"]).is_empty()
             || !arr(&filters["fish"]).is_empty()
@@ -516,7 +536,6 @@ pub(super) fn show(ui: &mut Ui, v: &mut View<'_>) {
         return;
     }
     let salt = ("cafe", v.page, sort, s(&filters["q"]).to_owned());
-    ui.colored_label(colors(ui).muted, format!("Действующих заказов · {count}"));
     ScrollArea::vertical()
         .id_salt(salt)
         .auto_shrink([false, false])

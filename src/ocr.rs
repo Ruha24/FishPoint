@@ -1,5 +1,6 @@
 //! Распознавание одной фотографии из галереи. Снимки остаются в памяти.
 
+use crate::winrt::{Apartment, wait};
 use anyhow::{Result, ensure};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -9,10 +10,8 @@ use windows::{
     Graphics::Imaging::{BitmapDecoder, SoftwareBitmap},
     Media::Ocr::OcrEngine,
     Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
-    Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
     core::HSTRING,
 };
-use windows_future::IAsyncOperation;
 
 macro_rules! re {
     ($pattern:literal) => {{
@@ -27,16 +26,6 @@ mod components;
 #[cfg(test)]
 mod tests;
 
-// Инициализацию и завершение WinRT выполняет один и тот же поток очереди.
-struct Apartment(std::marker::PhantomData<*mut ()>);
-
-impl Drop for Apartment {
-    fn drop(&mut self) {
-        // SAFETY: создаётся только после успешного RoInitialize, не допускает Send.
-        unsafe { RoUninitialize() };
-    }
-}
-
 pub struct Ocr {
     russian: OcrEngine,
     english: Option<OcrEngine>,
@@ -45,25 +34,6 @@ pub struct Ocr {
 
 fn engine(language: &str) -> windows::core::Result<OcrEngine> {
     OcrEngine::TryCreateFromLanguage(&Language::CreateLanguage(&HSTRING::from(language))?)
-}
-
-// На декодирование и оба языка отведено 15 секунд суммарно. Зависший
-// декодер не должен останавливать очередь остальных просматриваемых фото.
-fn wait<T: windows::core::RuntimeType + Send + 'static>(
-    op: IAsyncOperation<T>,
-    deadline: Instant,
-) -> Result<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    op.when(move |result| {
-        let _ = tx.send(result);
-    })?;
-    match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(result) => Ok(result?),
-        Err(e) => {
-            let _ = op.Cancel();
-            Err(e.into())
-        }
-    }
 }
 
 fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap, deadline: Instant) -> Result<String> {
@@ -80,9 +50,7 @@ fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap, deadline: Instant) -> Resul
 
 impl Ocr {
     pub fn new() -> Result<Self> {
-        // SAFETY: фоновый поток OCR не использует чужую инициализацию COM.
-        unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
-        let apartment = Apartment(std::marker::PhantomData);
+        let apartment = Apartment::new()?;
         Ok(Self {
             russian: engine("ru")?,
             english: engine("en").ok(),

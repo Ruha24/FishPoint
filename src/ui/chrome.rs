@@ -153,7 +153,7 @@ fn theme_button(ui: &mut Ui, wide: bool) -> bool {
 fn search(ui: &mut Ui, filters: &mut Value, mode: &str, width: f32) {
     let mut q = s(&filters["q"]).to_owned();
     let hint = match mode {
-        "journal" => "Рыба, водоём, заметка…",
+        "journal" => "Рыба, водоём, снасть, заметка…",
         "builds" => "Поиск снасти или рыбы…",
         "cafe" => "Рыба или водоём…",
         _ => "Рыба, наживка, координаты…",
@@ -373,6 +373,16 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.separator();
     ui.strong("Что нового");
     ui.label(
+        RichText::new("1.9.5   Снасти и фотографии в журнале")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("Начните вводить вид рыбы и выберите подсказку или оставьте своё название. Поиск по журналу теперь находит записи и по снастям, и по наживкам.");
+    ui.label("Для каждой рыбы и каждого трофея можно указать оснастку, монтаж, компоненты снасти, наживки и дип. Доступные варианты зависят от монтажа. Каждое зерно искусственной кукурузы выбирается отдельно.");
+    ui.label("К рыбалке можно добавить несколько фото сразу. Выберите файлы, перетащите их в окно или отметьте снимки в буфере обмена. Ctrl+A выбирает все доступные фото. Для предыдущих скриншотов нужна включённая история Windows (Win+V).");
+    ui.label("В «Кафе» сортировка, число заказов и таймер теперь на общем фоне шапки. В «Точках» и «Сборках» убрали лишний отступ над водоёмами. В «Кафе» и «Журнале» убрали кнопку «Назад».");
+    ui.separator();
+    ui.label(
         RichText::new("1.9.4   Навигация и фильтры")
             .font(bold(ui, 16.))
             .color(colors(ui).accent),
@@ -388,7 +398,7 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
             .color(colors(ui).accent),
     );
     ui.label("Приложение открывается в собственном окне без браузера. Интерфейс подстраивается под масштаб Windows. В «Оформлении» можно сразу примерить фон, палитру и вид карточек.");
-    ui.label("К записи в журнале можно прикрепить одно фото из файла или буфера обмена. При переносе журнала скопируйте JSON вместе с папкой .photos.");
+    ui.label("В журнале появилась возможность прикрепить фото из файла или буфера обмена. При переносе журнала скопируйте JSON вместе с папкой .photos.");
     ui.label("В галерее появился режим 1:1 для просмотра деталей. Ctrl + колесо меняет масштаб под курсором.");
     ui.label("На карточках сборок игроков остались основные снасти, улов и цена. Полный состав и посты открываются по кнопке «Подробнее».");
     ui.label("Название водоёма возвращает к нему, а «Все водоёмы» открывает общий список. У даты базы появилась подпись. Добавлены значки наживок.");
@@ -436,54 +446,87 @@ fn reset_filters(f: &mut Value) {
     *f = clear;
 }
 
+pub(super) fn filter_width(ui: &Ui, filters: &Value) -> f32 {
+    let (title, active) = filter_state(filters);
+    controls::tool_width(ui, &title, active)
+}
+
+// В «Кафе» и «Журнале» ставим действия рядом с поиском. Ширину
+// определяем по подписям, включая счётчик и крестик сброса фильтра.
+fn actions_width(ui: &Ui, v: &View, page: &Page) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    if page.tab == "cafe" {
+        waters::WIDTH + gap + filter_width(ui, &v.user["filters"])
+    } else {
+        let water = if page.water.is_empty() {
+            0.
+        } else {
+            controls::tool_width(ui, "Все водоёмы", false) + gap
+        };
+        water
+            + controls::tool_width(ui, "Импорт", false)
+            + gap
+            + controls::tool_width(ui, "Экспорт", false)
+    }
+}
+
+// Вызывается справа налево, чтобы поле поиска занимало оставшееся место.
+fn section_actions(ui: &mut Ui, v: &mut View, page: &Page) {
+    if page.tab == "cafe" {
+        filter_button(ui, v);
+        waters::picker(ui, v);
+    } else {
+        if tool(ui, Icon::Import, "Импорт", false).clicked() {
+            v.action = Action::Import;
+        }
+        if tool(ui, Icon::Export, "Экспорт", false).clicked() {
+            v.action = Action::Export;
+        }
+        if !page.water.is_empty() && tool(ui, Icon::Grid, "Все водоёмы", false).clicked()
+        {
+            v.action = Action::Water(String::new());
+        }
+    }
+}
+
+const MIN_SEARCH: f32 = 132.;
+
+fn section_search(ui: &mut Ui, v: &mut View, page: &Page) {
+    section_actions(ui, v, page);
+    search(ui, &mut v.user["filters"], &page.tab, ui.available_width());
+}
+
 fn navigation(ui: &mut Ui, v: &mut View, page: &Page, available: bool) -> bool {
     let mut back = false;
     let root = matches!(page.screen, Screen::Root);
     let mode = page.tab.as_str();
     let views = root && mode == "spots";
     let filters = root || matches!(page.screen, Screen::Fish(..));
-    let needed = if mode == "journal" {
-        228.
-    } else {
-        let (_, active) = filter_state(&v.user["filters"]);
-        let filter_width = if active { 200. } else { 118. };
-        filter_width + if views { 300. } else { 0. }
-    };
+    ui.spacing_mut().interact_size.y = 38.;
+    ui.spacing_mut().item_spacing = vec2(9., 8.);
+    let needed = filter_width(ui, &v.user["filters"]) + if views { 293. } else { 0. };
     let actions = |ui: &mut Ui, v: &mut View| {
-        if mode == "journal" {
-            if tool(ui, Icon::Import, "Импорт", false).clicked() {
-                v.action = Action::Import;
-            }
-            if tool(ui, Icon::Export, "Экспорт", false).clicked() {
-                v.action = Action::Export;
-            }
-        } else {
-            filter_button(ui, v);
-            if views {
-                let modes = ["fish", "spots", "map"];
-                let current = modes.iter().position(|&key| page.mode == key);
-                let width = ui.available_width().min(284.);
-                if let Some(i) = segments(ui, &["По рыбе", "По точкам", "Карта"], current, width)
-                    && Some(i) != current
-                {
-                    v.action = Action::Mode(modes[i]);
-                }
+        filter_button(ui, v);
+        if views {
+            let modes = ["fish", "spots", "map"];
+            let current = modes.iter().position(|&key| page.mode == key);
+            let width = ui.available_width().min(284.);
+            if let Some(i) = segments(ui, &["По рыбе", "По точкам", "Карта"], current, width)
+                && Some(i) != current
+            {
+                v.action = Action::Mode(modes[i]);
             }
         }
     };
-    ui.spacing_mut().interact_size.y = 38.;
-    ui.spacing_mut().item_spacing = vec2(9., 8.);
     let rtl = egui::Layout::right_to_left(egui::Align::Center);
     let mut wrap = false;
     ui.horizontal_wrapped(|ui| {
-        if available {
+        if available && !matches!(mode, "cafe" | "journal") {
             back = back_button(ui, "Назад")
                 .on_hover_text("На шаг назад  ·  Alt + ←")
                 .clicked();
         }
-        if mode == "cafe" && root {
-            waters::picker(ui, v);
-        } else if !page.water.is_empty() {
+        if !page.water.is_empty() {
             if tool(ui, Icon::Grid, "Все водоёмы", false).clicked() {
                 v.action = Action::Water(String::new());
             }
@@ -540,46 +583,42 @@ impl Chrome {
         self.draft = None;
         true
     }
-    pub fn top(
+    pub fn top<'a>(
         &mut self,
         ctx: &Context,
-        v: &mut View,
+        v: &mut View<'a>,
         page: &Page,
         available: bool,
         ready: bool,
-    ) -> bool {
-        let mut go_back = false;
+    ) -> cafe::Orders<'a> {
         let width = ctx.screen_rect().width();
         let compact = width < 1050.;
         let small = width < 960.;
-        let wide = width >= 1400.;
         let root = matches!(page.screen, Screen::Root);
         let mode = page.tab.as_str();
         let waters = root && page.water.is_empty() && matches!(mode, "spots" | "builds");
         let c = appearance::palette(s(&v.theme["panels"]));
         let show_search = root || matches!(page.screen, Screen::Fish(..));
+        let section = root && matches!(mode, "cafe" | "journal");
+        let wide = width >= if section { 1540. } else { 1400. };
+        let gap = if wide || (!section && width >= 1250.) {
+            14.
+        } else {
+            8.
+        };
+        let mut inline = false;
+        let mut pair_tabs = false;
+        let margin = egui::Margin::symmetric(
+            if width < 920. { 12 } else { 22 },
+            if small { 7 } else { 11 },
+        );
         egui::TopBottomPanel::top("navigation")
-            .frame(
-                Frame::new()
-                    .fill(c.panel)
-                    .inner_margin(egui::Margin::symmetric(
-                        if width < 920. { 12 } else { 22 },
-                        if small { 7 } else { 11 },
-                    )),
-            )
+            .frame(Frame::new().fill(c.panel).inner_margin(margin))
             .show(ctx, |ui| {
-                let header = egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    vec2(width, if small { 58. } else { 66. }),
-                );
-                gradient(
-                    ui,
-                    header,
-                    c.raised.gamma_multiply(0.42),
-                    c.bg.gamma_multiply(0.36),
-                );
-                ui.spacing_mut().item_spacing = vec2(if width >= 1250. { 14. } else { 8. }, 7.);
+                let background = ui.painter().add(egui::Shape::Noop);
+                ui.spacing_mut().item_spacing = vec2(gap, 7.);
                 ui.spacing_mut().interact_size.y = 44.;
+                let inner_width = ui.available_width();
                 ui.horizontal(|ui| {
                     brand(ui);
                     if !small {
@@ -616,16 +655,51 @@ impl Chrome {
                             v.action = Action::Refresh;
                         }
                         clocks(ui, v.now);
-                        if !compact && show_search {
+                        if section {
+                            let actions = actions_width(ui, v, page) + gap;
+                            if small {
+                                pair_tabs = ui.available_width() >= MIN_SEARCH
+                                    && inner_width >= 308. + actions;
+                                if pair_tabs {
+                                    search(ui, &mut v.user["filters"], mode, ui.available_width());
+                                }
+                            } else if ui.available_width() >= actions + MIN_SEARCH {
+                                section_search(ui, v, page);
+                                inline = true;
+                            }
+                        } else if !compact && show_search {
                             search(ui, &mut v.user["filters"], mode, ui.available_width());
                         }
                     });
                 });
                 ui.spacing_mut().interact_size.y = 38.;
-                if small {
+                if pair_tabs {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            section_actions(ui, v, page);
+                            tabs(ui, v, mode, true);
+                        });
+                    });
+                    inline = true;
+                } else if small {
                     ui.horizontal(|ui| tabs(ui, v, mode, true));
                 }
-                if compact && show_search {
+                if section && !inline {
+                    ui.spacing_mut().item_spacing.x = 9.;
+                    let rtl = egui::Layout::right_to_left(egui::Align::Center);
+                    let min = actions_width(ui, v, page) + ui.spacing().item_spacing.x + MIN_SEARCH;
+                    if ui.available_width() >= min {
+                        ui.horizontal(|ui| ui.with_layout(rtl, |ui| section_search(ui, v, page)));
+                    } else {
+                        ui.horizontal(|ui| {
+                            search(ui, &mut v.user["filters"], mode, ui.available_width())
+                        });
+                        let w = actions_width(ui, v, page);
+                        ui.allocate_ui_with_layout(vec2(w, 38.), rtl, |ui| {
+                            section_actions(ui, v, page)
+                        });
+                    }
+                } else if !section && compact && show_search {
                     ui.horizontal(|ui| {
                         let refresh = small && mode == "spots";
                         let w = ui.available_width() - if refresh { 148. } else { 0. };
@@ -635,12 +709,26 @@ impl Chrome {
                         }
                     });
                 }
-                if !waters {
-                    ui.add_space(if small { 2. } else { 10. });
-                    go_back = navigation(ui, v, page, available);
+                if !waters && !section && navigation(ui, v, page, available) {
+                    v.action = Action::Back;
                 }
-            });
-        go_back
+                let orders = if root && mode == "cafe" {
+                    cafe::header(ui, v)
+                } else {
+                    cafe::Orders::default()
+                };
+                // Переносы уже известны. Рисуем один фон по всей высоте шапки.
+                ui.painter().set(
+                    background,
+                    appearance::gradient_mesh(
+                        ui.min_rect() + margin,
+                        c.raised.gamma_multiply(0.42),
+                        c.bg.gamma_multiply(0.36),
+                    ),
+                );
+                orders
+            })
+            .inner
     }
     pub fn dialog(
         &mut self,

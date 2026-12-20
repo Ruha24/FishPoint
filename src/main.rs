@@ -7,6 +7,7 @@ mod profile;
 mod sync;
 mod ui;
 mod update;
+mod winrt;
 
 use anyhow::{Context, Result};
 use std::{

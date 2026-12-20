@@ -129,6 +129,19 @@ pub(super) fn filter(ui: &mut Ui, label: &str, active: bool) -> (Response, bool)
     tool_with_reset(ui, Icon::Filters, label, active, active)
 }
 
+const TOOL_PADDING: f32 = 49.;
+const RESET_WIDTH: f32 = 34.;
+
+pub(super) fn tool_width(ui: &Ui, label: &str, reset: bool) -> f32 {
+    ui.painter()
+        .layout_no_wrap(label.into(), bold(ui, 14.5), colors(ui).text)
+        .size()
+        .x
+        .ceil()
+        + TOOL_PADDING
+        + if reset { RESET_WIDTH } else { 0. }
+}
+
 fn tool_with_reset(
     ui: &mut Ui,
     glyph: Icon,
@@ -142,9 +155,9 @@ fn tool_with_reset(
         bold(ui, 14.5),
         if active { c.accent } else { c.text },
     );
-    let body = text.size().x.ceil() + 49.;
+    let body = text.size().x.ceil() + TOOL_PADDING;
     let (r, group) = ui.allocate_exact_size(
-        vec2(body + if reset { 34. } else { 0. }, 36.),
+        vec2(body + if reset { RESET_WIDTH } else { 0. }, 36.),
         Sense::hover(),
     );
     let resp = ui

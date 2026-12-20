@@ -8,6 +8,11 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, path::Path, sync::LazyLock};
 
 mod attachment;
+mod catalog;
+mod clipboard;
+mod search;
+mod setup;
+use setup::Setup;
 
 const BITES: [&str; 6] = [
     "Не отмечен",
@@ -72,7 +77,7 @@ fn valid_row(row: &Value) -> Option<Value> {
         }
         let count = positive(&fish["count"])?;
         let bait = trimmed(&fish["bait"], 120);
-        let item = if fish["trophy"] == true {
+        let mut item = if fish["trophy"] == true {
             if !fish["weight"].is_null() && fish["weight"].as_f64()? <= 0.0 {
                 return None;
             }
@@ -84,6 +89,7 @@ fn valid_row(row: &Value) -> Option<Value> {
         } else {
             json!({"fish":name, "bait":bait, "count":count})
         };
+        Setup::from_row(fish).write(&mut item);
         catches.push(item);
     }
     let bite = text(&row["bite"]);
@@ -95,16 +101,14 @@ fn valid_row(row: &Value) -> Option<Value> {
     let silver = row["silver"].is_number().then_some(&row["silver"]);
     let mut result = json!({"id":id, "water":water, "ts":ts, "date":date, "minutes":minutes, "silver":silver,
         "bite":bite, "catches":catches, "note":trimmed(&row["note"],2000)});
-    if let Some(photo) = photo_id(row) {
-        result["photo"] = json!(photo);
+    let photos = journal_photos::ids(row).ok()?;
+    if let Some(cover) = photos.first() {
+        result["photo"] = json!(cover);
+        if photos.len() > 1 {
+            result["photos"] = json!(photos);
+        }
     }
     Some(result)
-}
-
-fn photo_id(row: &Value) -> Option<&str> {
-    row["photo"]
-        .as_str()
-        .filter(|id| journal_photos::valid_id(id))
 }
 
 /// При повторном импорте одного файла записи не дублируются.
@@ -233,6 +237,7 @@ struct Catch {
     fish: String,
     count: String,
     bait: String,
+    setup: Setup,
     trophy: bool,
     coord: String,
     weight: String,
@@ -253,12 +258,10 @@ impl Catch {
         if fish.is_empty() {
             return Err("Укажите вид рыбы в каждой строке");
         }
-        if self.trophy {
+        let mut item = if self.trophy {
             let weight = decimal(&self.weight, true)?;
             let coord = coord(&self.coord).ok_or("Введите координаты трофея, например 60:112")?;
-            Ok(
-                json!({"fish":fish,"count":1,"bait":bait,"trophy":true,"coord":coord,"weight":weight}),
-            )
+            json!({"fish":fish,"count":1,"bait":bait,"trophy":true,"coord":coord,"weight":weight})
         } else {
             let count = self
                 .count
@@ -267,8 +270,10 @@ impl Catch {
                 .ok()
                 .filter(|n| *n > 0)
                 .ok_or("Количество рыбы должно быть целым числом больше нуля")?;
-            Ok(json!({"fish":fish,"count":count,"bait":bait}))
-        }
+            json!({"fish":fish,"count":count,"bait":bait})
+        };
+        self.setup.write(&mut item);
+        Ok(item)
     }
 }
 
@@ -281,7 +286,7 @@ struct Draft {
     minutes: String,
     silver: String,
     note: String,
-    photo: String,
+    photos: Vec<String>,
     catches: Vec<Catch>,
 }
 
@@ -308,12 +313,13 @@ impl Draft {
             minutes: positive(&old["minutes"]).unwrap_or(60).to_string(),
             silver: number(&old["silver"]),
             note: text(&old["note"]).to_owned(),
-            photo: photo_id(old).unwrap_or_default().into(),
+            photos: journal_photos::ids(old).unwrap_or_default(),
             catches: arr(&old["catches"])
                 .iter()
                 .map(|c| Catch {
                     fish: text(&c["fish"]).to_owned(),
                     bait: text(&c["bait"]).to_owned(),
+                    setup: Setup::from_row(c),
                     trophy: c["trophy"] == true,
                     coord: text(&c["coord"]).to_owned(),
                     weight: number(&c["weight"]),
@@ -358,7 +364,7 @@ impl Draft {
         };
         valid_row(
             &json!({"id":id,"ts":now.timestamp_millis(),"water":self.water,"date":date.to_string(),
-            "minutes":minutes,"silver":silver,"bite":self.bite,"note":self.note,"photo":self.photo,"catches":catches}),
+            "minutes":minutes,"silver":silver,"bite":self.bite,"note":self.note,"photos":self.photos,"catches":catches}),
         )
         .ok_or("Проверьте значения полей")
     }
@@ -386,17 +392,18 @@ fn matches(row: &Value, name: &str, terms: &[&str]) -> bool {
     }
     let date = text(&row["date"]);
     let display = display_date(date);
+    let mut gear = Vec::new();
     let mut fields = vec![name, date, &display, text(&row["bite"]), text(&row["note"])];
     for item in arr(&row["catches"]) {
-        fields.extend([
-            text(&item["fish"]),
-            text(&item["bait"]),
-            text(&item["coord"]),
-        ]);
+        fields.extend([text(&item["fish"]), text(&item["coord"])]);
+        let setup = Setup::from_row(item);
+        gear.push(setup.summary(text(&item["bait"])));
+        gear.extend(setup.components());
         if item["trophy"] == true {
             fields.push("трофей");
         }
     }
+    fields.extend(gear.iter().map(String::as_str));
     let haystack = norm(&fields.join(" "));
     terms.iter().all(|term| haystack.contains(term))
 }
@@ -462,38 +469,26 @@ fn catch_fields(ui: &mut Ui, item: &mut Catch, species: &[String]) -> bool {
         } else {
             ui.strong("Рыба");
         }
-        let needle = norm(item.fish.trim());
-        ComboBox::from_id_salt("species")
-            .width(134.0)
-            .selected_text("Выбрать вид")
-            .show_ui(ui, |ui| {
-                for name in species.iter().filter(|s| norm(s).contains(&needle)) {
-                    if ui.selectable_label(*name == item.fish, name).clicked() {
-                        item.fish.clone_from(name);
-                    }
-                }
-                if !needle.is_empty() && ui.button("Сбросить вид").clicked() {
-                    item.fish.clear();
-                }
-            });
         remove = ui.small_button("Убрать").clicked();
     });
-    ui.columns(2, |cols| {
-        field(&mut cols[0], "Вид рыбы", &mut item.fish, "Название", 100);
-        field(
-            &mut cols[1],
-            "Наживка",
-            &mut item.bait,
-            "Например, червь",
-            120,
-        );
+    let wide = item.trophy && ui.available_width() >= 555.;
+    ui.columns(if wide { 3 } else { 2 }, |cols| {
+        let muted = colors(&cols[0]).muted;
+        cols[0].colored_label(muted, RichText::new("Вид рыбы").small());
+        search::input(&mut cols[0], &mut item.fish, "Поиск рыбы", species, 100);
         if item.trophy {
-            field(&mut cols[0], "Вес, кг", &mut item.weight, "4,250", 10);
-            field(&mut cols[1], "Точка", &mut item.coord, "60:112", 12);
+            field(&mut cols[1], "Вес, кг", &mut item.weight, "4,250", 10);
+            if wide {
+                field(&mut cols[2], "Точка", &mut item.coord, "60:112", 12);
+            }
         } else {
-            field(&mut cols[0], "Количество, шт.", &mut item.count, "1", 15);
+            field(&mut cols[1], "Количество, шт.", &mut item.count, "1", 15);
         }
     });
+    if item.trophy && !wide {
+        field(ui, "Точка", &mut item.coord, "60:112", 12);
+    }
+    item.setup.show(ui, &mut item.bait);
     remove
 }
 
@@ -706,7 +701,7 @@ fn entry(
         if t.count > 0 {
             ui.separator();
         }
-        for item in arr(&trip["catches"]) {
+        for (i, item) in arr(&trip["catches"]).iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
                 let trophy = item["trophy"] == true;
                 if trophy {
@@ -730,26 +725,32 @@ fn entry(
                 } else {
                     ui.label(format!("× {}", item["count"]));
                 }
-                let bait = text(&item["bait"]);
-                if !bait.is_empty() {
-                    ui.colored_label(colors(ui).muted, bait);
-                }
             });
+            let setup = Setup::from_row(item);
+            let summary = setup.summary(text(&item["bait"]));
+            if !summary.is_empty() {
+                ui.add(egui::Label::new(RichText::new(summary).color(colors(ui).muted)).wrap());
+            }
+            let parts = setup.components();
+            if !parts.is_empty() {
+                egui::CollapsingHeader::new(format!("Компоненты снасти · {}", parts.len()))
+                    .id_salt((text(&trip["id"]), i))
+                    .show(ui, |ui| {
+                        for label in parts {
+                            ui.add(egui::Label::new(label).wrap());
+                        }
+                    });
+            }
         }
         let note = text(&trip["note"]);
         if !note.is_empty() {
             ui.separator();
             ui.label(note);
         }
-        if let Some(id) = photo_id(trip) {
-            let width = ui.available_width();
-            attachment::preview(
-                ui,
-                images,
-                id,
-                action,
-                egui::vec2(width, (width * 0.56).clamp(142., 260.)),
-            );
+        if let Ok(ids) = journal_photos::ids(trip) {
+            ui.push_id(text(&trip["id"]), |ui| {
+                attachment::album(ui, images, &ids, action)
+            });
         }
         ui.horizontal_wrapped(|ui| {
             edit = ui.button("Изменить").clicked();
@@ -807,6 +808,9 @@ impl Journal {
         let Some(editor) = &mut self.editor else {
             return false;
         };
+        if editor.attachment.close_picker() {
+            return true;
+        }
         if editor.draft == editor.original {
             self.editor = None;
         } else {
@@ -827,7 +831,7 @@ impl Journal {
                     ui.set_width(width.min(420.0));
                     ui.heading("Удалить запись?");
                     ui.label(format!(
-                        "Рыбалка за {date} будет удалена вместе с уловом, трофеями и прикреплённым фото."
+                        "Рыбалка за {date} будет удалена вместе с уловом, трофеями и прикреплёнными фото."
                     ));
                     ui.horizontal_wrapped(|ui| {
                         cancel = ui.button("Отмена").clicked();
@@ -851,6 +855,12 @@ impl Journal {
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
+        if editor
+            .attachment
+            .show_picker(ui, v.images, &mut editor.draft.photos)
+        {
+            return;
+        }
         let mut save = false;
         let mut cancel = false;
         let mut discard = false;
@@ -870,7 +880,7 @@ impl Journal {
                         .show(ui, |ui| {
                             let list = waters(&v.db.waters, arr(&v.user["journal"]));
                             form(ui, &mut editor.draft, &list, &editor.species);
-                            editor.attachment.show(ui, v, &mut editor.draft.photo);
+                            editor.attachment.show(ui, v, &mut editor.draft.photos);
                         });
                 });
                 ui.separator();
@@ -916,7 +926,7 @@ impl Journal {
                     Some("Не удалось прочитать журнал. Экспортируйте данные и проверьте файл.");
                 return;
             };
-            if !editor.attachment.save(dir, &editor.draft.photo) {
+            if !editor.attachment.save(dir, &editor.draft.photos) {
                 return;
             }
             if let Some(old) = rows.iter_mut().find(|r| r["id"] == row["id"]) {
@@ -1085,6 +1095,25 @@ mod tests {
         ));
         assert!(!matches(&row, "Янтарное", &["карп"]));
         assert_eq!(waters(&[], &[row]), vec![("amber", "amber")]);
+    }
+
+    #[test]
+    fn separate_setups_survive_import_and_are_searchable() {
+        let mut row = sample();
+        row["catches"][0]["setup"] = json!({"first":"bait","second":"pellet","bait2":"Криль 25","dip":"Пикантный лосось","parts":{"rod":"Westhill Wingate","clip":"25"}});
+        row["catches"][1]["setup"] =
+            json!({"rig":"Живцовая","mount":"Живец","parts":{"hook":"S1","sinker":"70 г"}});
+        let mut imported = Value::Null;
+        assert_eq!(merge(&mut imported, &json!([row])), 1);
+        let draft = Draft::new("", Some(&imported[0]));
+        let saved = draft.read().unwrap();
+        assert_eq!(saved["catches"], imported[0]["catches"]);
+        assert!(matches(
+            &saved,
+            "Янтарное",
+            &["пеллетс", "криль", "пикантный", "wingate", "живцовая", "s1"]
+        ));
+        assert!(saved["catches"][2].get("setup").is_none());
     }
 
     #[test]

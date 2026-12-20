@@ -205,7 +205,7 @@ impl Pool {
 
 pub(super) struct Images {
     dir: PathBuf,
-    draft: Option<(String, Weak<Vec<u8>>)>,
+    drafts: HashMap<String, Weak<Vec<u8>>>,
     photos: Pool,
     cached: HashSet<String>,
     assets: Pool,
@@ -227,7 +227,7 @@ impl Images {
         };
         Self {
             dir: PathBuf::new(),
-            draft: None,
+            drafts: HashMap::new(),
             photos: empty(),
             assets: empty(),
             bundled: empty(),
@@ -248,7 +248,7 @@ impl Images {
             .collect();
         Self {
             dir: dir.to_owned(),
-            draft: None,
+            drafts: HashMap::new(),
             photos: Pool::new(4, tx.clone(), &photos, &assets),
             cached,
             assets: Pool::new(2, tx.clone(), &photos, &assets),
@@ -263,7 +263,8 @@ impl Images {
 
     pub fn stage_photo(&mut self, id: &str, data: &Arc<Vec<u8>>) {
         self.failed.remove(&format!("/journal/{id}"));
-        self.draft = Some((id.into(), Arc::downgrade(data)));
+        self.drafts.retain(|_, data| data.strong_count() > 0);
+        self.drafts.insert(id.into(), Arc::downgrade(data));
     }
 
     fn pool(&mut self, key: &str) -> &mut Pool {
@@ -366,10 +367,9 @@ impl Images {
             return None;
         } else {
             let journal = key.strip_prefix("/journal/").map(|id| {
-                self.draft
-                    .as_ref()
-                    .filter(|(hash, _)| hash == id)
-                    .and_then(|(_, data)| data.upgrade())
+                self.drafts
+                    .get(id)
+                    .and_then(Weak::upgrade)
                     .map(JournalSource::Draft)
                     .unwrap_or_else(|| JournalSource::Saved(self.dir.clone()))
             });

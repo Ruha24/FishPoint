@@ -1,7 +1,7 @@
 //! Оригиналы из журнала хранятся отдельно от профиля и сетевого кэша.
 //! Из JSON берём только SHA-256. Имена каталогов и файлов задаёт приложение.
 use anyhow::{Context, Result, ensure};
-use image::{ImageFormat, ImageReader, Limits};
+use image::{ImageDecoder, ImageFormat, ImageReader, Limits};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -37,6 +37,10 @@ fn format(bytes: &[u8]) -> Result<(ImageFormat, &'static str)> {
 }
 
 pub fn validate(bytes: &[u8]) -> Result<()> {
+    decode(bytes).map(drop)
+}
+
+pub fn decode(bytes: &[u8]) -> Result<image::DynamicImage> {
     ensure!(bytes.len() <= MAX_BYTES, "Фото больше 32 МиБ");
     let (format, _) = format(bytes)?;
     let reader = || {
@@ -55,8 +59,14 @@ pub fn validate(bytes: &[u8]) -> Result<()> {
         (1..=32_000_000).contains(&(u64::from(w) * u64::from(h))),
         "Допустимы фото до 32 Мп"
     );
-    reader().decode().context("Не удалось открыть фото")?;
-    Ok(())
+    let mut decoder = reader().into_decoder().context("Не удалось открыть фото")?;
+    let orientation = decoder.orientation().ok();
+    let mut image =
+        image::DynamicImage::from_decoder(decoder).context("Не удалось открыть фото")?;
+    if let Some(orientation) = orientation {
+        image.apply_orientation(orientation);
+    }
+    Ok(image)
 }
 
 fn metadata(path: &Path) -> Result<fs::Metadata> {
@@ -144,16 +154,36 @@ pub fn store_validated(dir: &Path, bytes: &[u8]) -> Result<String> {
     Ok(key)
 }
 
+/// Старые версии сохраняли только обложку в photo.
+pub fn ids(row: &Value) -> Result<Vec<String>> {
+    let extra = match &row["photos"] {
+        Value::Null => &[][..],
+        Value::Array(values) => values.as_slice(),
+        _ => anyhow::bail!("Некорректный список фото"),
+    };
+    let mut seen = BTreeSet::new();
+    let mut ids = Vec::new();
+    for photo in row
+        .get("photo")
+        .filter(|p| !p.is_null())
+        .into_iter()
+        .chain(extra)
+    {
+        let key = photo
+            .as_str()
+            .filter(|s| valid_id(s))
+            .context("Некорректный код фото")?;
+        if seen.insert(key) {
+            ids.push(key.to_owned());
+        }
+    }
+    Ok(ids)
+}
+
 fn keys(user: &Value) -> Result<BTreeSet<String>> {
     let mut photos = BTreeSet::new();
     for row in user["journal"].as_array().into_iter().flatten() {
-        if !row["photo"].is_null() {
-            let key = row["photo"]
-                .as_str()
-                .filter(|s| valid_id(s))
-                .context("Некорректный код фото")?;
-            photos.insert(key.into());
-        }
+        photos.extend(ids(row)?);
     }
     Ok(photos)
 }
@@ -314,6 +344,8 @@ mod tests {
             fs::write(&path, json!({"journal":[{"photo":bad}]}).to_string())?;
             assert!(import(b.path(), &path).is_err());
         }
+        assert!(ids(&json!({"photo":"a".repeat(64),"photos":["../bad"]})).is_err());
+        assert!(ids(&json!({"photos":"bad"})).is_err());
         fs::write(&path, vec![b' '; crate::profile::LIMIT + 1])?;
         assert!(import(b.path(), &path).is_err());
         assert!(store(a.path(), b"GIF89a").is_err());
@@ -346,6 +378,11 @@ mod tests {
             .open(&photo)?
             .set_modified(std::time::SystemTime::now() - Duration::from_secs(90_000))?;
         cleanup(dir, &user);
+        assert!(photo.exists());
+        cleanup(
+            dir,
+            &json!({"journal":[{"photo":"a".repeat(64),"photos":["a".repeat(64),key]}]}),
+        );
         assert!(photo.exists());
         let backup = dir.join("backup/user-2026-01-19.json");
         crate::atomic_write(&backup, &serde_json::to_vec(&user)?)?;

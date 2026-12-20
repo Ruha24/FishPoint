@@ -24,6 +24,14 @@ pub use rig::best_rig;
 use rig::{Part, Source};
 use shop::{SHOP, money};
 
+pub(super) fn component_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SHOP.groups.iter().flat_map(|(kind, indices)| {
+        indices
+            .iter()
+            .map(move |&i| (kind.as_str(), SHOP.items[i].name.as_str()))
+    })
+}
+
 fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default().trim()
 }
@@ -168,9 +176,76 @@ impl Builds {
         self.listing.tips.clone()
     }
 
-    pub fn options(&mut self, ui: &mut Ui, v: &mut View) {
+    fn source(&mut self, ui: &mut Ui, v: &mut View, width: f32) {
+        let keys = ["", "guide", "posts"];
+        let source = &mut v.user["filters"]["buildSource"];
+        let selected = keys.iter().position(|&key| key == text(source));
+        if let Some(i) = chrome::segments(ui, &["Все", "NEREST", "Игроки"], selected, width)
+        {
+            *source = keys[i].into();
+            self.facets = Default::default();
+            v.dirty = true;
+        }
+    }
+
+    fn options_row(&mut self, ui: &mut Ui, v: &mut View, waters: Option<&str>) {
+        ui.spacing_mut().interact_size.y = 38.;
+        let gap = ui.spacing().item_spacing.x;
+        let width = ui.available_width();
+        let source_width = 258.;
+        let extra = waters.map_or(0., |title| {
+            ui.painter()
+                .layout_no_wrap(title.into(), bold(ui, 19.), colors(ui).text)
+                .size()
+                .x
+                .ceil()
+                + chrome::filter_width(ui, &v.user["filters"])
+                + gap * 2.
+                + 6.
+        });
+        let source_below = width < extra + source_width;
+        let row_width = extra + source_width + gap + 440.;
+        let budget_below = width < row_width;
+        ui.set_width(width.min(row_width + gap));
+        let rtl = egui::Layout::right_to_left(egui::Align::Center);
+        ui.horizontal(|ui| {
+            if let Some(title) = waters {
+                ui.label(
+                    RichText::new(title)
+                        .font(bold(ui, 19.))
+                        .color(colors(ui).accent),
+                );
+            }
+            if !source_below {
+                let w = if waters.is_none() && budget_below {
+                    ui.available_width()
+                } else {
+                    source_width
+                };
+                self.source(ui, v, w);
+            }
+            if waters.is_some() || !budget_below {
+                ui.with_layout(rtl, |ui| {
+                    if waters.is_some() {
+                        chrome::filter_button(ui, v);
+                    }
+                    if !budget_below {
+                        v.dirty |= self.budget_controls(ui, &mut v.user["filters"], false);
+                    }
+                });
+            }
+        });
+        if source_below {
+            self.source(ui, v, ui.available_width());
+        }
         let f = &mut v.user["filters"];
-        let saved = text(&f["budget"]);
+        if budget_below {
+            ui.horizontal(|ui| v.dirty |= self.budget_controls(ui, f, true));
+        }
+    }
+
+    pub fn options(&mut self, ui: &mut Ui, v: &mut View, waters: Option<&str>) {
+        let saved = text(&v.user["filters"]["budget"]);
         if self.saved_budget.as_deref() != Some(saved) {
             self.budget = saved.replace('.', ",");
             self.saved_budget = Some(saved.into());
@@ -178,25 +253,8 @@ impl Builds {
         card(ui)
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let stacked = ui.available_width() < 710.;
-                ui.spacing_mut().interact_size.y = 38.;
-                ui.horizontal(|ui| {
-                    let keys = ["", "guide", "posts"];
-                    let selected = keys.iter().position(|&k| k == text(&f["buildSource"]));
-                    let width = if stacked { ui.available_width() } else { 258. };
-                    if let Some(i) = chrome::segments(ui, &["Все", "NEREST", "Игроки"], selected, width) {
-                        f["buildSource"] = keys[i].into();
-                        self.facets = Default::default();
-                        v.dirty = true;
-                    }
-                    if !stacked {
-                        v.dirty |= self.budget_controls(ui, f, false);
-                    }
-                });
-                if stacked {
-                    ui.horizontal(|ui| v.dirty |= self.budget_controls(ui, f, true));
-                }
+                self.options_row(ui, v, waters);
+                let f = &mut v.user["filters"];
                 if !self.budget.trim().is_empty() && index::budget(&self.budget).is_none() {
                     ui.colored_label(GOLD, "Введите сумму от 0,01");
                 }
@@ -388,7 +446,7 @@ impl Builds {
             return;
         }
         self.open = None;
-        self.options(ui, v);
+        self.options(ui, v, None);
         self.filter_bar(ui);
         self.refresh(v);
         ui.add_space(6.);

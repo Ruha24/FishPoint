@@ -1,6 +1,7 @@
 use super::*;
 use egui::{CursorIcon, Rect, Sense, StrokeKind};
 
+pub(super) const WIDTH: f32 = 238.;
 const ROW: f32 = 34.;
 
 fn row(ui: &mut Ui, title: &str, level: u64, count: usize, active: bool) -> bool {
@@ -62,7 +63,7 @@ pub(super) fn picker(ui: &mut Ui, v: &mut View) {
     } else {
         v.db.name(v.water)
     };
-    let (r, resp) = ui.allocate_exact_size(vec2(238., 36.), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(WIDTH, 36.), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     resp.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), name)

@@ -123,7 +123,12 @@ impl Window {
         loop {
             let labels = self.draw(app, vec![]);
             if !labels.iter().any(|(t, _)| t == "Проверяем фото…") {
-                assert!(labels.iter().any(|(t, _)| t == "Убрать фото"), "{labels:?}");
+                assert!(
+                    self.draw(app, vec![])
+                        .iter()
+                        .any(|(t, _)| t == "Убрать фото"),
+                    "{labels:?}"
+                );
                 return;
             }
             assert!(start.elapsed() < Duration::from_secs(8));
@@ -186,13 +191,42 @@ fn photo_in_journal_survives_restart_and_can_be_replaced_or_removed() {
         assert!(start.elapsed() < Duration::from_secs(10), "{labels:?}");
         thread::sleep(Duration::from_millis(20));
     }
-    assert!(matches!(&app.page.screen, Screen::JournalPhoto(name) if name==&key));
+    assert!(
+        matches!(&app.page.screen, Screen::JournalPhoto(names,0) if names==std::slice::from_ref(&key))
+    );
     w.click(&mut app, "Закрыть");
     w.click(&mut app, "Изменить");
     w.draw(&mut app, vec![]);
     let second = crate::web("waterbodies/kuori.webp").unwrap();
     fs::write(&file, second).unwrap();
     w.drop_journal_file(&mut app, file.clone());
+    w.click(&mut app, "Сохранить");
+    let second_key = crate::journal_photos::id(second);
+    assert_eq!(
+        app.model.user["journal"][0]["photos"],
+        json!([first, second_key])
+    );
+    w.draw(&mut app, vec![]);
+    let labels = w.draw(&mut app, vec![]);
+    let edit = labels.iter().find(|(t, _)| t == "Изменить").unwrap().1;
+    w.click_at(&mut app, egui::pos2(950., edit.top() - 98.));
+    assert!(
+        matches!(&app.page.screen,Screen::JournalPhoto(keys,1) if keys==&[key,format!("/journal/{second_key}")])
+    );
+    w.click(&mut app, "←");
+    assert!(matches!(&app.page.screen, Screen::JournalPhoto(_, 0)));
+    w.click(&mut app, "Закрыть");
+    let export = dir.path().join("test.json");
+    crate::journal_photos::export(dir.path(), &export, &app.model.user).unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let imported = crate::journal_photos::import(target.path(), &export).unwrap();
+    assert_eq!(imported["journal"], app.model.user["journal"]);
+    assert_eq!(
+        crate::journal_photos::read(target.path(), &second_key).unwrap(),
+        second
+    );
+    w.click(&mut app, "Изменить");
+    w.click(&mut app, "Убрать фото");
     w.click(&mut app, "Сохранить");
     let user = &app.model.user;
     assert_eq!(
@@ -265,6 +299,9 @@ fn navigation_and_database_time_are_unambiguous() {
     ] {
         app.navigate(Action::Tab(tab));
         let labels = win.draw(&mut app, vec![]);
+        if matches!(tab, "cafe" | "journal") {
+            assert!(!labels.iter().any(|(t, _)| t == "Назад"), "{tab}");
+        }
         for key in ["База точек", "20.12 08:30"] {
             assert_eq!(labels.iter().any(|(t, _)| t == key), visible, "{tab} {key}");
         }
@@ -275,8 +312,117 @@ fn navigation_and_database_time_are_unambiguous() {
 }
 
 #[test]
+fn wide_headers_stay_compact_at_different_heights() {
+    let (_dir, mut app) = fixture();
+    app.model.cafe = json!({"groups":[
+        {"name":"оз. Янтарное","orders":[{"fish":"Щука","price":"25","expires":4102444800000_i64}]}
+    ]});
+    for (width, height, dpi, scene) in [
+        (1366., 720., 1.25, "north"),
+        (1904., 1020., 1., "dawn"),
+        (1904., 1440., 2., "classic"),
+        (1920., 1440., 1.5, "north"),
+    ] {
+        app.model.user["theme"]["scene"] = json!(scene);
+        let win = Window::new(width, height, dpi);
+        for (tab, keys, row) in [
+            ("cafe", &["Все водоёмы", "Фильтры"][..], 33.),
+            ("journal", &["Экспорт", "Импорт"], 33.),
+            (
+                "builds",
+                &[
+                    "Все",
+                    "NEREST",
+                    "Игроки",
+                    "Бюджет до",
+                    "Применить",
+                    "Фильтры",
+                ],
+                106.,
+            ),
+            ("spots", &["Избранное", "Фильтры"], 106.),
+        ] {
+            app.navigate(Action::Tab(tab));
+            win.draw(&mut app, vec![]);
+            let labels = win.draw(&mut app, vec![]);
+            let center = |key: &str| {
+                labels
+                    .iter()
+                    .find(|(t, _)| t == key)
+                    .unwrap_or_else(|| panic!("{key} {labels:?}"))
+                    .1
+                    .center()
+                    .y
+            };
+            for key in keys {
+                let y = center(key);
+                assert!((y - row).abs() < 4., "{width} {height} {tab} {key} {y}");
+            }
+            if tab == "builds" {
+                let players = labels.iter().find(|(t, _)| t == "Игроки").unwrap().1;
+                let budget = labels.iter().find(|(t, _)| t == "Бюджет до").unwrap().1;
+                assert!((0.0..80.0).contains(&(budget.left() - players.right())));
+            }
+            if tab == "cafe" {
+                assert!((center("Заказы кафе") - center("Действующих заказов · 1")).abs() < 4.);
+            }
+        }
+    }
+}
+
+#[test]
+fn cafe_toolbar_stays_inside_header_and_sorts_orders() {
+    for (width, dpi) in [(500., 1.5), (768., 1.25), (1904., 1.)] {
+        let (_dir, mut app) = fixture();
+        let now = chrono::Utc::now().timestamp_millis();
+        app.model.cafe = json!({
+            "sharedAt": now, "refreshAt": now + 3_600_000,
+            "groups":[{"name":"оз. Янтарное","orders":[
+                {"fish":"Линь","price":"25","expires":now + 600_000},
+                {"fish":"Щука","price":"10","expires":now + 900_000}
+            ]}]
+        });
+        let win = Window::new(width, 800., dpi);
+        win.click(&mut app, "Кафе");
+        win.draw(&mut app, vec![]);
+        let labels = win.draw(&mut app, vec![]);
+        let header =
+            egui::containers::panel::PanelState::load(&win.ctx, egui::Id::new("navigation"))
+                .unwrap()
+                .rect;
+        for key in [
+            "FishPoint",
+            "Заказы кафе",
+            "По награде",
+            "Действующих заказов · 2",
+            "До сбора",
+        ] {
+            assert!(
+                labels
+                    .iter()
+                    .any(|(t, r)| t.starts_with(key) && header.contains_rect(*r)),
+                "{width} {key} {header:?} {labels:?}"
+            );
+        }
+        assert!(
+            labels
+                .iter()
+                .any(|(t, r)| t == "оз. Янтарное" && r.top() > header.bottom())
+        );
+        win.click(&mut app, "По награде ↑");
+        win.click(&mut app, "Сначала срочные");
+        assert_eq!(app.model.user["filters"]["cafeSort"], "time");
+        let labels = win.draw(&mut app, vec![]);
+        let position = |name| labels.iter().find(|(t, _)| t == name).unwrap().1.min;
+        let first = position("Линь");
+        let next = position("Щука");
+        assert!(first.y < next.y || first.x < next.x);
+    }
+}
+
+#[test]
 fn cafe_picker_aligns_counts_and_selects_waters() {
-    for (width, height, dpi) in [(500., 480., 1.5), (1440., 920., 1.)] {
+    for (width, height, dpi) in [(500., 480., 1.5), (768., 560., 1.25), (1440., 920., 1.)] {
         let (_dir, mut app) = fixture();
         app.model.cafe = json!({"groups":[
             {"name":"оз. Янтарное","orders":[{"fish":"Щука","price":"25","expires":4102444800000_i64},{"fish":"Линь","price":"10","expires":1}]},
@@ -375,7 +521,15 @@ fn shared_navigation_fits_long_names_and_active_filters() {
                     ) || t.starts_with("Фильтры")
                 })
                 .collect::<Vec<_>>();
-            assert!(nav.len() >= 3, "{tab} {nav:?}");
+            assert_eq!(
+                nav.iter().any(|(t, _)| t == "Назад"),
+                matches!(tab, "spots" | "builds"),
+                "{tab} {nav:?}"
+            );
+            assert!(
+                nav.len() >= if tab == "cafe" { 2 } else { 3 },
+                "{tab} {nav:?}"
+            );
             for (i, (a, r)) in nav.iter().enumerate() {
                 for (b, t) in &nav[i + 1..] {
                     assert!(!r.intersects(*t), "{width} {tab} {a} {r:?} / {b} {t:?}");
@@ -668,4 +822,287 @@ fn search_and_feed_copy_do_not_navigate() {
             .as_ref()
             .is_some_and(|(text, _)| text.contains("57:116"))
     );
+}
+
+#[test]
+fn journal_search_mount_and_dip_roundtrip() {
+    let (_dir, mut app) = fixture();
+    let w = Window::new(1360., 1100., 1.25);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    w.click(&mut app, "+ Трофей");
+    w.click(&mut app, "Поиск рыбы");
+    w.draw(&mut app, vec![Event::Text("кволь".into())]);
+    w.click(&mut app, "Линь Квольсдорфский");
+    w.click(&mut app, "Свободный выбор");
+    w.click(&mut app, "Классическая волосяная");
+    w.click(&mut app, "Тонущий бойл");
+    w.click(&mut app, "Пеллетс + Тонущий бойл");
+    for (field, query, label) in [
+        (
+            "Найти или вписать",
+            "криль 25",
+            "Пресноводный криль 25 · Old Pal",
+        ),
+        ("Вторая наживка", "лосось 20", "Лосось 20 · Old Pal"),
+        ("Без дипа", "пикант", "Пикантный лосось · Mad Mayers"),
+    ] {
+        w.click(&mut app, field);
+        w.draw(&mut app, vec![Event::Text(query.into())]);
+        w.click(&mut app, label);
+    }
+    w.click(&mut app, "Сохранить");
+    app.model.save().unwrap();
+    let row = &app.model.user["journal"][0];
+    let catch = &row["catches"][0];
+    assert_eq!(catch["fish"], "Линь Квольсдорфский");
+    assert_eq!(catch["bait"], "Пресноводный криль 25 · Old Pal");
+    assert_eq!(catch["setup"]["bait2"], "Лосось 20 · Old Pal");
+    assert_eq!(catch["setup"]["dip"], "Пикантный лосось · Mad Mayers");
+    let old = row.clone();
+    let mut imported = json!([]);
+    assert_eq!(journal::merge(&mut imported, &app.model.user["journal"]), 1);
+    assert_eq!(imported[0], old);
+    w.click(&mut app, "Изменить");
+    w.click(&mut app, "Сохранить");
+    assert_eq!(old["catches"], app.model.user["journal"][0]["catches"]);
+}
+
+#[test]
+fn journal_arrow_accepts_typing_and_custom_species() {
+    let (_dir, mut app) = fixture();
+    let w = Window::new(1100., 1010., 1.);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    w.click(&mut app, "+ Рыба");
+    w.click(&mut app, "▼");
+    w.draw(&mut app, vec![Event::Text("КВОЛЬ".into())]);
+    w.click(&mut app, "Линь Квольсдорфский");
+    w.click(&mut app, "▼");
+    w.draw(&mut app, vec![Event::Text("Мой новый вид".into())]);
+    w.click(&mut app, "Сохранить");
+    assert_eq!(
+        app.model.user["journal"][0]["catches"][0]["fish"],
+        "Мой новый вид"
+    );
+}
+
+#[test]
+fn journal_drop_batch_uses_all_drafts_before_save() {
+    let (dir, mut app) = fixture();
+    app.images = Images::new(
+        app.model.photos.clone(),
+        Arc::new(Assets::new(dir.path()).unwrap()),
+        dir.path(),
+    );
+    let w = Window::new(1120., 995., 1.);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    w.draw(&mut app, vec![]);
+    let mut keys = Vec::new();
+    let files = ["amber", "kuori", "ladoga", "amber"].map(|water| {
+        let name = format!("waterbodies/{water}.webp");
+        let bytes = crate::web(&name).unwrap();
+        let path = dir.path().join(format!("{water}.webp"));
+        fs::write(&path, bytes).unwrap();
+        let key = crate::journal_photos::id(bytes);
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+        egui::DroppedFile {
+            path: Some(path),
+            ..Default::default()
+        }
+    });
+    w.input(&mut app, vec![], files.into());
+    let start = Instant::now();
+    loop {
+        let labels = w.draw(&mut app, vec![]);
+        if labels.iter().any(|(s, _)| s == "Повторное фото пропущено")
+            && keys
+                .iter()
+                .all(|key| app.images.loaded(&format!("/journal/{key}")))
+        {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(12), "{labels:?}");
+        thread::sleep(Duration::from_millis(15));
+    }
+    assert!(!dir.path().join("journal-photos").exists());
+    w.click(&mut app, "Сохранить");
+    assert_eq!(app.model.user["journal"][0]["photos"], json!(keys));
+    for key in keys {
+        assert!(crate::journal_photos::read(dir.path(), &key).is_ok());
+    }
+}
+
+#[test]
+fn journal_corn_montage_uses_separate_search_boxes() {
+    let (dir, mut app) = fixture();
+    let w = Window::new(1360., 1220., 1.25);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    w.click(&mut app, "+ Трофей");
+    w.click(&mut app, "Поиск рыбы");
+    w.draw(&mut app, vec![Event::Text("Карп зеркальный".into())]);
+    w.click(&mut app, "Свободный выбор");
+    w.click(&mut app, "Классический Pop-up");
+    w.click(&mut app, "Pop-up");
+    w.click(&mut app, "2 иск. кукурузы");
+    for (field, query, label) in [
+        ("Найти или вписать", "craft клуб", "Craft Baits Клубника"),
+        ("Вторая наживка", "pal клуб", "Old Pal Клубника"),
+        ("Без дипа", "пикант", "Пикантный лосось · Mad Mayers"),
+    ] {
+        w.click(&mut app, field);
+        w.draw(&mut app, vec![Event::Text(query.into())]);
+        w.click(&mut app, label);
+    }
+    w.click(&mut app, "Сохранить");
+    app.model.save().unwrap();
+    let item = &app.model.user["journal"][0]["catches"][0];
+    assert_eq!(item["bait"], "Craft Baits Клубника");
+    assert_eq!(item["setup"]["bait2"], "Old Pal Клубника");
+    w.click(&mut app, "Изменить");
+    w.click(&mut app, "2 иск. кукурузы");
+    w.click(&mut app, "2 иск. кукурузы + 2 иск. кукурузы");
+    for (field, query, label) in [
+        ("Третья наживка", "craft мал", "Craft Baits Малина"),
+        ("Четвёртая наживка", "pal бан", "Old Pal Банан"),
+    ] {
+        w.click(&mut app, field);
+        w.draw(&mut app, vec![Event::Text(query.into())]);
+        w.click(&mut app, label);
+    }
+    w.click(&mut app, "Сохранить");
+    app.model.save().unwrap();
+    let path = dir.path().join("journal.json");
+    crate::journal_photos::export(dir.path(), &path, &app.model.user).unwrap();
+    let user = crate::journal_photos::import(dir.path(), &path).unwrap();
+    let mut imported = json!([]);
+    assert_eq!(journal::merge(&mut imported, &user["journal"]), 1);
+    let item = &imported[0]["catches"][0];
+    assert_eq!(item["bait"], "Craft Baits Клубника");
+    assert_eq!(item["setup"]["bait2"], "Old Pal Клубника");
+    assert_eq!(
+        item["setup"]["more"],
+        json!(["Craft Baits Малина", "Old Pal Банан"])
+    );
+    assert_eq!(item["setup"]["dip"], "Пикантный лосось · Mad Mayers");
+    app.model.user["journal"] = imported;
+    w.click(&mut app, "Изменить");
+    w.click(&mut app, "Сохранить");
+    assert_eq!(
+        app.model.user["journal"][0]["catches"],
+        user["journal"][0]["catches"]
+    );
+}
+
+fn clipboard_fixture(w: &Window, names: &[&str]) {
+    let files = names
+        .iter()
+        .map(|name| format!("waterbodies/{name}.webp"))
+        .collect::<Vec<_>>();
+    w.ctx
+        .data_mut(|d| d.insert_temp("fixture-photos".into(), files));
+}
+
+fn wait_for_photos(w: &Window, app: &mut App, label: &str) -> Vec<(String, Rect)> {
+    let start = Instant::now();
+    loop {
+        let labels = w.draw(app, vec![]);
+        if labels.iter().any(|(s, _)| s == label) {
+            return w.draw(app, vec![]);
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "missing {label} {labels:?}"
+        );
+        thread::sleep(Duration::from_millis(12));
+    }
+}
+
+#[test]
+fn clipboard_choose_multiple_cancel_refresh_add_all_and_save() {
+    let (dir, mut app) = fixture();
+    let w = Window::new(1360., 955., 1.25);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    let names = ["amber", "ladoga", "kuori", "amber"];
+    clipboard_fixture(&w, &names);
+    w.click(&mut app, "Вставить из буфера");
+    let labels = wait_for_photos(&w, &mut app, "Выбрано 0 из 3");
+    let tiles = labels
+        .iter()
+        .filter(|(t, _)| t.contains(" × "))
+        .collect::<Vec<_>>();
+    assert_eq!(tiles.len(), 3);
+    w.click_at(&mut app, tiles[0].1.center());
+    w.click_at(&mut app, tiles[2].1.center());
+    w.click(&mut app, "Добавить · 2");
+    assert!(!dir.path().join("journal-photos").exists());
+    clipboard_fixture(&w, &names);
+    w.click(&mut app, "Вставить из буфера");
+    wait_for_photos(&w, &mut app, "Уже в записи · 2");
+    w.click(&mut app, "Выбрать все");
+    w.click(&mut app, "Отмена");
+    assert!(
+        w.draw(&mut app, vec![])
+            .iter()
+            .any(|(s, _)| s == "Фото рыбалки · 2")
+    );
+    clipboard_fixture(&w, &[]);
+    w.click(&mut app, "Вставить из буфера");
+    wait_for_photos(&w, &mut app, "Нет новых фотографий");
+    clipboard_fixture(&w, &["amber", "ladoga", "norway"]);
+    w.click(&mut app, "Обновить");
+    wait_for_photos(&w, &mut app, "Уже в записи · 1");
+    w.click(&mut app, "Выбрать все");
+    w.click(&mut app, "Снять выделение");
+    w.draw(
+        &mut app,
+        vec![Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        }],
+    );
+    w.click(&mut app, "Добавить · 2");
+    w.click(&mut app, "Сохранить");
+    app.model.save().unwrap();
+    let expected = ["amber", "kuori", "ladoga", "norway"].map(|name| {
+        let bytes = crate::web(&format!("waterbodies/{name}.webp")).unwrap();
+        let key = crate::journal_photos::id(bytes);
+        assert_eq!(
+            crate::journal_photos::read(dir.path(), &key).unwrap(),
+            bytes
+        );
+        key
+    });
+    assert_eq!(app.model.user["journal"][0]["photos"], json!(expected));
+}
+
+#[test]
+fn clipboard_picker_back_keeps_editor_and_no_attachments() {
+    let (dir, mut app) = fixture();
+    let w = Window::new(800., 840., 1.);
+    app.navigate(Action::Tab("journal"));
+    app.navigate(Action::Water("amber".into()));
+    w.click(&mut app, "+ Записать рыбалку");
+    clipboard_fixture(&w, &["amber", "ladoga"]);
+    w.click(&mut app, "Вставить из буфера");
+    wait_for_photos(&w, &mut app, "Выбрано 0 из 2");
+    w.click(&mut app, "Выбрать все");
+    app.back();
+    wait_for_photos(&w, &mut app, "Фото рыбалки · 0");
+    w.click(&mut app, "Сохранить");
+    assert!(app.model.user["journal"][0].get("photo").is_none());
+    assert!(!dir.path().join("journal-photos").exists());
 }

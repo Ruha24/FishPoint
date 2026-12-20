@@ -44,7 +44,7 @@ enum Action {
     Export,
     Import,
     Gallery(usize),
-    JournalPhoto(String),
+    JournalPhoto(Vec<String>, usize),
 }
 struct View<'a> {
     theme: &'a Value,
@@ -156,7 +156,7 @@ enum Screen {
     Spot(usize),
     Post(usize, usize, usize),
     Gallery(usize, usize, usize),
-    JournalPhoto(String),
+    JournalPhoto(Vec<String>, usize),
     Grounds(String, String),
 }
 #[derive(Clone)]
@@ -470,9 +470,9 @@ impl App {
                     next.screen = Screen::Gallery(si, pi, i);
                 }
             }
-            Action::JournalPhoto(key) => {
+            Action::JournalPhoto(media, index) => {
                 self.pages.gallery = Default::default();
-                next.screen = Screen::JournalPhoto(key);
+                next.screen = Screen::JournalPhoto(media, index);
             }
             Action::Grounds(w, f) => next.screen = Screen::Grounds(w, f),
             Action::FilterSpot(w, f, si) => {
@@ -583,7 +583,7 @@ impl App {
                 crate::journal_photos::export(&self.model.dir, &file, &self.model.user)?;
                 let photos = arr(&self.model.user["journal"])
                     .iter()
-                    .any(|r| r["photo"].is_string());
+                    .any(|r| r["photo"].is_string() || !arr(&r["photos"]).is_empty());
                 Ok(Some(if photos {
                     "Для переноса скопируйте JSON и папку .photos рядом с ним".into()
                 } else {
@@ -602,7 +602,7 @@ impl App {
             return;
         }
         let handled = match self.page.screen {
-            Screen::Gallery(..) | Screen::JournalPhoto(_) => self.pages.gallery.back(),
+            Screen::Gallery(..) | Screen::JournalPhoto(..) => self.pages.gallery.back(),
             Screen::Root if self.page.tab == "journal" => self.pages.journal.back(),
             Screen::Root if self.page.tab == "builds" => self.pages.builds.back(),
             Screen::Post(..) => self.pages.builds.close_calc(),
@@ -643,7 +643,7 @@ impl App {
         let now = Utc::now().timestamp_millis() + m.clock.load(Ordering::Relaxed);
         let full = matches!(
             self.page.screen,
-            Screen::Gallery(..) | Screen::JournalPhoto(_)
+            Screen::Gallery(..) | Screen::JournalPhoto(..)
         );
         let compact = ctx.screen_rect().width() < 920.;
         let theme = self
@@ -669,15 +669,14 @@ impl App {
             action: Action::None,
         };
         let pages = &mut self.pages;
-        if !full {
+        let orders = if full {
+            cafe::Orders::default()
+        } else {
             let available = !self.history.is_empty() || !self.page.water.is_empty();
-            if pages
+            pages
                 .chrome
                 .top(ctx, &mut v, &self.page, available, m.update.ready())
-            {
-                v.action = Action::Back;
-            }
-        }
+        };
         let margin = if full {
             0
         } else if compact {
@@ -709,7 +708,7 @@ impl App {
                 match &mut self.page.screen{
                     Screen::Root=>match self.page.tab.as_str(){
                         "journal"=>pages.journal.show(ui,&mut v, &m.dir),
-                        "cafe"=>cafe::show(ui,&mut v),
+                        "cafe"=>cafe::show(ui,&mut v,orders),
                         "builds" if !v.water.is_empty()=>pages.builds.show(ui,&mut v),
                         _ if v.water.is_empty()=>pages.spots.waters(ui,&mut v,&mut pages.builds,self.page.tab=="builds"),
                         _=>pages.spots.show(ui,&mut v,&mut pages.map,&self.page.mode),
@@ -722,7 +721,7 @@ impl App {
                         let media=post::media(&v.db.spots[*si]["posts"][*pi]);
                         if !media.is_empty(){pages.gallery.show(ui,&mut v,&media,index)}
                     }
-                    Screen::JournalPhoto(key)=>pages.gallery.show(ui, &mut v, std::slice::from_ref(key), &mut 0),
+                    Screen::JournalPhoto(media,index)=>pages.gallery.show(ui, &mut v, media, index),
                 }
             });
         });

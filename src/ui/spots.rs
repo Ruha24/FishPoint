@@ -417,47 +417,26 @@ impl Spots {
                         && (!active || counts.get(s(&w["slug"])).copied().unwrap_or(0) > 0)
                 })
                 .collect::<Vec<_>>();
-        let screen = ui.ctx().screen_rect().size();
-        let scenic = v.theme["scene"] != "classic";
-        if scenic && screen.x > 680. && screen.y > 600. {
-            ui.add_space((screen.y * 0.14).clamp(90., 166.) - 66.);
-        }
         let count_text = plural(waters.len(), ["водоём", "водоёма", "водоёмов"]);
-        let mut controls = |ui: &mut Ui| {
-            egui::Frame::new()
-                .fill(colors(ui).bg.gamma_multiply(0.83))
-                .inner_margin(5)
-                .corner_radius(8)
+        if is_builds {
+            builds.options(ui, v, Some(&count_text));
+        } else {
+            card(ui)
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = 38.;
                     ui.horizontal_wrapped(|ui| {
-                        chrome::filter_button(ui, v);
-                        if !is_builds && chrome::favorite(ui, self.only_favs).clicked() {
+                        ui.label(
+                            RichText::new(&count_text)
+                                .font(bold(ui, 19.))
+                                .color(colors(ui).accent),
+                        );
+                        if chrome::favorite(ui, self.only_favs).clicked() {
                             self.only_favs = !self.only_favs;
                         }
+                        chrome::filter_button(ui, v);
                     });
                 });
-        };
-        ui.horizontal_wrapped(|ui| {
-            let (n, word) = count_text.split_once(' ').unwrap();
-            ui.add_space(if scenic { 12. } else { 0. });
-            ui.label(
-                RichText::new(n)
-                    .font(bold(ui, if scenic { 29. } else { 19. }))
-                    .color(colors(ui).accent),
-            );
-            ui.label(
-                RichText::new(word)
-                    .font(bold(ui, if scenic { 20. } else { 16. }))
-                    .color(Color32::WHITE),
-            );
-            if screen.x >= 760. {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), controls);
-            } else {
-                controls(ui);
-            }
-        });
-        if is_builds {
-            builds.options(ui, v);
         }
         ui.add_space(6.);
         cells(ui, waters.len(), Grid::Waters, |ui, idx, size| {

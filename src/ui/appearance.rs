@@ -116,6 +116,10 @@ pub(super) fn gradient(ui: &Ui, rect: Rect, top: Color32, bottom: Color32) {
     if !ui.is_rect_visible(rect) || !rect.is_positive() {
         return;
     }
+    ui.painter().add(gradient_mesh(rect, top, bottom));
+}
+
+pub(super) fn gradient_mesh(rect: Rect, top: Color32, bottom: Color32) -> egui::Mesh {
     let mut mesh = egui::Mesh::default();
     for (p, col) in [
         (rect.left_top(), top),
@@ -127,7 +131,7 @@ pub(super) fn gradient(ui: &Ui, rect: Rect, top: Color32, bottom: Color32) {
     }
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(2, 1, 3);
-    ui.painter().add(mesh);
+    mesh
 }
 
 fn hour(ms: i64) -> f32 {
