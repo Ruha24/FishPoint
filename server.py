@@ -1,3 +1,4 @@
+"""Локальный сервер инструментов сбора. Клиент FishPoint.exe работает без него."""
 import json
 import os
 import select
@@ -14,7 +15,7 @@ from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import appupdate
+from version import VERSION
 import cafe
 import updater
 
@@ -399,7 +400,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/status"):
             return self.send_json({**state, **updater.changes()})
         if self.path.startswith("/api/app"):
-            return self.send_json(appupdate.status)
+            return self.send_json({"version": VERSION, "state": "dev", "latest": None, "error": None})
         if self.path == "/api/clock":
             return self.send_json(farmtrof_clock())
         if self.path == "/api/cafe":
@@ -433,10 +434,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": str(e)}, 400)
             return self.send_json({"ok": True})
         if self.path.startswith("/api/app/restart"):
-            if appupdate.status["state"] != "ready":
-                return self.send_json({"ok": False}, 409)
-            appupdate.restart_requested.set()
-            return self.send_json({"ok": True})
+            return self.send_json({"ok": False}, 409)
         if self.path == "/api/cafe/collect":
             with _collector_lock:
                 w = farmtrof_capture.current

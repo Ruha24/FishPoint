@@ -38,25 +38,27 @@ function fixture(photos = ["a", "b", "c"]) {
       closest() { return null; },
     };
   }
-  const writes = [], count = {}, window = node(), currentPost = {photos, index: 0};
+  const writes = [], count = {}, window = {...node(),innerWidth:800,innerHeight:600,devicePixelRatio:1},
+    currentPost = {photos, index: 0};
   function photo(initial) {
     const attrs = {src: initial};
-    return {...node(), style: {}, complete: true, naturalWidth: 1200, clientWidth: 600, clientHeight: 400,
+    return {...node(), style: {}, complete: true, naturalWidth: 1200, naturalHeight:800, clientWidth: 600, clientHeight: 400,
       getAttribute: name => attrs[name],
       setAttribute(name, val) { attrs[name] = val; },
       set src(url) { attrs.src = url; writes.push(url); },
       getBoundingClientRect() {
-        const [x, y, k] = this.style.transform?.match(/-?[\d.]+/g)?.map(Number) || [0, 0, 1];
-        const width = this.clientWidth * k, height = this.clientHeight * k;
+        const [x, y] = this.style.transform?.match(/-?[\d.]+/g)?.map(Number) || [0, 0];
+        const width = parseFloat(this.style.width)||this.clientWidth, height = parseFloat(this.style.height)||this.clientHeight;
         return {left: 400 + x - width / 2, top: 300 + y - height / 2, width, height};
       },
     };
   }
   const image = photo(), main = photo(photos[0]);
-  const nav = {closest() { return this; }, dataset: {lb: "1"}};
+  const nav = {closest(key) { return key === "[data-lb]" ? this : null; }, dataset: {lb: "1"}};
+  const nativeButton = photo();
   const lightbox = {...node(), open: true,
     close() { this.open = false; this.send("close"); },
-    querySelector: key => key === ".lb-img" ? image : count, querySelectorAll: () => [nav],
+    querySelector: key => key === ".lb-img" ? image : key === ".lb-native" ? nativeButton : count, querySelectorAll: () => [nav],
   };
   const postView = {querySelector: () => main, querySelectorAll: () => []};
   const zoom = vm.runInNewContext(load("photo-zoom.js") + "\n" + gallery + "\nshowPhoto(0); photoZoom", {
@@ -71,13 +73,34 @@ function fixture(photos = ["a", "b", "c"]) {
     image.send("pointerup", {...e, clientX: to});
     click();
   }
-  return {zoom, currentPost, image, lightbox, nav, count, click, wheel, drag, writes, window};
+  return {zoom, currentPost, image, lightbox, nav, count, click, wheel, drag, writes, window, nativeButton};
 }
+
+test("1:1 выводит исходные пиксели при дробном DPI и сбрасывается при переходе к следующему фото", () => {
+  for (const dpi of [1,1.25,1.5,2]) {
+    const {image,nativeButton,click,window,nav,writes,drag} = fixture();
+    window.devicePixelRatio = dpi;
+    image.naturalWidth=1201; image.naturalHeight=801;
+    click(nativeButton);
+    drag(200, 257);
+    const rect=image.getBoundingClientRect();
+    assert.equal(Math.round(rect.width*dpi),1201);
+    assert.equal(Math.round(rect.height*dpi),801);
+    for (const n of [rect.left,rect.top]) assert.ok(Math.abs(n*dpi-Math.round(n*dpi))<1e-6);
+    assert.equal(nativeButton.getAttribute("aria-pressed"),"true");
+    assert.deepEqual(writes,["a"]);
+    click(nav);
+    assert.equal(nativeButton.getAttribute("aria-pressed"),"false");
+    assert.equal(image.style.width,"");
+    assert.deepEqual(writes,["a","b","b"]); // Главный снимок и полноэкранный img
+  }
+});
 
 test("Клик приближает выбранную деталь и возвращает снимок целиком без загрузки и смены кадра", () => {
   const {click, image, count, writes, lightbox} = fixture();
   click();
-  assert.equal(image.style.transform, "translate(200px, -100px) scale(2)");
+  assert.equal(image.style.transform, "translate(200px, -100px)");
+  assert.equal(image.style.width,"1200px");
   assert.equal(image.getAttribute("aria-pressed"), "true");
   click();
   assert.equal(image.style.transform, "");
@@ -90,11 +113,13 @@ test("Клик приближает выбранную деталь и возв�
 test("Ctrl + колесо сохраняет точку под курсором и ограничивает масштаб, обычное колесо листает только в 1×", () => {
   const {wheel, image, currentPost, writes} = fixture();
   assert.equal(wheel(-100), true);
-  assert.equal(image.style.transform, "translate(50px, -25px) scale(1.25)");
+  assert.equal(image.style.transform, "translate(50px, -25px)");
+  assert.equal(image.style.width,"750px");
   wheel(-100);
-  assert.equal(image.style.transform, "translate(112.5px, -56.25px) scale(1.5625)");
+  assert.equal(image.style.transform, "translate(112.5px, -56.25px)");
+  assert.equal(image.style.width,"937.5px");
   for (let i = 0; i < 10; i++) wheel(-100);
-  assert.match(image.style.transform, /scale\(5\)$/);
+  assert.equal(image.style.width,"3000px");
   wheel(100, false);
   assert.equal(currentPost.index, 0);
   for (let i = 0; i < 20; i++) wheel(100);
@@ -108,10 +133,10 @@ test("Перетаскивание и смахивание не создают �
   const {click, drag, image, nav, count, zoom, window} = fixture();
   click();
   drag(300, 1000);
-  assert.equal(image.style.transform, "translate(300px, -100px) scale(2)");
+  assert.equal(image.style.transform, "translate(300px, -100px)");
   image.clientWidth = 250;
   window.send("resize");
-  assert.equal(image.style.transform, "translate(125px, -100px) scale(2)");
+  assert.equal(image.style.transform, "translate(125px, -100px)");
   drag(400, 200, "touch");
   assert.equal(count.textContent, "1 / 3");
   click(nav);
@@ -130,7 +155,7 @@ test("Одиночный снимок увеличивается мышью и �
   assert.equal(zoom.reset(), false);
   assert.equal(lightbox.open, true);
   assert.ok(image.send("keydown", {key: "Enter"}));
-  assert.equal(image.style.transform, "translate(0px, 0px) scale(2)");
+  assert.equal(image.style.transform, "translate(0px, 0px)");
   click(lightbox);
   assert.equal(lightbox.open, false);
   assert.equal(image.style.transform, "");

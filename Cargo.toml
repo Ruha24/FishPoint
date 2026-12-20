@@ -1,0 +1,39 @@
+[package]
+name = "fishpoint"
+version = "1.9.3"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "FishPoint"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+arboard = "3.7"
+eframe = { version = "0.32.3", default-features = false, features = ["glow","default_fonts"] }
+egui = "0.32.3"
+image = { version="0.25", default-features=false, features=["jpeg","png","webp","ico"] }
+rfd = { version="0.15", default-features=false }
+chrono = "0.4"
+flate2 = "1"
+httpdate = "1"
+regex = "1"
+reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "native-tls", "json", "system-proxy"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+windows-future = "0.3"
+windows = { version = "0.62", features = ["Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Foundation_Collections", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+http = "1"
+
+[profile.release]
+strip = true
+lto = "thin"

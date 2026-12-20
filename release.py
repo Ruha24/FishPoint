@@ -1,6 +1,6 @@
 """Собирает FishPoint.exe и выкладывает его новым релизом на GitHub.
 
-Перед запуском поднимите VERSION в version.py. У игроков приложение
+Перед запуском поднимите version в Cargo.toml. У игроков приложение
 само скачает новую версию и предложит перезапуститься.
 
     python release.py "Что нового в этой версии"
@@ -24,7 +24,7 @@ def main():
     tag = f"v{VERSION}"
     gh = publish.gh()
     if publish.run(gh, "release", "view", tag, "-R", repo, check=False).returncode == 0:
-        raise RuntimeError(f"Релиз {tag} уже есть. Поднимите VERSION в version.py")
+        raise RuntimeError(f"Релиз {tag} уже есть. Поднимите version в Cargo.toml")
 
     print(f"Собираю FishPoint.exe {VERSION}…")
     if subprocess.run(["cmd", "/c", str(ROOT / "build.bat")], cwd=ROOT).returncode or not EXE.exists():

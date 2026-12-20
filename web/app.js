@@ -1866,7 +1866,13 @@ $("#appUpdate").addEventListener("click", async () => {
   const b = $("#appUpdate");
   b.disabled = true;
   b.textContent = "Перезапуск…";
-  try { await fetch("/api/app/restart", { method: "POST" }); } catch {}
+  try {
+    finishEdits();
+    const r = await fetch("/api/app/restart", { method: "POST" });
+    if (r.ok) return window.close();
+  } catch {}
+  b.disabled = false;
+  b.textContent = "Повторить обновление";
 });
 
 let qTimer;

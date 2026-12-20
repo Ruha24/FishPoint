@@ -1,8 +1,13 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-python -m pip install -q pyinstaller certifi || exit /b 1
-rem Some Python distributions require a separate CA rejection list next to ssl.py.
-set "SSL_DATA="
-for /f "delims=" %%F in ('python -c "import ssl, pathlib; print(pathlib.Path(ssl.__file__).with_name('codex-rejected-cas.pem'))"') do if exist "%%F" set SSL_DATA=--add-data "%%F;."
-python -m PyInstaller --noconfirm --onefile --windowed --name FishPoint --icon "%~dp0web\icon.ico" --add-data "%~dp0web;web" --add-data "%~dp0config.json;." %SSL_DATA% --exclude-module merge --exclude-module scraper --exclude-module farmtrof_parse --exclude-module farmtrof_capture --exclude-module cafe_collect --exclude-module publish --workpath build --specpath build --distpath dist desktop.pyw
+if exist "build\cargo\bin\cargo.exe" (
+  set "CARGO_HOME=%CD%\build\cargo"
+  set "RUSTUP_HOME=%CD%\build\rustup"
+  set "PATH=%CD%\build\cargo\bin;%CD%\build\mingw64\bin;%PATH%"
+)
+cargo build --locked --release || exit /b 1
+if not exist dist mkdir dist
+copy /y "target\release\FishPoint.exe" "dist\FishPoint.exe" >nul || exit /b 1
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $f=Get-Item -LiteralPath 'dist\FishPoint.exe'; $v=$f.VersionInfo.ProductVersion; if (!$v) {exit 1}; $j=[ordered]@{version=$v;file=$f.Name;sha256=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($f.FullName))).Replace('-','').ToLowerInvariant();size=$f.Length}; [IO.File]::WriteAllText((Join-Path $f.DirectoryName 'version.json'),(ConvertTo-Json $j))" || exit /b 1
+echo dist\FishPoint.exe
