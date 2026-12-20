@@ -605,6 +605,10 @@ function renderWaterGrid() {
 }
 
 function selectWater(slug) {
+  if (slug && slug !== S.wbs[0]) rememberPage();
+  if (!slug) {
+    while (pageTrail.at(-1)?.tab === S.tab) pageTrail.pop();
+  }
   S.wbs = slug ? [slug] : [];
   openBuild = null;
   if (S.tab === "builds") resetBuildFilters();
@@ -1518,15 +1522,15 @@ function postInfo(p) {
   </div>`;
 }
 
-function postGallery(photos, source) {
+function postGallery(photos, source, index) {
   if (!photos.length) return "";
   return `<section class="post-gallery" aria-label="Снимки поста">
     <button class="photo-main" data-zoom-photo aria-label="Увеличить снимок">
-      <img src="${esc(photos[0])}" alt="Снимок недоступен">
+      <img src="${esc(photos[index])}" alt="Снимок недоступен">
     </button>
     ${photos.length > 1 ? `<div class="photo-strip">
       <button data-step="-1" aria-label="Предыдущий снимок">‹</button>
-      <div class="photo-thumbs">${photos.map((src, i) => `<button data-photo="${i}" aria-pressed="${i === 0}" aria-label="Снимок ${i+1} из ${photos.length}">
+      <div class="photo-thumbs">${photos.map((src, i) => `<button data-photo="${i}" aria-pressed="${i === index}" aria-label="Снимок ${i+1} из ${photos.length}">
         <img data-asset="${esc(src)}" data-photo-source="${esc(source)}" data-gallery-photo alt="${i+1}"></button>`).join("")}</div>
       <button data-step="1" aria-label="Следующий снимок">›</button>
     </div>` : ""}
@@ -1542,6 +1546,8 @@ function openPost(sid, pid, showRig = false) {
   flushNote();
   const photos = [...new Set(p.media.filter(Boolean).map(img))];
   currentPost = { s, p, photos, index: 0 };
+  // Сразу загружаем выбранную снасть, не занимая очередь первым фото поста.
+  if (showRig) currentPost.index = Math.max(0, rigGalleryIndex(currentPost));
   postView.innerHTML = `
     <header class="post-bar">
       <form method="dialog"><button class="btn ghost" autofocus>${$("#drawer").hidden ? "← Назад" : "← К точке"}</button></form>
@@ -1550,17 +1556,20 @@ function openPost(sid, pid, showRig = false) {
       <button class="btn" data-sharepost>Поделиться</button>
       <form method="dialog"><button class="x" aria-label="Закрыть пост">×</button></form>
     </header>
-    <div class="post-layout">${postGallery(photos, p.source)}${postInfo(p)}</div>
+    <div class="post-layout">${postGallery(photos, p.source, currentPost.index)}${postInfo(p)}</div>
     <div class="toast" role="status" hidden></div>`;
   postView.showModal();
-  if (showRig) showRigPhoto();
+  if (currentPost.index) showPhoto(currentPost.index);
   history.replaceState(null, "", "#" + new URLSearchParams({ spot: sid, post: pid }));
 }
 
 function showRigPhoto() {
-  const {p, photos} = currentPost;
-  const index = photos.indexOf(img(p.media[rigPhotoIndex(p)]));
+  const index = rigGalleryIndex(currentPost);
   if (index >= 0) showPhoto(index);
+}
+
+function rigGalleryIndex({p, photos}) {
+  return photos.indexOf(img(p.media[rigPhotoIndex(p)]));
 }
 
 function refreshPostRig(p) {
@@ -1888,14 +1897,14 @@ async function ftStatus() {
   try {
     const r = await (await fetch("/api/farmtrof/status", { cache: "no-store" })).json();
     $("#ftCount").textContent = r.captured ? "· " + r.captured : "";
-    $("#farmtrof").title = `Открыть ФармТроф. Сохранено ответов сайта: ${r.captured || 0}`;
+    $("#farmtrof").title = `Открыть точки в гостевом окне. Сохранено ответов сайта: ${r.captured || 0}`;
     const b = $("#ftCollect");
-    b.hidden = !r.connected && !r.collecting;
+    b.hidden = false;
     b.disabled = !!r.collecting || !!r.merging;
     b.textContent = r.collecting ? `Сбор: ${r.pages} стр · ${r.posts} постов…` : r.merging ? "Обновляю базу…" : "Собрать с ФармТрофа";
     if (ftWasCollecting && !r.collecting && !r.merging) {
       const res = r.result || {};
-      toast(res.error ? "Сбор остановлен: " + res.error + ". Можно запустить ещё раз — продолжит с новых постов." : `ФармТроф: пройдено ${res.pages} стр., ${res.total} постов. База обновлена`, 7000);
+      toast(res.error || `ФармТроф: пройдено ${res.pages} стр., ${res.total} постов. База обновлена`, 7000);
       load();
     }
     ftWasCollecting = !!(r.collecting || r.merging);
@@ -1905,7 +1914,7 @@ $("#ftCollect").addEventListener("click", async () => {
   const r = await fetch("/api/farmtrof/collect", { method: "POST" });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) return toast(j.error || "Не удалось запустить сбор", 5000);
-  toast("Собираю ленту ФармТрофа. Если в его окне появится проверка «я не робот» — пройдите её, сбор продолжится сам", 8000);
+  toast("Собираю точки из публичной ленты ФармТрофа без входа", 5000);
   ftWasCollecting = true;
   ftStatus();
 });
@@ -1913,7 +1922,7 @@ $("#farmtrof").addEventListener("click", async () => {
   try {
     const r = await fetch("/api/farmtrof/open", { method: "POST" });
     const msg = r.ok
-      ? "Открываю ФармТроф. Листайте точки как обычно, если попросит капчу — пройдите её сами"
+      ? "Открываю точки ФармТрофа в гостевом окне. Для сбора нажмите «Собрать с ФармТрофа» в FishPoint"
       : r.status === 404
         ? "FishPoint обновился: закройте окно и откройте его заново с ярлыка"
         : "Не нашёл Microsoft Edge или Google Chrome";
@@ -1958,9 +1967,10 @@ $("#grid").addEventListener("click", async (e) => {
     return;
   }
   const fo = e.target.closest("[data-fishopen]");
-  if (fo) { openFish = fo.dataset.fishopen; render(); $("main").scrollTop = 0; return; }
+  if (fo) { rememberPage(); openFish = fo.dataset.fishopen; render(); $("main").scrollTop = 0; return; }
   const fw = e.target.closest("[data-fishwb]");
   if (fw) {
+    rememberPage();
     S.wbs = [fw.dataset.fishwb]; S.view = "fish"; openFish = fw.dataset.fishname;
     save(); render(); $("main").scrollTop = 0; return;
   }
@@ -2012,7 +2022,7 @@ $("#grid").addEventListener("keydown", (e) => {
   const c = e.target.closest(".card");
   if (c && e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSpot(c.dataset.id); }
   const bc = e.target.closest(".build[data-buildopen]");
-  if (bc && e.target === bc && !openBuild && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openBuild = bc.dataset.buildopen; render(); }
+  if (bc && e.target === bc && !openBuild && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showBuild(bc.dataset.buildopen); }
 });
 
 $("#drawer").addEventListener("click", async (e) => {
@@ -2043,12 +2053,17 @@ async function copyText(t, msg) {
   catch { toast(t, 8000); }
 }
 
+const photoZoom = createPhotoZoom(lightbox, delta => {
+  if (currentPost?.photos.length > 1) showPhoto(currentPost.index + delta);
+});
+
 function showPhoto(index) {
   const {photos} = currentPost;
   const n = photos.length;
   if (!n) return;
   const i = currentPost.index = (index + n) % n;
-  $(".photo-main img", postView).src = photos[i];
+  const mainPhoto = $(".photo-main img", postView);
+  if (mainPhoto.getAttribute("src") !== photos[i]) mainPhoto.src = photos[i];
   for (const thumb of postView.querySelectorAll("[data-photo]")) {
     const active = +thumb.dataset.photo === i;
     thumb.setAttribute("aria-pressed", String(active));
@@ -2058,7 +2073,11 @@ function showPhoto(index) {
     }
   }
   if (lightbox.open) {
-    $(".lb-img", lightbox).src = photos[i];
+    const image = $(".lb-img", lightbox);
+    if (image.getAttribute("src") !== photos[i]) {
+      photoZoom.reset();
+      image.src = photos[i];
+    }
     $(".lb-count", lightbox).textContent = n > 1 ? `${i + 1} / ${n}` : "";
     lightbox.querySelectorAll(".lb-nav").forEach(b => b.hidden = n < 2);
   }
@@ -2087,6 +2106,7 @@ $("#count").addEventListener("click", (e) => {
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");
   if (!b || b.dataset.tab === S.tab) return;
+  rememberPage();
   clearTimeout(qTimer);
   if (b.dataset.tab === "journal" || S.tab === "journal") {
     S.q = ""; $("#q").value = ""; S.wbs = [];
@@ -2101,24 +2121,69 @@ $("#tabs").addEventListener("click", (e) => {
 $("#viewSwitch").addEventListener("click", (e) => {
   const b = e.target.closest("[data-view]");
   if (!b) return;
+  if (b.dataset.view !== S.view || openFish) rememberPage();
   S.view = b.dataset.view; openFish = null; openBuild = null; save(); render();
 });
-lightbox.addEventListener("click", (e) => {
-  const nav = e.target.closest("[data-lb]");
-  if (nav) return showPhoto(currentPost.index + +nav.dataset.lb);
-  if (e.target.classList.contains("lb-img") && currentPost.photos.length > 1) return showPhoto(currentPost.index + 1);
-  lightbox.close();
-});
-lightbox.addEventListener("wheel", (e) => { e.preventDefault(); showPhoto(currentPost.index + Math.sign(e.deltaY)); }, { passive: false });
-let lbSwipe = null;
-lightbox.addEventListener("touchstart", (e) => { lbSwipe = e.touches[0].clientX; }, { passive: true });
-lightbox.addEventListener("touchend", (e) => {
-  const dx = e.changedTouches[0].clientX - (lbSwipe ?? e.changedTouches[0].clientX);
-  lbSwipe = null;
-  if (Math.abs(dx) > 50) { e.preventDefault(); showPhoto(currentPost.index + (dx < 0 ? 1 : -1)); }
-});
+
+// История навигации хранится только до закрытия окна. Фильтры, заметки,
+// избранное и журнал при переходе назад остаются в текущем состоянии.
+const pageTrail = [];
+function rememberPage() {
+  pageTrail.push({tab: S.tab, view: S.view, water: S.wbs[0], fish: openFish, build: openBuild,
+    spot: fishSpot?.id, query: S.q, shown, scroll: $(S.tab === "cafe" ? "#grid" : "main").scrollTop});
+  if (pageTrail.length > 50) pageTrail.shift();
+}
+
+function showBuild(key) {
+  rememberPage();
+  openBuild = key;
+  render();
+  $("main").scrollTop = 0;
+}
+
+function navigateBack() {
+  if (lightbox.open) {
+    if (!photoZoom.reset()) lightbox.close();
+    return;
+  }
+  // Список мест может оставаться открытым под постом, а над постом — калькулятор.
+  const dialog = $("#gearCalc").open ? $("#gearCalc") : postView.open ? postView : document.querySelector("dialog[open]");
+  if (dialog) {
+    // Учитываем отмену закрытия редактора с несохранённой рыбалкой.
+    if (dialog.dispatchEvent(new Event("cancel", {cancelable: true}))) dialog.close();
+    return;
+  }
+  if (!$("#drawer").hidden) return closeDrawer();
+  if (fishSpot) return selectFishSpot(null);
+  while (pageTrail.length) {
+    const prev = pageTrail.pop();
+    if (prev.tab === S.tab && prev.water === S.wbs[0] && prev.view === S.view &&
+        prev.fish === openFish && prev.build === openBuild && !prev.spot) continue;
+    if (prev.water && DB && !DB.wbMap[prev.water]) continue;
+    if (prev.tab !== S.tab && (prev.tab === "journal" || S.tab === "journal")) {
+      clearTimeout(qTimer);
+      S.q = prev.query;
+      $("#q").value = S.q;
+    }
+    S.tab = prev.tab;
+    S.view = prev.view;
+    S.wbs = prev.water ? [prev.water] : [];
+    openFish = prev.fish;
+    openBuild = prev.build;
+    fishSpot = findFishSpot(prev.spot);
+    shown = prev.shown;
+    save();
+    render(true);
+    $(S.tab === "cafe" ? "#grid" : "main").scrollTop = prev.scroll;
+    return;
+  }
+  if (openFish || openBuild) { openFish = openBuild = null; render(); }
+  else if (S.wbs.length) selectWater(null);
+}
+connectBackButton(navigateBack);
+
 document.addEventListener("keydown", (e) => {
-  if (!postView.open || $("#gearCalc").open || !currentPost.photos.length) return;
+  if (e.defaultPrevented || e.altKey || !postView.open || $("#gearCalc").open || !currentPost.photos.length) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     e.preventDefault();
     showPhoto(currentPost.index + (e.key === "ArrowRight" ? 1 : -1));
@@ -2457,7 +2522,7 @@ $("#grid").addEventListener("toggle", (e) => {
 $("#grid").addEventListener("click", (e) => {
   if (e.target.closest("a, [data-calc], [data-post], [data-spot], [data-copy], [data-bf]")) return;
   const bo = e.target.closest("[data-buildopen]");
-  if (bo) { openBuild = bo.dataset.buildopen; render(); $("main").scrollTop = 0; }
+  if (bo) showBuild(bo.dataset.buildopen);
 });
 $("#count").addEventListener("click", (e) => {
   if (e.target.closest("[data-buildback]")) { openBuild = null; render(); return; }

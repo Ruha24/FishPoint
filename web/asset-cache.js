@@ -5,9 +5,12 @@
   const busy = new Set();
   let loading = 0;
   const selector = "img[data-asset]";
+  const mainPhoto = "#postView[open] .photo-main img";
   function pump() {
     if (document.hidden || !waiting.size) return;
     const modal = document.querySelector("dialog[open]");
+    const main = modal && document.querySelector(mainPhoto);
+    const selected = main && !main.complete && main.getAttribute("src");
     for (const image of waiting) {
       if (loading >= 3) break;
       // Пока открыт пост, приостанавливаем загрузку ленты под галереей.
@@ -17,6 +20,9 @@
       const { asset, photoSource } = image.dataset;
       const cached = photoSource && typeof photoRigs !== "undefined" && photoRigs.cached?.(asset);
       const source = cached ? null : photoSource;
+      // Полноразмерное фото уже запросила сама галерея. При переходе
+      // к снасти это может быть последний кадр, а не первый в ленте.
+      if (selected && source && asset !== selected && image.hasAttribute("data-gallery-photo")) continue;
       if (source && busy.has(source)) continue;
       waiting.delete(image);
       if (!image.isConnected || image.hasAttribute("src")) continue;
@@ -40,6 +46,9 @@
   }
   document.addEventListener("visibilitychange", pump);
   document.addEventListener("close", pump, true);
+  for (const type of ["load", "error"]) document.addEventListener(type, event => {
+    if (event.target.matches?.(mainPhoto)) pump();
+  }, true);
   const observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting, intersectionRatio } of entries) {
       if (isIntersecting && (!target.dataset.photoSource || intersectionRatio > 0)) waiting.add(target);

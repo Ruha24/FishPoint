@@ -1,4 +1,4 @@
-"""Общий вход для облачных сборщиков. Данные аккаунтов не попадают в журнал."""
+"""Вход для кафе. Данные аккаунтов не попадают в журнал."""
 import os
 from urllib.parse import urlsplit
 
@@ -88,6 +88,8 @@ def read_accounts():
 def signed_in_page(browser, accounts, **options):
     for index, (label, email, password) in enumerate(accounts):
         page = browser.new_page(locale="ru-RU", **options)
+        # Даже если после входа сайт сам откроет ленту, не загружаем её под аккаунтом.
+        page.context.route("**/assets/data/points-page-v1.json*", lambda route: route.abort())
         print(f"Вход на ФармТроф ({label} аккаунт)")
         try:
             login(page, email, password)

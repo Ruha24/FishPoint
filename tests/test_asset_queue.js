@@ -10,7 +10,7 @@ function fixture(cached) {
   const document = new EventTarget(), requests = [], timers = new Set();
   let intersections, mutations;
   document.body = {};
-  document.querySelector = () => document.modal;
+  document.querySelector = selector => selector === "dialog[open]" ? document.modal : document.main;
   const ctx = {
     document, Node: { ELEMENT_NODE: 1 },
     setTimeout(fn) { timers.add(fn); return fn; },
@@ -108,6 +108,31 @@ test("Галерея получает следующий снимок раньш
   document.dispatchEvent(new Event("close"));
   remove(skipped);
   assert.deepEqual(requests, ["cover", "thumb", "extra", "feed", "last"]);
+});
+
+test("Открытый снимок снасти идёт первым, миниатюры с диска ждать не должны", () => {
+  const {document, image, requests} = fixture(new Set(["cached"]));
+  document.modal = true;
+  document.main = { complete: false, getAttribute: () => "rig" };
+  image("first", "farmtrof", true);
+  image("cached", "farmtrof", true);
+  const rig = image("rig", "farmtrof", true);
+  assert.deepEqual(requests, ["cached", "rig"]);
+  document.main.complete = true;
+  rig.finish();
+  assert.deepEqual(requests, ["cached", "rig", "first"]);
+});
+
+test("После ошибки выбранного кадра оставшиеся снимки открываются", () => {
+  const {document, image, requests} = fixture();
+  document.modal = true;
+  document.main = { complete: false, getAttribute: () => "unavailable" };
+  image("first", "farmtrof", true);
+  assert.deepEqual(requests, []);
+  document.main.complete = true;
+  document.matches = selector => selector.includes(".photo-main img");
+  document.dispatchEvent(new Event("error"));
+  assert.deepEqual(requests, ["first"]);
 });
 
 test("Скрытое окно ждёт, таймаут и запоздалая загрузка не повторяют запрос", () => {

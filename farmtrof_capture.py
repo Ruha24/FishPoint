@@ -7,7 +7,6 @@ import struct
 import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import cafe
 import cafe_collect
@@ -19,39 +18,6 @@ _seen = set()
 status = {"connected": False, "captured": 0, "error": None,
           "collecting": False, "pages": 0, "posts": 0, "result": None}
 current = None
-
-COLLECT_JS = r"""
-(async (maxPages, delayMs, knownIds, collectPosts = false) => {
-  const known = new Set(knownIds);
-  const posts = [];
-  const id = (r) => r.site_post_id != null ? 'post:' + r.site_post_id : r.source_key ? 'source:' + r.source_key : r.sample_key ? 'sample:' + r.sample_key : null;
-  let cursor = null, pages = 0, total = 0, knownStreak = 0;
-  while (pages < maxPages) {
-    const q = new URLSearchParams({ days: '0' });
-    if (cursor) q.set('cursor', cursor);
-    let data, res;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        res = await fetch('/assets/data/points-page-v1.json?' + q, { cache: 'no-store', credentials: 'same-origin' });
-        data = await res.json();
-        if (res.ok && data && data.ok === true) break;
-      } catch (e) { data = null; }
-      await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
-    }
-    if (!res || !res.ok || !data || data.ok !== true) return { error: (data && (data.code || data.error)) || (res && res.status) || 'network', pages, total };
-    pages++; total += data.posts.length;
-    window.__fishpointProgress = { pages, total };
-    const fresh = data.posts.filter((r) => !known.has(id(r)));
-    if (collectPosts) posts.push(...fresh);
-    knownStreak = fresh.length ? 0 : knownStreak + 1;
-    if (knownStreak >= 2) return { pages, total, posts, done: true, reason: 'caught-up' };
-    if (!data.paging || !data.paging.has_more) return { pages, total, posts, done: true, reason: 'end' };
-    cursor = data.paging.next_cursor;
-    await new Promise((r) => setTimeout(r, delayMs));
-  }
-  return { pages, total, done: true, reason: 'limit' };
-})
-"""
 
 
 def count():
@@ -144,16 +110,6 @@ class WS:
 
 
 class Watcher:
-    def collect(self, max_pages=400, delay_ms=2500, known_ids=()):
-        if status["collecting"] or cafe.status["running"] or not self.ws:
-            return False
-        status.update(collecting=True, pages=0, posts=0, result=None)
-        expr = f"{COLLECT_JS}({int(max_pages)}, {int(delay_ms)}, {json.dumps(list(known_ids))})"
-        self.call("Runtime.evaluate", {"expression": expr, "awaitPromise": True, "returnByValue": True,
-                                       "userGesture": True}, ("collect", "collect"))
-        threading.Thread(target=self._progress, daemon=True).start()
-        return True
-
     def collect_cafe(self):
         if status["collecting"] or cafe.status["running"] or not self.ws:
             return False
@@ -165,15 +121,6 @@ class Watcher:
         except OSError:
             cafe.finish(None)
             return False
-
-    def _progress(self):
-        while status["collecting"]:
-            time.sleep(2)
-            try:
-                self.call("Runtime.evaluate", {"expression": "window.__fishpointProgress || null", "returnByValue": True},
-                          ("progress", "progress"))
-            except Exception:
-                pass
 
     def __init__(self, debug_port):
         self.port = debug_port
@@ -214,11 +161,12 @@ class Watcher:
                 self.ws = WS(url)
                 status.update(connected=True, error=None)
                 self.call("Network.enable", {"maxResourceBufferSize": 20_000_000, "maxTotalBufferSize": 100_000_000})
+                self.call("Network.setBlockedURLs", {"urls": ["*/assets/data/points-page-v1.json*"]})
                 self.call("Page.enable")
                 while True:
                     self.handle(json.loads(self.ws.recv()))
             except Exception as e:
-                status.update(connected=False, error=str(e), collecting=False)
+                status.update(connected=False, error=str(e))
                 if cafe.status["running"]:
                     cafe.finish(None)
                 self.ws = None
@@ -231,20 +179,7 @@ class Watcher:
             if meta and meta[0] == "cafe":
                 cafe.finish((res.get("result") or {}).get("value"))
                 return
-            if meta and meta[0] == "progress":
-                v = (res.get("result") or {}).get("value")
-                if isinstance(v, dict):
-                    status.update(pages=v.get("pages", 0), posts=v.get("total", 0))
-                return
-            if meta and meta[0] == "collect":
-                v = (res.get("result") or {}).get("value")
-                exc = res.get("exceptionDetails")
-                status.update(collecting=False, result=v if v else {"error": str(exc or msg.get("error"))[:300]})
-                if on_collect_done:
-                    threading.Thread(target=on_collect_done, daemon=True).start()
-                return
             if meta and res:
-                url, kind = meta
                 body = res.get("body") if "body" in res else (res.get("result") or {}).get("value")
                 if body and res.get("base64Encoded"):
                     try:
@@ -252,26 +187,19 @@ class Watcher:
                     except Exception:
                         body = None
                 if isinstance(body, str):
-                    if url.endswith("/pages/cafe_data.php"):
-                        cafe.capture(body)
-                    else:
-                        save(url, body, kind)
+                    cafe.capture(body)
             return
         method, p = msg.get("method"), msg.get("params") or {}
         if method == "Network.responseReceived":
             url = p["response"]["url"]
             rtype = p.get("type")
             clean = url.split("?", 1)[0]
-            if rtype in ("XHR", "Fetch") and clean.startswith(HOSTS) and clean.endswith(
-                    ("/pages/cafe_data.php", "/assets/data/points-page-v1.json")):
+            if rtype in ("XHR", "Fetch") and clean.startswith(HOSTS) and clean.endswith("/pages/cafe_data.php"):
                 self.requests[p["requestId"]] = (clean, rtype)
         elif method == "Network.loadingFinished":
             meta = self.requests.pop(p["requestId"], None)
             if meta:
                 self.call("Network.getResponseBody", {"requestId": p["requestId"]}, (meta[0], meta[1].lower()))
-
-
-on_collect_done = None
 
 
 def start(debug_port):

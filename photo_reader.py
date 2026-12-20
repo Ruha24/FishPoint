@@ -169,6 +169,8 @@ class PhotoReader:
 
     def close(self):
         self.stop.set()
+        for source in self.sources.values():
+            source.flush()
         if self.worker:
             with contextlib.suppress(queue.Full):
                 self.jobs.put_nowait(None)

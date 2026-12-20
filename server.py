@@ -29,24 +29,36 @@ PORT = 8765
 state = {"running": False, "log": "", "ok": None}
 
 
-def _merge_after_collect():
-    farmtrof_capture.status["merging"] = True
+_collector_lock = threading.Lock()
+
+
+def _collect_public_points(max_pages):
+    import cloud_points
+    import farmtrof_parse
+    status = farmtrof_capture.status
+
+    def progress(pages, total):
+        status.update(pages=pages, posts=total)
+
     try:
+        result = cloud_points.collect(known=farmtrof_parse.known_ids(), max_pages=max_pages, progress=progress)
+        cloud_points.save(result)
+        status.update(merging=True, collecting=False)
         import merge
-        farmtrof_capture.status["merge"] = merge.build()
-    except Exception as e:
-        farmtrof_capture.status["merge"] = {"error": str(e)}
+        status["merge"] = merge.build()
+        status["result"] = {"pages": result["pages"], "total": result["total"]}
+    except Exception:
+        status["result"] = {"error": "Не удалось обновить точки. Сохранена прежняя база"}
     finally:
-        farmtrof_capture.status["merging"] = False
+        status.update(collecting=False, merging=False)
 
 
 COLLECTOR = updater.is_collector()
 if COLLECTOR:
     import farmtrof_capture
-    farmtrof_capture.on_collect_done = _merge_after_collect
 
 FT_URL = "https://rr4farmtrof.com/pages/points.php"
-FT_PAGES = {"points": FT_URL, "cafe": "https://rr4farmtrof.com/pages/cafe.php"}
+FT_CAFE = "https://rr4farmtrof.com/pages/cafe.php"
 FT_CLOCK = "https://rr4farmtrof.com/assets/js/original-clock.js"
 
 
@@ -82,23 +94,30 @@ def free_port():
 
 
 def open_farmtrof(page="points"):
-    url = FT_PAGES.get(page, FT_URL)
+    if page != "cafe":
+        # Ручной просмотр отдельно от авторизованного окна. Сбору он не нужен.
+        browser = find_browser()
+        if not browser:
+            return False
+        subprocess.Popen([browser, f"--app={FT_URL}", "--guest", "--no-first-run",
+                          "--no-default-browser-check", f"--user-data-dir={DATA / 'farmtrof-guest'}"])
+        return True
+    url = FT_CAFE
     saved = DATA / "farmtrof" / "window.json"
     try:
         old = json.loads(saved.read_text(encoding="utf-8"))["port"]
         urllib.request.urlopen(f"http://127.0.0.1:{old}/json/version", timeout=2).read()
         if not (farmtrof_capture.current and farmtrof_capture.current.port == old and farmtrof_capture.status["connected"]):
             farmtrof_capture.start(old)
-        if page != "points":   # окно уже открыто: переходим на нужную страницу
-            for _ in range(20):
-                w = farmtrof_capture.current
-                if w and farmtrof_capture.status.get("connected"):
-                    try:
-                        w.call("Page.navigate", {"url": url})
-                    except Exception:
-                        pass
-                    break
-                time.sleep(0.25)
+        for _ in range(20):
+            w = farmtrof_capture.current
+            if w and farmtrof_capture.status.get("connected"):
+                try:
+                    w.call("Page.navigate", {"url": url})
+                except Exception:
+                    pass
+                break
+            time.sleep(0.25)
         return True
     except Exception:
         pass
@@ -419,22 +438,24 @@ class Handler(SimpleHTTPRequestHandler):
             appupdate.restart_requested.set()
             return self.send_json({"ok": True})
         if self.path == "/api/cafe/collect":
-            w = farmtrof_capture.current
-            ok = bool(w and farmtrof_capture.status["connected"] and w.collect_cafe())
+            with _collector_lock:
+                w = farmtrof_capture.current
+                ok = bool(w and farmtrof_capture.status["connected"] and w.collect_cafe())
             return self.send_json({"ok": ok}, 200 if ok else 409)
         if self.path.startswith("/api/farmtrof/collect"):
             from urllib.parse import parse_qs, urlparse
             q = parse_qs(urlparse(self.path).query)
-            w = farmtrof_capture.current
-            if not w or not farmtrof_capture.status.get("connected"):
-                return self.send_json({"ok": False, "error": "Сначала откройте окно ФармТрофа"}, 409)
             try:
-                import farmtrof_parse
-                known = farmtrof_parse.known_ids()
-            except Exception:
-                known = []
-            ok = w.collect(max_pages=int(q.get("max_pages", ["400"])[0]), known_ids=known)
-            return self.send_json({"ok": ok})
+                max_pages = int(q.get("max_pages", ["400"])[0])
+            except ValueError:
+                return self.send_json({"ok": False}, 400)
+            with _collector_lock:
+                status = farmtrof_capture.status
+                if status["collecting"] or status.get("merging") or cafe.status["running"]:
+                    return self.send_json({"ok": False, "error": "Сбор уже идёт"}, 409)
+                status.update(collecting=True, pages=0, posts=0, result=None, merge=None)
+                threading.Thread(target=_collect_public_points, args=(max_pages,), daemon=True).start()
+            return self.send_json({"ok": True})
         if self.path.startswith("/api/farmtrof/open"):
             from urllib.parse import parse_qs, urlparse
             ok = open_farmtrof(parse_qs(urlparse(self.path).query).get("page", ["points"])[0])

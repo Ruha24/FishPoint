@@ -30,6 +30,9 @@ class PhotoCache:
         self.network = threading.Lock()
         self.next_request = 0
         self.misses = {}
+        self.touch_lock = threading.Lock()
+        self.touched = {}
+        self.touch_timer = None
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             with contextlib.closing(sqlite3.connect(path)) as db:
@@ -48,19 +51,50 @@ class PhotoCache:
                 pass
         return []
 
-    @staticmethod
-    def _read(db, key):
+    def _touch(self, key):
+        # Не задерживаем выдачу каждого снимка записью и синхронизацией
+        # SQLite. Соседние просмотры попадут в одну транзакцию.
+        with self.touch_lock:
+            if len(self.touched) >= 512 and key not in self.touched:
+                # Если база долго занята другим окном, ограничиваем список.
+                self.touched.pop(next(iter(self.touched)))
+            self.touched[key] = time.time()
+            if self.touch_timer is None:
+                self.touch_timer = threading.Timer(0.5, self.flush)
+                self.touch_timer.daemon = True
+                self.touch_timer.start()
+
+    def _write_touches(self, db):
+        with self.touch_lock:
+            if not self.touched:
+                return
+            updates, self.touched = self.touched, {}
+        db.executemany("UPDATE photos SET used=max(used, ?) WHERE digest=?",
+                       ((stamp, key) for key, stamp in updates.items()))
+
+    def flush(self):
+        with self.touch_lock:
+            if self.touch_timer:
+                self.touch_timer.cancel()
+                self.touch_timer = None
+            if not self.touched:
+                return
+        # Если база занята загрузкой, отметки запишутся перед вытеснением
+        # старых кадров. При закрытии окна не ждём чужой сетевой запрос.
+        with contextlib.suppress(sqlite3.Error):
+            with contextlib.closing(sqlite3.connect(self.path, timeout=0.1)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                self._write_touches(db)
+                db.commit()
+
+    def _read(self, db, key):
         row = db.execute("SELECT kind, checksum, body, used FROM photos WHERE digest=? AND length(body)<=?",
                          (key, MAX_BYTES)).fetchone()
         if row:
             kind, checksum, body, used = row
             if valid(kind, body) and hashlib.sha256(body).digest() == checksum:
-                # Не задерживаем чтение из-за загрузки другого снимка.
-                if time.time() - used > 60 and not db.in_transaction:
-                    with contextlib.suppress(sqlite3.Error):
-                        db.execute("PRAGMA busy_timeout=0")
-                        db.execute("UPDATE photos SET used=? WHERE digest=?", (time.time(), key))
-                        db.commit()
+                if time.time() - used > 60:
+                    self._touch(key)
                 return kind, body
 
     @staticmethod
@@ -120,6 +154,7 @@ class PhotoCache:
                     until = time.time() + pause + time.get_clock_info("time").resolution
                     db.execute("INSERT OR REPLACE INTO cooldown VALUES (1, ?)", (until,))
                     if image:
+                        self._write_touches(db)
                         self._store(db, key, *image)
                     db.commit()
         except sqlite3.Error:

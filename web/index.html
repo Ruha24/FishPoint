@@ -37,8 +37,8 @@
     </button>
     <button id="updates" class="btn ghost" aria-haspopup="dialog">Обновления</button>
     <button id="appUpdate" class="btn primary" hidden>Обновить приложение</button>
-    <button id="farmtrof" class="btn ghost" hidden title="Открыть ФармТроф в отдельном окне: точки, которые вы там просмотрите, сохранятся в FishPoint">ФармТроф <span id="ftCount" class="n"></span></button>
-    <button id="ftCollect" class="btn primary" hidden title="Пройти всю ленту ФармТрофа в открытом окне и добавить посты в базу">Собрать с ФармТрофа</button>
+    <button id="farmtrof" class="btn ghost" hidden title="Открыть точки ФармТрофа в гостевом окне">ФармТроф <span id="ftCount" class="n"></span></button>
+    <button id="ftCollect" class="btn primary" hidden title="Добавить новые точки из публичной ленты без входа">Собрать с ФармТрофа</button>
     <button id="refresh" class="btn ghost" title="Скачать свежую общую базу">Обновить базу</button>
     <button id="publish" class="btn ghost" hidden title="Выложить текущую базу в GitHub Releases: у всех пользователей она обновится сама">Опубликовать</button>
   </div>
@@ -83,6 +83,9 @@
   <div id="dbStatus" role="status"></div>
   <ol id="dbHistory"></ol>
   <h3>Что изменилось в FishPoint</h3>
+  <p><b>1.9.1</b> В открытой галерее нажмите на нужную деталь снимка, чтобы увеличить её вдвое. Повторный клик вернёт весь кадр. Ctrl + колесо меняет масштаб от 1× до 5× под курсором. Увеличенное фото можно перетаскивать мышью.</p>
+  <p>Боковая кнопка мыши «Назад» и Alt + ← возвращают на шаг назад. Первое нажатие снимает увеличение, следующее закрывает снимок. В «Фото снасти» первым загружается нужный кадр. Просмотренные снимки быстрее открываются из кэша.</p>
+  <p>FishPoint собирает точки ФармТрофа из публичной ленты без входа. Аккаунт используется только для заказов кафе. При отказе сайта предыдущие посты остаются в базе.</p>
   <p><b>1.9</b> В «Точках» выберите водоём и рыбу, затем нажмите «Актуальность точек» рядом со сводкой. Число на кнопке показывает, на скольких точках водоёма есть посты по этой рыбе за неделю. В списке за всё время самые актуальные точки идут первыми.</p>
   <p>Нажмите на карточку точки или координаты, чтобы оставить в ленте только посты с этой точки по выбранной рыбе. Поиск и фильтры сохранятся. Чтобы вернуться ко всем точкам, нажмите крестик рядом с координатами или Esc.</p>
   <p>FishPoint распознаёт снасти на фотографиях RF4Map и ФармТрофа при просмотре. В «Сборках» видно, какие детали взяты с фото, а какие указал автор поста. Кнопка «Фото снасти» открывает снимок с выбранным комплектом.</p>
@@ -211,7 +214,8 @@
 
 <dialog id="postView" aria-labelledby="postTitle"></dialog>
 <dialog id="lightbox" class="lightbox" aria-label="Просмотр снимков">
-  <img class="lb-img" alt="скриншот улова">
+  <img class="lb-img" alt="Снимок" draggable="false" tabindex="0" role="button"
+       aria-label="Изменить масштаб снимка" aria-pressed="false" title="Клик или Ctrl + колесо для увеличения">
   <button class="lb-nav prev" data-lb="-1" aria-label="Предыдущий скриншот">‹</button>
   <button class="lb-nav next" data-lb="1" aria-label="Следующий скриншот">›</button>
   <div class="lb-count"></div>
@@ -228,8 +232,10 @@
 <script src="asset-cache.js"></script>
 <script src="gear.js"></script>
 <script src="photo-rigs.js"></script>
+<script src="photo-zoom.js"></script>
 <script src="fishing.js"></script>
 <script src="journal.js"></script>
+<script src="navigation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

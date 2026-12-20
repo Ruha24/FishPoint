@@ -348,7 +348,13 @@ main:not(:has(> .cafegrid)) > .bar {
 
 .lightbox { background: rgba(0, 0, 0, 0.94); cursor: zoom-out; }
 .lightbox[open] { display: grid; place-items: center; }
-.lightbox .lb-img { max-width: 90vw; max-height: 90vh; cursor: pointer; }
+.lightbox .lb-img { max-width: 90vw; max-height: 90vh; cursor: zoom-in; touch-action: none; }
+.lightbox .lb-img[aria-pressed=true] { cursor: grab; }
+.lightbox .lb-img[aria-pressed=true]:active { cursor: grabbing; }
+.lightbox .lb-img[aria-pressed=true] ~ :is(.x, .lb-count:not(:empty)) {
+  border-radius: 8px; padding: 4px 8px; color: #fff; background: rgba(0, 0, 0, .72);
+}
+.lightbox .lb-img[aria-pressed=true] ~ .x:hover { background: var(--panel-2); color: var(--accent); }
 .lb-nav {
   position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 72px;
   border: 1px solid var(--line); border-radius: 10px; background: rgba(16, 35, 46, 0.8);
@@ -357,7 +363,7 @@ main:not(:has(> .cafegrid)) > .bar {
 .lb-nav:hover { background: var(--panel-2); color: var(--accent); }
 .lb-nav.prev { left: 16px; }
 .lb-nav.next { right: 16px; }
-.lb-count { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 14px; }
+.lb-count { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70;

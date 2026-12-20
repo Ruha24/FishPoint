@@ -1,4 +1,4 @@
-"""Один вход в ФармТроф и два независимых результата для GitHub Actions."""
+"""Вход только для кафе. Точки читаем отдельно из публичной ленты."""
 import os
 import time
 
@@ -9,7 +9,8 @@ from cloud_login import CollectionError, read_accounts, signed_in_page
 
 def collect(browser, accounts, points_ready):
     started = int(time.time() * 1000)
-    page = signed_in_page(browser, accounts[:1], viewport={"width": 1440, "height": 960})
+    page = signed_in_page(browser, accounts[:1], viewport={"width": 1440, "height": 960},
+                          service_workers="block")
     try:
         cloud_cafe.export(cloud_cafe.collect(page), started)
         cafe_ok = True
@@ -18,14 +19,14 @@ def collect(browser, accounts, points_ready):
     except Exception:
         print("::warning::Заказы кафе не собраны. Оставляем прошлые заказы.")
         cafe_ok = False
+    finally:
+        page.close()
 
     if not points_ready:
         print("::warning::Нет проверенной базы для сравнения. Пропускаем точки.")
         return False
     try:
-        cloud_points.save(cloud_points.collect(page))
-    except CollectionError:
-        raise
+        cloud_points.save(cloud_points.collect())
     except Exception:
         print("::warning::Точки ФармТрофа не собраны. Сохраняем предыдущие посты.")
         return False

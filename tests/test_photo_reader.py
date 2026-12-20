@@ -234,6 +234,50 @@ class ReaderTests(unittest.TestCase):
         self.assertFalse(photo_cache.valid("image/webp", WEBP[1][:-1]))
         self.assertFalse(photo_cache.valid("image/png", WEBP[1]))
 
+    @patch("photo_reader.download", return_value=WEBP)
+    def test_batch_access_times_before_eviction(self, fetch):
+        reader = self.new_reader()
+        cache = reader.sources["rr4farmtrof.com"]
+        second, third = "c" * 64, "d" * 64
+        reader.index[third] = ("rr4farmtrof.com", FT_PATH.replace(PHOTO, third))
+        with contextlib.closing(sqlite3.connect(cache.path)) as db:
+            for i, key in enumerate([PHOTO, second]):
+                cache._store(db, key, *WEBP)
+                db.execute("UPDATE photos SET used=? WHERE digest=?", (i + 1, key))
+            db.commit()
+        with patch("photo_cache.threading.Timer"), patch("photo_cache.SOURCE_BUDGET", len(WEBP[1]) * 2.5):
+            self.assertEqual(reader.get(PHOTO), WEBP)
+            self.assertEqual(reader.get(third), WEBP)
+        self.assertEqual(set(cache.keys()), {PHOTO, third})
+        self.assertEqual(reader.get(PHOTO), WEBP)
+        fetch.assert_called_once()
+
+    @patch("photo_reader.download", side_effect=AssertionError("network"))
+    def test_old_hits_are_read_only_until_flush_and_keep_another_windows_newer_stamp(self, fetch):
+        reader = self.new_reader()
+        cache = reader.sources["rr4farmtrof.com"]
+        second = "c" * 64
+        reader.index[second] = ("rr4farmtrof.com", FT_PATH.replace(PHOTO, second))
+        with contextlib.closing(sqlite3.connect(cache.path)) as db:
+            for key in [PHOTO, second]:
+                cache._store(db, key, *WEBP)
+            db.execute("UPDATE photos SET used=1")
+            db.commit()
+            with patch("photo_cache.threading.Timer") as timer:
+                for key in [PHOTO, second, PHOTO]:
+                    self.assertEqual(reader.get(key), WEBP)
+                timer.assert_called_once()
+                self.assertEqual(db.execute("SELECT max(used) FROM photos").fetchone()[0], 1)
+                newer = time.time() + 1
+                db.execute("UPDATE photos SET used=? WHERE digest=?", (newer, second))
+                db.commit()
+                reader.close()
+            stamps = dict(db.execute("SELECT digest, used FROM photos"))
+            self.assertGreater(stamps[PHOTO], 1)
+            self.assertEqual(stamps[second], newer)
+            self.assertFalse(cache.touched)
+        fetch.assert_not_called()
+
     @patch("photo_reader.http.client.HTTPSConnection")
     def test_only_the_same_photo_at_farm_storage(self, connection):
         first, second = MagicMock(), MagicMock()
