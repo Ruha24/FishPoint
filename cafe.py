@@ -13,7 +13,6 @@ FILE = DATA / "cafe.json"
 SHARED = DATA / "cafe-shared.json"
 # Расписание .github/workflows/cafe.yml и независимая проверка публикации.
 SCHEDULE_INTERVAL = 60 * 60
-FIRST_MINUTE = 2 * 60
 POLL_INTERVAL = 15
 _schedule = (0, 0, None)
 status = {"running": False, "error": None}
@@ -66,8 +65,8 @@ def _download(etag=None):
 
 
 def _next_run(now):
-    # Время запуска по UTC. Задержка публикации не меняет расписание.
-    return now - (now - FIRST_MINUTE) % SCHEDULE_INTERVAL + SCHEDULE_INTERVAL
+    # До первой загрузки ориентируемся на начало следующего часа UTC.
+    return now - now % SCHEDULE_INTERVAL + SCHEDULE_INTERVAL
 
 
 def _refresh_loop():

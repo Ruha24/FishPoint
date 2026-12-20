@@ -2,7 +2,7 @@ name: FishPoint — кафе и точки
 
 on:
   schedule:
-    - cron: '2 * * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
     inputs:
       force:

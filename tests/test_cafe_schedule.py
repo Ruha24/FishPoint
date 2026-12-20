@@ -18,7 +18,8 @@ class HourlyCollectionTest(unittest.TestCase):
         for key in ("EMAIL", "PASSWORD"):
             self.assertIn("FARMTROF_" + key + ": ${{ secrets.FARMTROF_BACKUP_" + key + " }}", src)
             self.assertNotIn("secrets.FARMTROF_" + key, src)
-        self.assertIn("cron: '2 * * * *'", src)
+        self.assertIn("cron: '0 * * * *'", src)
+        self.assertEqual(src.count("cron:"), 1)
         self.assertNotIn("workflow_run:", src)
         self.assertIn("name: Собрать кафе и точки ФармТрофа", src)
         self.assertEqual(src.count("python -u cloud_collect.py"), 1)
@@ -73,7 +74,7 @@ class HourlyCollectionTest(unittest.TestCase):
 
 class CafeScheduleTest(unittest.TestCase):
     def test_schedule_is_independent_of_application_start(self):
-        for minute in (2, 62, 122, 1442):
+        for minute in (0, 60, 120, 1440):
             slot = minute * 60
             for elapsed in (0, 1, 180, 899, 1800, 3599):
                 with self.subTest(slot=slot, elapsed=elapsed):
@@ -88,7 +89,7 @@ class CafeScheduleTest(unittest.TestCase):
             for delay, error in ((15, None), (1, None), (-1, None), (15, "offline")):
                 with patch.object(cafe, "_schedule", (100 + delay, 2, error)):
                     state = cafe.current()
-                    self.assertEqual(state["refreshAt"], (62 * 60 - 2) * 1000)
+                    self.assertEqual(state["refreshAt"], (60 * 60 - 2) * 1000)
                     self.assertEqual(state["refreshIn"], max(1, delay))
 
     def test_update_between_scheduled_runs(self):
