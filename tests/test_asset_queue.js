@@ -55,19 +55,32 @@ function fixture(cached) {
   };
 }
 
-test("У каждого сайта одно место для загрузки, общий предел с кэшем и значками — три", () => {
+test("Три сетевых фото могут идти с одного сайта, а кэш не ждёт их", () => {
   const {image, visible, requests} = fixture(new Set(["cached"]));
+  const feed = ["a","b","c","d","e"].map(k => image(k, "farmtrof"));
+  visible(...feed);
+  assert.deepEqual(requests, ["a", "b", "c"]);
+  const disk = image("cached", "farmtrof");
+  visible(disk);
+  assert.deepEqual(requests, ["a", "b", "c", "cached"]);
+  disk.finish();
+  assert.equal(requests.length, 4);
+  feed[0].finish();
+  feed[2].finish("error");
+  assert.deepEqual(requests, ["a", "b", "c", "cached", "d", "e"]);
+});
+
+test("Разные источники стартуют вместе, запросы интерфейса сохраняют свободные места", () => {
+  const {image, visible, requests} = fixture();
   const first = image("ft", "farmtrof"), next = image("ft2", "farmtrof");
   const rf = image("rf", "rf4map"), second = image("rf2", "rf4map");
-  const disk = image("cached", "farmtrof");
-  visible(first, next, rf, second, disk, image("icon"));
-  assert.deepEqual(requests, ["ft", "rf", "cached"]);
-  disk.finish();
-  assert.equal(requests.at(-1), "icon");
+  visible(first, next, image("ft3", "farmtrof"), rf, second, image("icon"));
+  assert.deepEqual(requests, ["ft", "rf", "ft2"]);
   rf.finish("error");
   assert.equal(requests.at(-1), "rf2");
   first.finish();
-  assert.deepEqual(requests, ["ft", "rf", "cached", "icon", "rf2", "ft2"]);
+  second.finish();
+  assert.deepEqual(requests, ["ft", "rf", "ft2", "rf2", "ft3", "icon"]);
 });
 
 test("Карточки за экраном и удалённые элементы не запускают загрузку", () => {
@@ -76,77 +89,66 @@ test("Карточки за экраном и удалённые элемент�
   const removed = image("c", "farmtrof"), last = image("d", "farmtrof");
   edge(hidden);
   assert.deepEqual(requests, []);
-  visible(first, hidden, removed, last);
+  visible(first, image("x","farmtrof"), image("y","farmtrof"), hidden, removed, last);
   hide(hidden);
   remove(removed);
+  remove(first);
+  assert.deepEqual(requests, ["a", "x", "y", "d"]);
   first.finish();
-  last.finish();
-  assert.deepEqual(requests, ["a", "d"]);
   visible(hidden);
-  assert.deepEqual(requests, ["a", "d", "b"]);
+  assert.equal(requests.length, 4);
+  last.finish();
+  assert.deepEqual(requests, ["a", "x", "y", "d", "b"]);
 });
 
-test("Галерея получает следующий снимок раньше ленты, закрытая галерея освобождает очередь", () => {
+test("Галерея получает свободные места раньше ленты, закрытая галерея освобождает очередь", () => {
   const {document, image, visible, requests, remove} = fixture();
-  const first = image("cover", "farmtrof");
-  visible(first, image("feed", "farmtrof"));
+  const first = image("cover", "farmtrof"), middle = image("x","farmtrof"), end = image("y","rf4map");
+  visible(first, middle, end, image("feed", "farmtrof"));
   document.modal = true;
   const thumb = image("thumb", "farmtrof", true), extra = image("extra", "farmtrof", true);
+  const skipped = image("skipped", "farmtrof", true);
   first.finish();
-  thumb.finish();
-  extra.finish();
-  assert.deepEqual(requests, ["cover", "thumb", "extra"]);
+  middle.finish();
+  assert.deepEqual(requests, ["cover", "y", "x", "thumb", "extra"]);
   document.modal = false;
   document.dispatchEvent(new Event("close"));
-  assert.deepEqual(requests, ["cover", "thumb", "extra", "feed"]);
-
-  document.modal = true;
-  const active = image("last", "rf4map", true), skipped = image("skipped", "rf4map", true);
-  document.modal = false;
-  active.finish();
-  // close доходит до document раньше, чем обработчик галереи удаляет миниатюры.
-  document.dispatchEvent(new Event("close"));
+  remove(thumb);
+  remove(extra);
   remove(skipped);
-  assert.deepEqual(requests, ["cover", "thumb", "extra", "feed", "last"]);
+  assert.deepEqual(requests, ["cover", "y", "x", "thumb", "extra", "feed"]);
 });
 
-test("Открытый снимок снасти идёт первым, миниатюры с диска ждать не должны", () => {
+test("Открытый снимок снасти идёт первым и не блокирует соседние миниатюры", () => {
   const {document, image, requests} = fixture(new Set(["cached"]));
   document.modal = true;
+  document.hidden = true;
   document.main = { complete: false, getAttribute: () => "rig" };
   image("first", "farmtrof", true);
   image("cached", "farmtrof", true);
+  image("second", "farmtrof", true);
+  image("third", "farmtrof", true);
   const rig = image("rig", "farmtrof", true);
-  assert.deepEqual(requests, ["cached", "rig"]);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(requests, ["rig", "cached", "first", "second"]);
   document.main.complete = true;
-  rig.finish();
-  assert.deepEqual(requests, ["cached", "rig", "first"]);
-});
-
-test("После ошибки выбранного кадра оставшиеся снимки открываются", () => {
-  const {document, image, requests} = fixture();
-  document.modal = true;
-  document.main = { complete: false, getAttribute: () => "unavailable" };
-  image("first", "farmtrof", true);
-  assert.deepEqual(requests, []);
-  document.main.complete = true;
-  document.matches = selector => selector.includes(".photo-main img");
-  document.dispatchEvent(new Event("error"));
-  assert.deepEqual(requests, ["first"]);
+  rig.finish("error");
+  assert.deepEqual(requests, ["rig", "cached", "first", "second", "third"]);
 });
 
 test("Скрытое окно ждёт, таймаут и запоздалая загрузка не повторяют запрос", () => {
   const {document, image, visible, requests, timers} = fixture();
   document.hidden = true;
   const first = image("ft", "farmtrof"), second = image("next", "farmtrof");
-  visible(first, second, image("last", "farmtrof"));
+  visible(first, second, image("a", "farmtrof"), image("b", "farmtrof"), image("last", "farmtrof"));
   assert.deepEqual(requests, []);
   document.hidden = false;
   document.dispatchEvent(new Event("visibilitychange"));
-  assert.deepEqual(requests, ["ft"]);
+  assert.deepEqual(requests, ["ft","next","a"]);
   [...timers][0]();
   first.finish();
-  assert.deepEqual(requests, ["ft", "next"]);
+  assert.deepEqual(requests, ["ft","next","a","b"]);
   second.finish();
-  assert.deepEqual(requests, ["ft", "next", "last"]);
+  assert.deepEqual(requests, ["ft","next","a","b","last"]);
 });

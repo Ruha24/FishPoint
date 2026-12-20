@@ -115,7 +115,7 @@ class ReaderTests(unittest.TestCase):
         self.reader = photo_reader.PhotoReader(self.folder)
         self.addCleanup(self.reader.close)
         self.reader.index = photo_reader.photo_index({"spots": posts()})
-        self.reader.context = object()
+        self.reader.connections.context = object()
 
     def test_get_only_registered_images(self):
         invalid = [{"source": "farmtrof", "media": [RF4, FARM + "?auth=1", FARM.replace(".com", ".com.evil")]},
@@ -134,7 +134,7 @@ class ReaderTests(unittest.TestCase):
         reader = photo_reader.PhotoReader(self.folder)
         self.addCleanup(reader.close)
         reader.index = self.reader.index.copy()
-        reader.context = object()
+        reader.connections.context = object()
         reader.disabled = True
         return reader
 
@@ -166,29 +166,84 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 3)
 
     @patch("photo_reader.download")
-    def test_two_windows_share_farm_queue_and_cooldown(self, fetch):
-        another = "c" * 64
-        self.reader.index[another] = ("rr4farmtrof.com", FT_PATH.replace(PHOTO, another))
+    def test_two_windows_share_three_downloads_and_deduplicate(self, fetch):
+        keys = [char * 64 for char in "acdefg"]
+        for key in keys:
+            self.reader.index[key] = ("rr4farmtrof.com", FT_PATH.replace(PHOTO, key))
         first, second = self.new_reader(), self.new_reader()
         calls = []
+        active = peak = 0
+        lock = threading.Lock()
+        release, full = threading.Event(), threading.Event()
+
         def download(host, path, context):
-            calls.append((path, time.perf_counter()))
-            time.sleep(.025)
-            calls.append(("done", time.perf_counter()))
+            nonlocal active, peak
+            with lock:
+                calls.append(path)
+                active += 1
+                peak = max(peak, active)
+                if active == 3:
+                    full.set()
+            release.wait(5)
+            with lock:
+                active -= 1
             return JPEG
+
         fetch.side_effect = download
-        with ThreadPoolExecutor(4) as pool:
-            jobs = [pool.submit(r.get, key) for key in [PHOTO, another] for r in [first, second]]
-            self.assertTrue(all(j.result(4) == JPEG for j in jobs))
-        self.assertEqual(fetch.call_count, 2)
-        self.assertEqual(calls[1][0], "done")
-        self.assertGreaterEqual(calls[2][1] - calls[1][1], .35)
-        self.assertEqual(set(first.sources["rr4farmtrof.com"].keys()), {PHOTO, another})
+        with ThreadPoolExecutor(12) as pool:
+            jobs = [pool.submit(r.get, key) for key in keys for r in [first, second]]
+            try:
+                self.assertTrue(full.wait(3))
+                self.assertEqual(len(set(calls)), 3)
+                self.assertEqual(len(calls), 3)
+            finally:
+                release.set()
+            self.assertTrue(all(j.result(5) == JPEG for j in jobs))
+        self.assertEqual(peak, 3)
+        self.assertEqual(fetch.call_count, len(keys))
+        self.assertEqual(set(first.sources["rr4farmtrof.com"].keys()), set(keys))
         again = self.new_reader()
         self.assertEqual(again.get(PHOTO), JPEG)
         del again.index[PHOTO]
         self.assertIsNone(again.get(PHOTO))
-        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_count, len(keys))
+
+    @patch("photo_reader.download")
+    def test_denial_while_others_finish_is_shared_and_never_shortened(self, fetch):
+        keys = [char * 64 for char in "acde"]
+        for key in keys:
+            self.reader.index[key] = ("rr4farmtrof.com", FT_PATH.replace(PHOTO, key))
+        first, second = self.new_reader(), self.new_reader()
+        release = threading.Event()
+        started = threading.Barrier(3)
+
+        def download(host, path, context):
+            if host == "rf4-map.ru":
+                return WEBP
+            started.wait(timeout=4)
+            if keys[0] in path:
+                raise PermissionError
+            release.wait(5)
+            if keys[1] in path:
+                raise TimeoutError
+            return JPEG
+
+        fetch.side_effect = download
+        with ThreadPoolExecutor(3) as pool:
+            denied, slow, good = [pool.submit(first.get, k) for k in keys[:3]]
+            try:
+                self.assertIsNone(denied.result(5))
+                self.assertIsNone(second.get(keys[3]))
+            finally:
+                release.set()
+            self.assertIsNone(slow.result(5))
+            self.assertEqual(good.result(5), JPEG)
+        again = self.new_reader()
+        self.assertIsNone(again.get(keys[3]))
+        self.assertGreater(again.sources["rr4farmtrof.com"].next_request - time.monotonic(), 3590)
+        self.assertEqual(again.get(keys[2]), JPEG)
+        self.assertEqual(again.get(OTHER), WEBP)
+        self.assertEqual(fetch.call_count, 4)
 
     @patch("photo_reader.http.client.HTTPSConnection")
     def test_storage_429_stops_farm_even_after_restart(self, connection):
@@ -206,7 +261,6 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(connection.call_count, 2)
         self.assertGreater(after.sources["rr4farmtrof.com"].next_request - time.perf_counter(), 3590)
 
-    @patch("photo_cache.REQUEST_GAP", 0)
     @patch("photo_reader.download", return_value=WEBP)
     def test_budget_and_corrupt_entry(self, fetch):
         reader = self.new_reader()
@@ -229,10 +283,43 @@ class ReaderTests(unittest.TestCase):
     def test_missing_image_not_requested_twice(self, fetch):
         self.assertIsNone(self.reader.get(PHOTO))
         self.assertIsNone(self.reader.get(PHOTO))
+        self.assertIsNone(self.new_reader().get(PHOTO))
         fetch.assert_called_once()
         self.assertFalse(photo_cache.valid("image/jpeg", JPEG[1][:-1]))
         self.assertFalse(photo_cache.valid("image/webp", WEBP[1][:-1]))
         self.assertFalse(photo_cache.valid("image/png", WEBP[1]))
+
+    @patch("photo_reader.download")
+    def test_shutdown_releases_only_this_windows_reservations(self, fetch):
+        first, second = self.new_reader(), self.new_reader()
+        ready, release = threading.Barrier(3), threading.Event()
+
+        def delayed(*_):
+            ready.wait(3)
+            release.wait(5)
+            return JPEG
+
+        fetch.side_effect = delayed
+        with ThreadPoolExecutor(2) as pool:
+            a = pool.submit(first.get, PHOTO)
+            b = pool.submit(second.get, OTHER)
+            try:
+                ready.wait(3)
+                first.close()
+                with contextlib.closing(sqlite3.connect(second.sources["rf4-map.ru"].queue)) as db:
+                    self.assertEqual(db.execute("SELECT digest FROM active").fetchall(), [(OTHER,)])
+            finally:
+                release.set()
+            self.assertEqual(a.result(3), JPEG)
+            self.assertEqual(b.result(3), JPEG)
+
+    @patch("photo_reader.download", side_effect=PermissionError)
+    def test_without_writable_cache_denial_still_stops_requests(self, fetch):
+        cache = self.reader.sources["rr4farmtrof.com"]
+        cache.path = None
+        self.assertIsNone(self.reader.get(PHOTO))
+        self.assertIsNone(self.reader.get(PHOTO))
+        fetch.assert_called_once()
 
     @patch("photo_reader.download", return_value=WEBP)
     def test_batch_access_times_before_eviction(self, fetch):

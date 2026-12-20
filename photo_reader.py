@@ -4,9 +4,11 @@ import contextlib
 import http.client
 import json
 import queue
+import select
 import sqlite3
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import updater
@@ -17,6 +19,8 @@ from rodocr import Ocr
 
 FARM_STORAGE = "s3.ru1.storage.beget.cloud"
 FARM_BUCKET = "/3a1ef72e9665-farmtrof-photos"
+MAX_IDLE_SECONDS = 3
+MAX_IDLE_PER_HOST = 3
 
 
 def photo_index(db):
@@ -37,26 +41,92 @@ def photo_index(db):
     return photos
 
 
+class PhotoConnections:
+    """Короткое переиспользование HTTPS без cookies, фоновых запросов и повторов."""
+
+    def __init__(self, context=None):
+        self.context = context
+        self.idle = {}
+        self.lock = threading.Lock()
+        self.closed = False
+
+    def _take(self, host):
+        with self.lock:
+            if self.closed:
+                raise OSError("Загрузка снимков остановлена")
+            if self.context is None:
+                self.context = updater._ssl_context()
+            idle = self.idle.setdefault(host, [])
+            while idle:
+                stamp, client = idle.pop()
+                sock = client.sock
+                if sock is not None and time.monotonic() - stamp < MAX_IDLE_SECONDS:
+                    # До отправки GET отбрасываем соединения, закрытые сервером.
+                    # Ничего не посылаем сокету для проверки.
+                    with contextlib.suppress(OSError, ValueError):
+                        ready, _, errors = select.select([sock], [], [sock], 0)
+                        if not ready and not errors and not sock.pending():
+                            return client
+                client.close()
+        return http.client.HTTPSConnection(host, timeout=10, context=self.context)
+
+    @contextlib.contextmanager
+    def response(self, host, path):
+        client = self._take(host)
+        try:
+            client.request("GET", path, headers={"User-Agent": "FishPoint"})
+            with client.getresponse() as response:
+                yield response
+                # Проверяем до выхода из with, пока close() не скрыл остаток тела.
+                reusable = not response.will_close and response.isclosed() and not response.length
+            if reusable:
+                with self.lock:
+                    if not self.closed and len(self.idle[host]) < MAX_IDLE_PER_HOST:
+                        self.idle[host].append((time.monotonic(), client))
+                        client = None
+        finally:
+            if client is not None:
+                client.close()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            for idle in self.idle.values():
+                for _, client in idle:
+                    client.close()
+            self.idle.clear()
+
+
 def download(host, path, context):
-    # Только публичные запросы. ФармТроф перенаправляет на тот же файл в своём хранилище.
-    client = http.client.HTTPSConnection(host, timeout=10, context=context)
-    try:
-        client.request("GET", path, headers={"User-Agent": "FishPoint"})
-        with client.getresponse() as response:
-            if host == "rr4farmtrof.com" and response.status == 302:
-                if response.headers.get("Location") == "https://" + FARM_STORAGE + FARM_BUCKET + path:
-                    return download(FARM_STORAGE, FARM_BUCKET + path, context)
+    if not isinstance(context, PhotoConnections):
+        with contextlib.closing(PhotoConnections(context)) as once:
+            return download(host, path, once)
+    with context.response(host, path) as response:
+        if host == "rr4farmtrof.com" and response.status == 302:
+            if response.headers.get("Location") != "https://" + FARM_STORAGE + FARM_BUCKET + path:
                 return None
-            if response.status in (401, 403, 429):
-                raise PermissionError
+            # У штатного редиректа пустое или небольшое тело. Дочитываем
+            # его для keep-alive, большие ответы закрываем без сохранения.
+            if not response.will_close and (response.length is None or response.length <= 4096):
+                response.read(4097)
+        elif response.status in (401, 403, 429):
+            raise PermissionError
+        else:
             kind = response.headers.get_content_type()
             if response.status != 200 or kind not in ("image/jpeg", "image/png", "image/webp"):
                 return None
+            expected = response.length
+            if isinstance(expected, int) and expected > MAX_BYTES:
+                return None
             raw = response.read(MAX_BYTES + 1)
-            if raw and len(raw) <= MAX_BYTES:
+            # HTTPResponse.read(лимит) может вернуть часть тела без исключения.
+            if isinstance(expected, int) and len(raw) != expected:
+                return None
+            if raw and len(raw) <= MAX_BYTES and response.isclosed():
                 return kind, raw
-    finally:
-        client.close()
+            return None
+    # Только тот же публичный файл в хранилище, после проверки Location.
+    return download(FARM_STORAGE, FARM_BUCKET + path, context)
 
 
 class PhotoReader:
@@ -68,7 +138,7 @@ class PhotoReader:
         self.lock = threading.Lock()
         self.sources = {host: PhotoCache(directory / "photo-cache" / (host + ".sqlite"))
                         for host in ("rr4farmtrof.com", "rf4-map.ru")}
-        self.context = None
+        self.connections = PhotoConnections()
         self.jobs = queue.Queue(maxsize=12)
         self.pending = set()
         self.worker = None
@@ -93,9 +163,7 @@ class PhotoReader:
         host, path = target
 
         def fetch():
-            if not self.context:
-                self.context = updater._ssl_context()
-            return download(host, path, self.context)
+            return download(host, path, self.connections)
 
         image = self.sources[host].get(digest, fetch, self.stop)
         if image:
@@ -169,8 +237,9 @@ class PhotoReader:
 
     def close(self):
         self.stop.set()
+        self.connections.close()
         for source in self.sources.values():
-            source.flush()
+            source.close()
         if self.worker:
             with contextlib.suppress(queue.Full):
                 self.jobs.put_nowait(None)

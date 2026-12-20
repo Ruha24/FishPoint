@@ -1526,7 +1526,7 @@ function postGallery(photos, source, index) {
   if (!photos.length) return "";
   return `<section class="post-gallery" aria-label="Снимки поста">
     <button class="photo-main" data-zoom-photo aria-label="Увеличить снимок">
-      <img src="${esc(photos[index])}" alt="Снимок недоступен">
+      <img src="${esc(photos[index])}" fetchpriority="high" alt="Снимок недоступен">
     </button>
     ${photos.length > 1 ? `<div class="photo-strip">
       <button data-step="-1" aria-label="Предыдущий снимок">‹</button>
