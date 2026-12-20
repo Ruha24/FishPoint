@@ -77,6 +77,7 @@ impl Palette {
             vis.extreme_bg_color = self.panel;
             vis.faint_bg_color = self.raised;
             vis.hyperlink_color = self.water;
+            vis.interact_cursor = Some(egui::CursorIcon::PointingHand);
             vis.window_corner_radius = 12.into();
             vis.window_stroke = Stroke::new(1_f32, self.line);
             vis.selection.bg_fill = self.accent.gamma_multiply(0.26);
@@ -97,7 +98,7 @@ impl Palette {
             ] {
                 state.bg_fill = fill;
                 state.weak_bg_fill = fill;
-                state.corner_radius = if self.bg == BG { 8 } else { 5 }.into();
+                state.corner_radius = 8.into();
                 state.fg_stroke.color = fg;
                 state.bg_stroke = Stroke::new(1_f32, line);
                 state.expansion = 0.;

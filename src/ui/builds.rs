@@ -1,6 +1,6 @@
 //! Сборки NEREST и игроков. Индекс пересчитывается только при смене базы
 //! или результата OCR. Изменения в калькуляторе не меняют исходный комплект.
-use super::{Action, DAY, GOLD, View, arr, bold, card, colors, fish_img, fish_key, norm};
+use super::{Action, DAY, GOLD, View, arr, bold, card, chrome, colors, fish_img, fish_key, norm};
 use egui::{Color32, ComboBox, Frame, RichText, ScrollArea, Stroke, TextEdit, Ui, vec2};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -175,63 +175,109 @@ impl Builds {
             self.budget = saved.replace('.', ",");
             self.saved_budget = Some(saved.into());
         }
-        ui.horizontal_wrapped(|ui| {
-            for (key, label) in [("", "Все"), ("guide", "NEREST"), ("posts", "Игроки")] {
-                if ui
-                    .selectable_label(text(&f["buildSource"]) == key, label)
-                    .clicked()
-                {
-                    f["buildSource"] = key.into();
-                    self.facets = Default::default();
-                    v.dirty = true;
+        card(ui)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let stacked = ui.available_width() < 710.;
+                ui.spacing_mut().interact_size.y = 38.;
+                ui.horizontal(|ui| {
+                    let keys = ["", "guide", "posts"];
+                    let selected = keys.iter().position(|&k| k == text(&f["buildSource"]));
+                    let width = if stacked { ui.available_width() } else { 258. };
+                    if let Some(i) = chrome::segments(ui, &["Все", "NEREST", "Игроки"], selected, width) {
+                        f["buildSource"] = keys[i].into();
+                        self.facets = Default::default();
+                        v.dirty = true;
+                    }
+                    if !stacked {
+                        v.dirty |= self.budget_controls(ui, f, false);
+                    }
+                });
+                if stacked {
+                    ui.horizontal(|ui| v.dirty |= self.budget_controls(ui, f, true));
                 }
-            }
-            ui.add_space(6.);
-            ui.label("Бюджет до");
-            let edit = ui.add(
+                if !self.budget.trim().is_empty() && index::budget(&self.budget).is_none() {
+                    ui.colored_label(GOLD, "Введите сумму от 0,01");
+                }
+                let muted = colors(ui).muted;
+                let note = |text| RichText::new(text).small().color(muted);
+                if !text(&f["budget"]).is_empty() {
+                    ui.label(note("У NEREST цена по гайду. Для сборок игроков нужны цены всех указанных снастей. Леска необязательна."));
+                }
+                if f["days"].as_i64().unwrap_or_default() > 0 && f["buildSource"] != "guide" {
+                    ui.spacing_mut().interact_size.y = 20.;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(note("Период ограничивает только посты игроков."));
+                        if ui.link("Показать за всё время").clicked() {
+                            f["days"] = 0.into();
+                            v.dirty = true;
+                        }
+                    });
+                }
+                if f["buildSource"] == "posts" {
+                    ui.label(note("После просмотра фото в «Точках» здесь появятся распознанные комплекты с удилищем и катушкой."));
+                }
+            });
+    }
+
+    fn budget_controls(&mut self, ui: &mut Ui, f: &mut Value, stretch: bool) -> bool {
+        let c = colors(ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().interact_size.y = 34.;
+            let apply = chrome::primary(ui, "Применить").clicked();
+            ui.colored_label(c.muted, "серебра");
+            let label = "Бюджет до";
+            let font = bold(ui, 14.5);
+            let label_width = ui
+                .painter()
+                .layout_no_wrap(label.into(), font.clone(), c.text)
+                .size()
+                .x;
+            let space = ui.available_width() - label_width - ui.spacing().item_spacing.x;
+            let width = if stretch { space } else { space.min(170.) };
+            let edit = ui.add_sized(
+                vec2(width, 34.),
                 TextEdit::singleline(&mut self.budget)
-                    .desired_width(100.)
-                    .hint_text("серебра")
+                    .id(egui::Id::new("build-budget"))
+                    .background_color(c.bg)
+                    .vertical_align(egui::Align::Center)
+                    .margin(egui::Margin {
+                        left: 10,
+                        right: 32,
+                        top: 0,
+                        bottom: 0,
+                    })
+                    .min_size(vec2(width, 34.))
+                    .hint_text("Любой")
                     .char_limit(16),
             );
-            let valid = index::budget(&self.budget);
+            ui.add(egui::Label::new(RichText::new(label).font(font)).extend());
+            if !self.budget.is_empty() || !text(&f["budget"]).is_empty() {
+                let clear = egui::Rect::from_center_size(
+                    edit.rect.right_center() - vec2(17., 0.),
+                    vec2(28., 28.),
+                );
+                if chrome::clear_field(ui, clear, edit.id, "Сбросить бюджет") {
+                    self.budget.clear();
+                    f["budget"] = "".into();
+                    return true;
+                }
+            }
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Применить").clicked() || enter)
-                && (valid.is_some() || self.budget.trim().is_empty())
+            if (apply || enter)
+                && (self.budget.trim().is_empty() || index::budget(&self.budget).is_some())
             {
                 f["budget"] = self
                     .budget
                     .replace(char::is_whitespace, "")
                     .replace(',', ".")
                     .into();
-                v.dirty = true;
+                return true;
             }
-            if !self.budget.is_empty() && valid.is_none() {
-                ui.colored_label(GOLD, "Введите сумму от 0,01");
-            }
-            if (!self.budget.is_empty() || !text(&f["budget"]).is_empty())
-                && ui.link("Сбросить бюджет").clicked()
-            {
-                self.budget.clear();
-                f["budget"] = "".into();
-                v.dirty = true;
-            }
-        });
-        if !text(&f["budget"]).is_empty() {
-            ui.small("NEREST учитывает цену комплекта по гайду. У игроков нужны цены всех указанных снастей. Леска необязательна.");
-        }
-        if f["days"].as_i64().unwrap_or_default() > 0 && f["buildSource"] != "guide" {
-            ui.horizontal_wrapped(|ui| {
-                ui.small("Период ограничивает только посты игроков.");
-                if ui.link("Показать за всё время").clicked() {
-                    f["days"] = 0.into();
-                    v.dirty = true;
-                }
-            });
-        }
-        if f["buildSource"] == "posts" {
-            ui.small("После просмотра фото в «Точках» здесь появятся распознанные комплекты с удилищем и катушкой.");
-        }
+            false
+        })
+        .inner
     }
 
     fn filter_bar(&mut self, ui: &mut Ui) {
@@ -293,7 +339,7 @@ impl Builds {
             })
         });
         if let Some(group) = expanded {
-            if ui.button("← Все сборки").clicked() {
+            if chrome::back_button(ui, "Все сборки").clicked() {
                 self.open = None;
                 self.calc = None;
                 return;

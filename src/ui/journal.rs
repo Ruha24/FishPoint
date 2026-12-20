@@ -1,8 +1,8 @@
 //! Журнал хранится в массиве user.json/journal, в формате экспорта FishPoint 1.9.
-use super::{Action, GOLD, View, arr, card, colors, norm};
+use super::{Action, GOLD, View, arr, card, chrome, colors, norm, spots};
 use crate::journal_photos;
 use chrono::{Local, NaiveDate};
-use egui::{Color32, ComboBox, Modal, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Color32, ComboBox, Modal, RichText, ScrollArea, TextEdit, Ui, vec2};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::Path, sync::LazyLock};
@@ -761,48 +761,34 @@ fn entry(
 
 fn water_cards(
     ui: &mut Ui,
-    color: egui::Color32,
     choices: &Waters<'_>,
     stats: &HashMap<&str, Totals>,
     images: &mut super::Images,
     action: &mut Action,
 ) {
-    let n = ((ui.available_width() / 254.0) as usize).clamp(1, 6);
-    for row in choices.chunks(n) {
-        ui.columns(n, |cols| {
-            for (col, &(slug, name)) in cols.iter_mut().zip(row) {
-                let frame = card(col).fill(color).inner_margin(10).show(col, |ui| {
-                    let size = egui::vec2(ui.available_width(), 100.0);
-                    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                    if ui.is_rect_visible(rect) {
-                        images.draw(ui, &format!("waterbodies/{slug}.webp"), rect, true);
-                    }
-                    ui.label(
-                        RichText::new(name)
-                            .color(colors(ui).text)
-                            .size(18.0)
-                            .strong(),
-                    );
-                    if let Some(t) = stats.get(slug) {
-                        ui.colored_label(
-                            colors(ui).accent,
-                            format!("Рыбалок · {}    Улов · {} шт.", t.trips, t.count),
-                        );
-                        ui.colored_label(GOLD, format!("Трофеев · {}", t.trophies));
-                    } else {
-                        ui.colored_label(colors(ui).muted, "Пока нет записей");
-                    }
+    let columns = spots::water_columns(ui.ctx().screen_rect().width());
+    let rows = choices.len().div_ceil(columns);
+    let gap = if columns <= 2 { 8. } else { 14. };
+    ui.spacing_mut().item_spacing = vec2(gap, gap);
+    let width = ((ui.available_width() + gap) / columns as f32 - gap).floor();
+    let fit = ((ui.available_height() + gap) / rows as f32 - gap).floor();
+    let size = vec2(width, fit.clamp(145., (width / 1.48).max(160.).round()));
+    for row in choices.chunks(columns) {
+        ui.horizontal(|ui| {
+            for &(slug, name) in row {
+                let totals = stats.get(slug);
+                let subtitle = totals.map(|t| {
+                    let trophies = spots::plural(t.trophies, ["трофей", "трофея", "трофеев"]);
+                    format!("{} шт.  ·  {trophies}", t.count)
                 });
-                let button = frame
-                    .response
-                    .interact(egui::Sense::click())
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if button.hovered() {
-                    col.painter().rect_stroke(
-                        button.rect,
-                        12.0,
-                        egui::Stroke::new(1.0_f32, colors(col).accent),
-                        egui::StrokeKind::Inside,
+                let (rect, button) =
+                    spots::water_tile(ui, images, size, slug, name, subtitle.as_deref());
+                if let Some(t) = totals {
+                    spots::badge(
+                        ui,
+                        rect.min + vec2(14., 14.),
+                        &spots::plural(t.trips, ["рыбалка", "рыбалки", "рыбалок"]),
+                        colors(ui).accent,
                     );
                 }
                 if button.clicked() {
@@ -905,15 +891,9 @@ impl Journal {
                     }
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let c = colors(ui);
-                            save = ui
-                                .add_enabled(
-                                    !editor.attachment.loading(),
-                                    egui::Button::new(RichText::new("Сохранить").color(c.ink))
-                                        .fill(c.accent)
-                                        .stroke(egui::Stroke::NONE),
-                                )
-                                .clicked();
+                            ui.add_enabled_ui(!editor.attachment.loading(), |ui| {
+                                save = chrome::primary(ui, "Сохранить").clicked();
+                            });
                             cancel = ui.button("Отмена").clicked();
                         });
                     });
@@ -982,25 +962,20 @@ impl Journal {
             by_water.entry(water).or_default().add(row);
             filtered.push(row);
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(selected.map(|w| w.1).unwrap_or("Журнал рыбалок"));
-            if ui
-                .add_enabled(
-                    !list.is_empty(),
-                    egui::Button::new(
-                        RichText::new("+ Записать рыбалку")
-                            .color(colors(ui).accent)
-                            .strong(),
-                    ),
-                )
-                .clicked()
-            {
-                self.editor = Some(Editor::new(v.water, &v.db.fish, rows, None));
-            }
-            if rows.is_empty() {
-                ui.colored_label(colors(ui).muted, "Улов, доход и точка каждого трофея");
-            }
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_enabled_ui(!list.is_empty(), |ui| {
+                    if chrome::primary(ui, "+ Записать рыбалку").clicked() {
+                        self.editor = Some(Editor::new(v.water, &v.db.fish, rows, None));
+                    }
+                });
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let title = selected.map(|w| w.1).unwrap_or("Журнал рыбалок");
+                    ui.add(egui::Label::new(RichText::new(title).heading()).truncate());
+                });
+            });
         });
+        ui.add_space(6.);
         ScrollArea::vertical()
             .id_salt(("journal", v.page, &query))
             .auto_shrink([false, false])
@@ -1049,7 +1024,7 @@ impl Journal {
                         .collect();
                     choices.sort_by_key(|(slug, _)| !by_water.contains_key(slug));
                     if !choices.is_empty() {
-                        water_cards(ui, color, &choices, &by_water, v.images, &mut v.action);
+                        water_cards(ui, &choices, &by_water, v.images, &mut v.action);
                         return;
                     }
                 }
@@ -1142,6 +1117,40 @@ mod tests {
         newer["note"] = json!("Новая заметка");
         assert_eq!(merge(&mut saved, &json!([newer, sample()])), 0);
         assert_eq!(saved, json!([newer]));
+    }
+
+    #[test]
+    fn water_cards_fit_the_grid_and_only_show_recorded_catches() {
+        let ctx = egui::Context::default();
+        super::super::configure(&ctx);
+        let mut images = super::super::Images::inert();
+        let mut total = Totals::default();
+        total.add(&sample());
+        let stats = HashMap::from([("amber", total)]);
+        for (width, height, count) in [(500., 360., 4), (1366., 500., 18), (1920., 640., 18)] {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, height));
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut choices = vec![("archipelago", "Ладожский Архипелаг"); count];
+            choices[0] = ("amber", "Янтарное");
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    water_cards(ui, &choices, &stats, &mut images, &mut Action::None);
+                });
+            });
+            let mut labels = Vec::new();
+            for shape in output.shapes {
+                if let egui::Shape::Text(t) = shape.shape {
+                    assert!(screen.contains_rect(t.visual_bounding_rect()));
+                    labels.push(t.galley.text().to_owned());
+                }
+            }
+            assert_eq!(labels.len(), count + 2, "{width}: {labels:?}");
+            assert!(labels.iter().any(|label| label == "1 рыбалка"));
+            assert!(labels.iter().any(|label| label.contains("2 трофея")));
+        }
     }
 
     #[test]

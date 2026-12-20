@@ -134,7 +134,7 @@ pub(super) fn configure(ctx: &Context) {
             .insert(TextStyle::Heading, FontId::new(20., heading));
         style.spacing.item_spacing = vec2(9., 8.);
         style.spacing.button_padding = vec2(11., 6.);
-        style.spacing.interact_size.y = 32.;
+        style.spacing.interact_size.y = 34.;
         style.interaction.selectable_labels = false;
         style.visuals = egui::Visuals::dark();
     });

@@ -127,7 +127,7 @@ fn filter(v: &View, only_favs: bool) -> Rows {
     rows
 }
 
-fn plural(n: usize, forms: [&str; 3]) -> String {
+pub(super) fn plural(n: usize, forms: [&str; 3]) -> String {
     let i = if (11..=14).contains(&(n % 100)) {
         2
     } else {
@@ -168,7 +168,7 @@ fn caption(ui: &Ui, at: Pos2, text: &str, width: f32, size: f32, max_rows: usize
     let galley = ui.painter().layout_job(job);
     ui.painter().galley(at, galley, color);
 }
-fn badge(ui: &Ui, at: Pos2, text: &str, fg: Color32) {
+pub(super) fn badge(ui: &Ui, at: Pos2, text: &str, fg: Color32) {
     let label = ui.painter().layout_no_wrap(text.into(), bold(ui, 13.), fg);
     let r = Rect::from_min_size(at, label.size() + vec2(16., 7.));
     ui.painter()
@@ -196,12 +196,12 @@ fn outline(ui: &Ui, r: Rect, response: &egui::Response) {
         StrokeKind::Inside,
     );
 }
-fn rounded_cover(ui: &Ui, v: &mut View, key: &str, r: Rect) {
+fn rounded_cover(ui: &Ui, images: &mut Images, key: &str, r: Rect) {
     if !ui.is_rect_visible(r) || key.is_empty() {
         return;
     }
     let edge = (r.width().max(r.height()) * ui.ctx().pixels_per_point() * 1.45).ceil() as u32;
-    if let Some((id, size)) = v.images.texture(ui.ctx(), key, edge) {
+    if let Some((id, size)) = images.texture(ui.ctx(), key, edge) {
         let ratio = r.size() / size;
         let uv = Rect::from_center_size(pos2(0.5, 0.5), ratio / ratio.x.max(ratio.y));
         egui::Image::new((id, r.size()))
@@ -210,6 +210,71 @@ fn rounded_cover(ui: &Ui, v: &mut View, key: &str, r: Rect) {
             .paint_at(ui, r);
     }
 }
+pub(super) fn water_tile(
+    ui: &mut Ui,
+    images: &mut Images,
+    size: egui::Vec2,
+    slug: &str,
+    name: &str,
+    subtitle: Option<&str>,
+) -> (Rect, egui::Response) {
+    let (r, response) = tile(ui, size);
+    if !ui.is_rect_visible(r) {
+        return (r, response);
+    }
+    rounded_cover(ui, images, &format!("waterbodies/{slug}.webp"), r);
+    let shade = Color32::from_rgba_unmultiplied(3, 13, 20, 240);
+    gradient(
+        ui,
+        Rect::from_min_max(r.min + vec2(0., r.height() * 0.22), r.max - vec2(0., 10.)),
+        Color32::TRANSPARENT,
+        shade,
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_max(r.left_bottom() - vec2(0., 10.), r.max),
+        egui::CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: 10,
+            se: 10,
+        },
+        shade,
+    );
+    let font = bold(
+        ui,
+        (ui.ctx().screen_rect().width() * 0.0105).clamp(16.5, 21.),
+    );
+    let mut job = egui::text::LayoutJob::simple(name.into(), font, Color32::WHITE, r.width() - 28.);
+    job.wrap.max_rows = 2;
+    let title = ui.painter().layout_job(job);
+    let bottom = if subtitle.is_some() { 34. } else { 12. };
+    let pos = r.left_bottom() + vec2(14., -bottom - title.size().y);
+    ui.painter().galley(pos, title, Color32::WHITE);
+    if let Some(line) = subtitle {
+        caption(
+            ui,
+            r.left_bottom() + vec2(14., -32.),
+            line,
+            r.width() - 28.,
+            14.5,
+            1,
+            Color32::from_rgb(196, 218, 228),
+        );
+    }
+    outline(ui, r, &response);
+    (r, response)
+}
+
+pub(super) fn water_columns(screen: f32) -> usize {
+    match screen {
+        ..=420. => 1,
+        ..=680. => 2,
+        ..=940. => 3,
+        ..=1330. => 4,
+        _ => 6,
+    }
+}
+
 enum Grid {
     Waters,
     Fish,
@@ -220,13 +285,7 @@ impl Grid {
     fn layout(&self, screen: f32, width: f32) -> (usize, egui::Vec2) {
         let fit = |min: f32| ((width + 14.) / (min + 14.)).floor().max(1.) as usize;
         let cols = match self {
-            Self::Waters => match screen {
-                ..=420. => 1,
-                ..=680. => 2,
-                ..=940. => 3,
-                ..=1330. => 4,
-                _ => 6,
-            },
+            Self::Waters => water_columns(screen),
             Self::Fish => fit(210.),
             Self::Spots => fit(300.),
             Self::Feed => fit(310.),
@@ -372,11 +431,7 @@ impl Spots {
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         chrome::filter_button(ui, v);
-                        if !is_builds
-                            && ui
-                                .selectable_label(self.only_favs, "★  Избранное")
-                                .clicked()
-                        {
+                        if !is_builds && chrome::favorite(ui, self.only_favs).clicked() {
                             self.only_favs = !self.only_favs;
                         }
                     });
@@ -408,28 +463,19 @@ impl Spots {
         cells(ui, waters.len(), Grid::Waters, |ui, idx, size| {
             let wb = waters[idx];
             let slug = s(&wb["slug"]);
-            let (r, response) = tile(ui, size);
-            rounded_cover(ui, v, &format!("waterbodies/{slug}.webp"), r);
             let name = s(&wb["name"]);
             let n = counts.get(slug).copied().unwrap_or(0);
             let guides = tips.get(slug).copied().unwrap_or(0);
-            let shade = Color32::from_rgba_unmultiplied(3, 13, 20, 240);
-            gradient(
-                ui,
-                Rect::from_min_max(r.min + vec2(0., r.height() * 0.22), r.max - vec2(0., 10.)),
-                Color32::TRANSPARENT,
-                shade,
-            );
-            ui.painter().rect_filled(
-                Rect::from_min_max(r.left_bottom() - vec2(0., 10.), r.max),
-                egui::CornerRadius {
-                    nw: 0,
-                    ne: 0,
-                    sw: 10,
-                    se: 10,
-                },
-                shade,
-            );
+            let line = if is_builds {
+                if guided {
+                    plural(guides, ["рекомендация", "рекомендации", "рекомендаций"])
+                } else {
+                    plural(n.saturating_sub(guides), ["сборка", "сборки", "сборок"])
+                }
+            } else {
+                count(n)
+            };
+            let (r, response) = water_tile(ui, v.images, size, slug, name, Some(&line));
             let level = wb["level"].as_u64().unwrap_or_default();
             let level = if level == 0 {
                 "Любой уровень".into()
@@ -450,29 +496,6 @@ impl Spots {
                     colors(ui).water,
                 );
             }
-            let font = bold(ui, (screen.x * 0.0105).clamp(16.5, 21.));
-            let title = ui
-                .painter()
-                .layout(name.into(), font, Color32::WHITE, r.width() - 28.);
-            let pos = r.left_bottom() + vec2(14., -34. - title.size().y);
-            ui.painter().galley(pos, title, Color32::WHITE);
-            let line = if is_builds {
-                if guided {
-                    plural(guides, ["рекомендация", "рекомендации", "рекомендаций"])
-                } else {
-                    plural(n.saturating_sub(guides), ["сборка", "сборки", "сборок"])
-                }
-            } else {
-                count(n)
-            };
-            ui.painter().text(
-                r.left_bottom() + vec2(14., -22.),
-                Align2::LEFT_CENTER,
-                line,
-                FontId::proportional(14.5),
-                Color32::from_rgb(196, 218, 228),
-            );
-            outline(ui, r, &response);
             if response.clicked() {
                 v.action = Action::Water(slug.into());
             }
@@ -487,10 +510,7 @@ impl Spots {
             } else {
                 ui.heading(count(self.rows.len()));
             }
-            if ui
-                .selectable_label(self.only_favs, "★  Избранное")
-                .clicked()
-            {
+            if chrome::favorite(ui, self.only_favs).clicked() {
                 self.only_favs = !self.only_favs;
             }
             if mode == "spots" {
@@ -584,7 +604,7 @@ impl Spots {
                 let a = activity(spot, ps, v.now);
                 let (r, response) = tile(ui, size);
                 let top = Rect::from_min_size(r.min, vec2(r.width(), r.height() - 126.));
-                rounded_cover(ui, v, &format!("waterbodies/{}.webp", v.water), top);
+                rounded_cover(ui, v.images, &format!("waterbodies/{}.webp", v.water), top);
                 gradient(
                     ui,
                     Rect::from_min_max(top.left_bottom() - vec2(0., 58.), top.max),
@@ -853,7 +873,7 @@ fn feed_grid(ui: &mut Ui, v: &mut View, items: &[(usize, usize)]) {
         if key.is_empty() || v.images.failed(key) || !v.images.loaded(key) {
             rounded_cover(
                 ui,
-                v,
+                v.images,
                 &format!("waterbodies/{}.webp", s(&spot["waterbody"])),
                 image,
             );
@@ -870,7 +890,7 @@ fn feed_grid(ui: &mut Ui, v: &mut View, items: &[(usize, usize)]) {
                 colors(ui).text,
             );
         } else {
-            rounded_cover(ui, v, key, image);
+            rounded_cover(ui, v.images, key, image);
             if !photos.is_empty() {
                 badge(
                     ui,

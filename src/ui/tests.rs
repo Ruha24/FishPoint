@@ -252,14 +252,14 @@ fn navigation_and_database_time_are_unambiguous() {
     win.click(&mut app, "Янтарное");
     assert_eq!(app.page.water, "amber");
     assert!(matches!(app.page.screen, Screen::Root));
-    win.click(&mut app, "← Назад");
+    win.click(&mut app, "Назад");
     assert!(matches!(app.page.screen, Screen::Fish(..)));
     win.click(&mut app, "Все водоёмы");
     assert!(app.page.water.is_empty() && app.history.is_empty());
     assert_eq!(app.page.id, root);
     for (tab, visible) in [
         ("spots", true),
-        ("builds", true),
+        ("builds", false),
         ("cafe", false),
         ("journal", false),
     ] {
@@ -271,6 +271,122 @@ fn navigation_and_database_time_are_unambiguous() {
         for clock in ["МСК", "Игра"] {
             assert!(labels.iter().any(|(t, _)| t == clock));
         }
+    }
+}
+
+#[test]
+fn cafe_picker_aligns_counts_and_selects_waters() {
+    for (width, height, dpi) in [(500., 480., 1.5), (1440., 920., 1.)] {
+        let (_dir, mut app) = fixture();
+        app.model.cafe = json!({"groups":[
+            {"name":"оз. Янтарное","orders":[{"fish":"Щука","price":"25","expires":4102444800000_i64},{"fish":"Линь","price":"10","expires":1}]},
+            {"name":"Норвежское море","orders":[{"fish":"Треска","price":"5","expires":4102444800000_i64},{"fish":"Пикша","price":"50","expires":4102444800000_i64}]}
+        ]});
+        app.model.user["filters"]["days"] = json!(7);
+        app.model.user["filters"]["countries"] = json!(["RU"]);
+        let win = Window::new(width, height, dpi);
+        win.click(&mut app, "Кафе");
+        win.click(&mut app, "Все водоёмы");
+        win.draw(&mut app, vec![]);
+        let labels = win.draw(&mut app, vec![]);
+        let rect = |key: &str| {
+            labels
+                .iter()
+                .rev()
+                .find(|(t, _)| t == key)
+                .unwrap_or_else(|| panic!("{key} {labels:?}"))
+                .1
+        };
+        assert!(labels.iter().any(|(t, _)| t == "Фильтры"));
+        for (lake, level, n) in [("Янтарное", "26", "1"), ("Норвежское море", "34", "2")]
+        {
+            assert!(rect(lake).right() < rect(level).left());
+            assert!((rect("Заказы").center().x - rect(n).center().x).abs() < 2.);
+            assert!((rect(n).center().y - rect(lake).center().y).abs() < 3.);
+            assert!(rect(n).bottom() < height);
+        }
+        let menu_item = rect("Янтарное").center();
+        win.click_at(&mut app, menu_item);
+        assert_eq!(app.page.water, "amber");
+        win.click(&mut app, "Янтарное");
+        win.click(&mut app, "Все водоёмы");
+        assert!(app.page.water.is_empty());
+        assert_eq!(app.model.user["filters"]["days"], 7);
+    }
+}
+
+#[test]
+fn build_controls_apply_and_clear_budget() {
+    for (width, dpi) in [(500., 2.), (760., 1.25), (1440., 1.)] {
+        let (_dir, mut app) = fixture();
+        let win = Window::new(width, 900., dpi);
+        win.click(&mut app, "Сборки");
+        win.click(&mut app, "NEREST");
+        assert_eq!(app.model.user["filters"]["buildSource"], "guide");
+        win.click(&mut app, "Любой");
+        win.draw(&mut app, vec![Event::Text("123,45".into())]);
+        win.click(&mut app, "Применить");
+        assert_eq!(app.model.user["filters"]["budget"], "123.45");
+        let labels = win.draw(&mut app, vec![]);
+        let center = |key: &str| labels.iter().find(|(t, _)| t == key).unwrap().1.center().y;
+        assert!((center("×") - center("Применить")).abs() < 3.);
+        win.click(&mut app, "×");
+        assert_eq!(app.model.user["filters"]["budget"], "");
+        win.click(&mut app, "Игроки");
+        assert_eq!(app.model.user["filters"]["buildSource"], "posts");
+        win.click(&mut app, "Все");
+        assert_eq!(app.model.user["filters"]["buildSource"], "");
+    }
+}
+
+#[test]
+fn shared_navigation_fits_long_names_and_active_filters() {
+    let (_dir, mut app) = fixture();
+    app.model.db.waters[1]["name"] = json!("Ладожский Архипелаг");
+    app.model.user["filters"]["days"] = json!(14);
+    app.model.user["filters"]["level"] = json!("34");
+    for (width, dpi) in [
+        (500., 1.25),
+        (560., 2.),
+        (760., 1.5),
+        (960., 1.),
+        (1366., 1.25),
+    ] {
+        let win = Window::new(width, 700., dpi);
+        for tab in ["spots", "journal", "builds", "cafe"] {
+            app.navigate(Action::Tab(tab));
+            app.navigate(Action::Water("test".into()));
+            win.draw(&mut app, vec![]);
+            let labels = win.draw(&mut app, vec![]);
+            let nav = labels
+                .iter()
+                .filter(|(t, _)| {
+                    matches!(
+                        t.as_str(),
+                        "Назад"
+                            | "Все водоёмы"
+                            | "Ладожский Архипелаг"
+                            | "Экспорт"
+                            | "Импорт"
+                            | "По рыбе"
+                            | "По точкам"
+                            | "Карта"
+                            | "×"
+                    ) || t.starts_with("Фильтры")
+                })
+                .collect::<Vec<_>>();
+            assert!(nav.len() >= 3, "{tab} {nav:?}");
+            for (i, (a, r)) in nav.iter().enumerate() {
+                for (b, t) in &nav[i + 1..] {
+                    assert!(!r.intersects(*t), "{width} {tab} {a} {r:?} / {b} {t:?}");
+                }
+            }
+        }
+        win.click(&mut app, "×");
+        assert_eq!(app.model.user["filters"]["level"], "");
+        assert_eq!(app.page.water, "test");
+        app.model.user["filters"]["days"] = json!(14);
+        app.model.user["filters"]["level"] = json!("34");
     }
 }
 
@@ -329,7 +445,7 @@ fn player_previews_align_and_keep_details_accessible() {
     let labels = win.draw(&mut app, vec![]);
     assert!(labels.iter().any(|(t, _)| t == "Открыть пост"));
     assert!(labels.iter().any(|(t, _)| t.contains("Удилище · с фото")));
-    win.click(&mut app, "← Все сборки");
+    win.click(&mut app, "Все сборки");
     win.click(&mut app, "Фото снасти");
     assert!(matches!(app.page.screen, Screen::Post(0, 0, 1)));
     app.back();

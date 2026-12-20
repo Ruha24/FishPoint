@@ -1,5 +1,10 @@
 use super::*;
-use egui::{Align2, Button, ComboBox, Frame, ScrollArea, Stroke, TextEdit};
+use egui::{Align2, Button, Frame, ScrollArea, Stroke, TextEdit};
+mod controls;
+mod waters;
+use controls::{Icon, tool};
+pub(super) use controls::{back_button, clear_field, favorite, primary, segments};
+
 #[derive(Default, PartialEq)]
 enum Dialog {
     #[default]
@@ -51,52 +56,12 @@ fn brand(ui: &mut Ui) {
 }
 
 fn tabs(ui: &mut Ui, v: &mut View, mode: &str, stretch: bool) {
-    let c = colors(ui);
     let width = if stretch { ui.available_width() } else { 308. };
-    let (r, _) = ui.allocate_exact_size(vec2(width, 40.), egui::Sense::hover());
-    ui.painter().rect(
-        r,
-        9,
-        c.panel,
-        Stroke::new(1_f32, c.line),
-        egui::StrokeKind::Inside,
-    );
-    let width = (width - 14.) / 4.;
-    for (i, (tab, label)) in [
-        ("spots", "Точки"),
-        ("cafe", "Кафе"),
-        ("builds", "Сборки"),
-        ("journal", "Журнал"),
-    ]
-    .into_iter()
-    .enumerate()
+    let tabs = ["spots", "cafe", "builds", "journal"];
+    let selected = tabs.iter().position(|&tab| tab == mode);
+    if let Some(i) = segments(ui, &["Точки", "Кафе", "Сборки", "Журнал"], selected, width)
     {
-        let rect = egui::Rect::from_min_size(
-            r.min + vec2(4. + (width + 2.) * i as f32, 4.),
-            vec2(width, 32.),
-        );
-        let answer = ui
-            .interact(rect, ui.id().with(tab), egui::Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let fg = if tab == mode {
-            ui.painter().rect_filled(rect, 6, c.accent);
-            c.ink
-        } else if answer.hovered() || answer.has_focus() {
-            ui.painter().rect_filled(rect, 6, c.raised);
-            c.text
-        } else {
-            c.muted
-        };
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            bold(ui, 14.5),
-            fg,
-        );
-        if answer.clicked() {
-            v.action = Action::Tab(tab);
-        }
+        v.action = Action::Tab(tabs[i]);
     }
 }
 
@@ -128,33 +93,6 @@ fn clocks(ui: &mut Ui, now: i64) {
             label,
             FontId::monospace(14.),
             col,
-        );
-    }
-}
-
-fn database_time(ui: &mut Ui, stamp: &str) {
-    let Ok(stamp) = chrono::DateTime::parse_from_rfc3339(stamp) else {
-        return;
-    };
-    let c = colors(ui);
-    let (r, _) = ui.allocate_exact_size(vec2(102., 44.), egui::Sense::hover());
-    ui.painter()
-        .vline(r.left(), r.y_range().shrink(4.), Stroke::new(1_f32, c.line));
-    for (y, label, font, color) in [
-        (10.5, "База точек".into(), bold(ui, 12.), c.muted),
-        (
-            33.5,
-            msk(stamp.timestamp_millis(), "%d.%m %H:%M"),
-            bold(ui, 14.),
-            c.text,
-        ),
-    ] {
-        ui.painter().text(
-            r.left_top() + vec2(13., y),
-            Align2::LEFT_CENTER,
-            label,
-            font,
-            color,
         );
     }
 }
@@ -254,11 +192,7 @@ fn search(ui: &mut Ui, filters: &mut Value, mode: &str, width: f32) {
     if !q.is_empty() {
         let close =
             egui::Rect::from_center_size(rect.right_center() - vec2(18., 0.), vec2(28., 28.));
-        if ui
-            .place(close, Button::new("×").frame(false))
-            .on_hover_text("Очистить поиск")
-            .clicked()
-        {
+        if clear_field(ui, close, response.id, "Очистить поиск") {
             filters["q"] = json!("");
         }
     }
@@ -360,11 +294,7 @@ fn filters(ui: &mut Ui, v: &mut View, fish_q: &mut String) {
     }
     ui.separator();
     if ui.button("Сбросить фильтры").clicked() {
-        let mut clear = data::default_filters();
-        for key in ["tab", "view", "wbs"] {
-            clear[key] = f[key].clone()
-        }
-        *f = clear;
+        reset_filters(f);
         fish_q.clear();
     }
 }
@@ -443,6 +373,16 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.separator();
     ui.strong("Что нового");
     ui.label(
+        RichText::new("1.9.4   Навигация и фильтры")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("Кнопки «Назад», «Все водоёмы» и «Фильтры» оформлены одинаково во всех разделах. Дата базы и кнопка её обновления теперь видны в шапке только на вкладке «Точки».");
+    ui.label("В «Кафе» уровень водоёма и число действующих заказов показаны в отдельных столбцах. При прокрутке пункт «Все водоёмы» остаётся сверху.");
+    ui.label("В «Сборках» выбор источника и бюджет собраны на одной панели. Крестик в поле суммы сбрасывает ограничение по цене.");
+    ui.label("В журнале увеличены фотографии водоёмов. Число рыбалок, улов и трофеи видны на карточках с записями.");
+    ui.separator();
+    ui.label(
         RichText::new("1.9.3   FishPoint на Rust")
             .font(bold(ui, 16.))
             .color(colors(ui).accent),
@@ -457,32 +397,129 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.label("1.9.1   Боковая кнопка мыши или Alt + ← возвращает на шаг назад.");
 }
 
+fn filter_state(f: &Value) -> (String, bool) {
+    let cafe = f["tab"] == "cafe";
+    let days = if cafe {
+        0
+    } else {
+        f["days"].as_u64().unwrap_or_default()
+    };
+    let selected = arr(&f["fish"]).len() + if cafe { 0 } else { arr(&f["countries"]).len() };
+    let active = selected > 0 || !s(&f["level"]).is_empty() || days > 0;
+    let title = if days > 0 {
+        format!("Фильтры · {days} дн.")
+    } else if selected > 0 {
+        format!("Фильтры · {selected}")
+    } else {
+        "Фильтры".into()
+    };
+    (title, active)
+}
+
 pub(super) fn filter_button(ui: &mut Ui, v: &mut View) {
     let f = &mut v.user["filters"];
-    let mode = s(&f["tab"]);
-    let days = f["days"].as_u64().unwrap_or(0);
-    let title = if days == 0 || mode == "cafe" {
-        "Фильтры".to_owned()
-    } else {
-        format!("Фильтры  ·  {days} дн.")
-    };
-    if ui.button(title).clicked() {
+    let (title, active) = filter_state(f);
+    let (open, clear) = controls::filter(ui, &title, active);
+    if open.clicked() {
         v.action = Action::Filters;
     }
-    let n = arr(&f["fish"]).len() + arr(&f["countries"]).len();
-    if n > 0 || !s(&f["level"]).is_empty() || days > 0 {
-        if n > 0 {
-            ui.colored_label(colors(ui).muted, format!("Выбрано   {n}"));
-        }
-        if ui.link("Сбросить").clicked() {
-            let mut clear = data::default_filters();
-            for k in ["tab", "view", "wbs"] {
-                clear[k] = f[k].clone();
-            }
-            *f = clear;
-        }
+    if clear {
+        reset_filters(f);
     }
 }
+
+fn reset_filters(f: &mut Value) {
+    let mut clear = data::default_filters();
+    for key in ["tab", "view", "wbs"] {
+        clear[key] = f[key].clone();
+    }
+    *f = clear;
+}
+
+fn navigation(ui: &mut Ui, v: &mut View, page: &Page, available: bool) -> bool {
+    let mut back = false;
+    let root = matches!(page.screen, Screen::Root);
+    let mode = page.tab.as_str();
+    let views = root && mode == "spots";
+    let filters = root || matches!(page.screen, Screen::Fish(..));
+    let needed = if mode == "journal" {
+        228.
+    } else {
+        let (_, active) = filter_state(&v.user["filters"]);
+        let filter_width = if active { 200. } else { 118. };
+        filter_width + if views { 300. } else { 0. }
+    };
+    let actions = |ui: &mut Ui, v: &mut View| {
+        if mode == "journal" {
+            if tool(ui, Icon::Import, "Импорт", false).clicked() {
+                v.action = Action::Import;
+            }
+            if tool(ui, Icon::Export, "Экспорт", false).clicked() {
+                v.action = Action::Export;
+            }
+        } else {
+            filter_button(ui, v);
+            if views {
+                let modes = ["fish", "spots", "map"];
+                let current = modes.iter().position(|&key| page.mode == key);
+                let width = ui.available_width().min(284.);
+                if let Some(i) = segments(ui, &["По рыбе", "По точкам", "Карта"], current, width)
+                    && Some(i) != current
+                {
+                    v.action = Action::Mode(modes[i]);
+                }
+            }
+        }
+    };
+    ui.spacing_mut().interact_size.y = 38.;
+    ui.spacing_mut().item_spacing = vec2(9., 8.);
+    let rtl = egui::Layout::right_to_left(egui::Align::Center);
+    let mut wrap = false;
+    ui.horizontal_wrapped(|ui| {
+        if available {
+            back = back_button(ui, "Назад")
+                .on_hover_text("На шаг назад  ·  Alt + ←")
+                .clicked();
+        }
+        if mode == "cafe" && root {
+            waters::picker(ui, v);
+        } else if !page.water.is_empty() {
+            if tool(ui, Icon::Grid, "Все водоёмы", false).clicked() {
+                v.action = Action::Water(String::new());
+            }
+            let name = v.db.name(&page.water);
+            if root {
+                ui.add_space(4.);
+                ui.label(RichText::new(name).font(bold(ui, 17.)));
+            } else if tool(ui, Icon::Lake, name, false)
+                .on_hover_text("Открыть водоём")
+                .clicked()
+            {
+                v.action = Action::Water(page.water.clone());
+            }
+        }
+        if filters {
+            wrap = ui.available_size_before_wrap().x < needed;
+            if !wrap {
+                ui.with_layout(rtl, |ui| actions(ui, v));
+            }
+        } else {
+            ui.label(
+                RichText::new(match &page.screen {
+                    Screen::Grounds(..) => "Актуальность точек",
+                    Screen::Spot(..) => "Карточка точки",
+                    _ => "Пост игрока",
+                })
+                .font(bold(ui, 16.)),
+            );
+        }
+    });
+    if wrap {
+        ui.horizontal(|ui| ui.with_layout(rtl, |ui| actions(ui, v)));
+    }
+    back
+}
+
 impl Chrome {
     pub fn open_theme(&mut self, theme: &Value) {
         self.draft = Some(theme.clone());
@@ -526,7 +563,7 @@ impl Chrome {
                 Frame::new()
                     .fill(c.panel)
                     .inner_margin(egui::Margin::symmetric(
-                        if small { 12 } else { 20 },
+                        if width < 920. { 12 } else { 22 },
                         if small { 7 } else { 11 },
                     )),
             )
@@ -542,19 +579,18 @@ impl Chrome {
                     c.bg.gamma_multiply(0.36),
                 );
                 ui.spacing_mut().item_spacing = vec2(if width >= 1250. { 14. } else { 8. }, 7.);
+                ui.spacing_mut().interact_size.y = 44.;
                 ui.horizontal(|ui| {
                     brand(ui);
                     if !small {
                         tabs(ui, v, mode, false);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().button_padding = vec2(if small { 7. } else { 11. }, 8.);
+                        ui.spacing_mut().interact_size.y = 36.;
+                        ui.spacing_mut().button_padding = vec2(if small { 7. } else { 11. }, 7.);
                         let ghost = |title: &str| {
                             Button::new(RichText::new(title).size(14.)).fill(Color32::TRANSPARENT)
                         };
-                        if !small && ui.add(ghost("Обновить базу")).clicked() {
-                            v.action = Action::Refresh;
-                        }
                         if ui
                             .add(ghost(if ready {
                                 "Обновить"
@@ -572,8 +608,12 @@ impl Chrome {
                         if theme_button(ui, wide) {
                             self.open_theme(&v.user["theme"]);
                         }
-                        if width >= 1250. && matches!(mode, "spots" | "builds") {
-                            database_time(ui, &v.db.stamp);
+                        if mode == "spots"
+                            && !small
+                            && controls::database(ui, &v.db.stamp, !compact && width < 1170.)
+                                .clicked()
+                        {
+                            v.action = Action::Refresh;
                         }
                         clocks(ui, v.now);
                         if !compact && show_search {
@@ -581,99 +621,24 @@ impl Chrome {
                         }
                     });
                 });
+                ui.spacing_mut().interact_size.y = 38.;
                 if small {
                     ui.horizontal(|ui| tabs(ui, v, mode, true));
                 }
                 if compact && show_search {
                     ui.horizontal(|ui| {
-                        let w = ui.available_width() - if small { 132. } else { 0. };
+                        let refresh = small && mode == "spots";
+                        let w = ui.available_width() - if refresh { 148. } else { 0. };
                         search(ui, &mut v.user["filters"], mode, w);
-                        if small && ui.button("Обновить базу").clicked() {
+                        if refresh && controls::database(ui, &v.db.stamp, false).clicked() {
                             v.action = Action::Refresh;
                         }
                     });
                 }
-                if waters {
-                    return;
+                if !waters {
+                    ui.add_space(if small { 2. } else { 10. });
+                    go_back = navigation(ui, v, page, available);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if available && ui.button("← Назад").clicked() {
-                        go_back = true
-                    }
-                    if mode == "cafe" && root {
-                        ComboBox::from_id_salt("cafe-water")
-                            .width(176.)
-                            .selected_text(if page.water.is_empty() {
-                                "Все водоёмы"
-                            } else {
-                                v.db.name(&page.water)
-                            })
-                            .show_ui(ui, |ui| {
-                                if ui
-                                    .selectable_label(page.water.is_empty(), "Все водоёмы")
-                                    .clicked()
-                                {
-                                    v.action = Action::Water(String::new())
-                                }
-                                let (counts, _) =
-                                    cafe::counts(v.db, v.cafe, &v.user["filters"], v.water, v.now);
-                                for wb in &v.db.waters {
-                                    let slug = s(&wb["slug"]);
-                                    if slug == "bear" {
-                                        continue;
-                                    }
-                                    let title = format!(
-                                        "{}    {}",
-                                        s(&wb["name"]),
-                                        counts.get(slug).copied().unwrap_or_default()
-                                    );
-                                    if ui.selectable_label(page.water == slug, title).clicked() {
-                                        v.action = Action::Water(slug.to_owned());
-                                    }
-                                }
-                            });
-                    } else if !page.water.is_empty() {
-                        if ui.link("Все водоёмы").clicked() {
-                            v.action = Action::Water(String::new());
-                        }
-                        ui.colored_label(c.muted, "›");
-                        let name = v.db.name(&page.water);
-                        if root {
-                            ui.label(RichText::new(name).font(bold(ui, 15.)).color(c.text));
-                        } else if ui.link(name).clicked() {
-                            v.action = Action::Water(page.water.clone());
-                        }
-                    }
-                    if mode == "spots" && !page.water.is_empty() && root {
-                        for (key, label) in [
-                            ("fish", "По рыбе"),
-                            ("spots", "По точкам"),
-                            ("map", "Карта"),
-                        ] {
-                            if chip(ui, label, page.mode == key) && page.mode != key {
-                                v.action = Action::Mode(key);
-                            }
-                        }
-                    }
-                    if root || matches!(page.screen, Screen::Fish(..)) {
-                        if mode == "journal" {
-                            if ui.button("Экспорт").clicked() {
-                                v.action = Action::Export;
-                            }
-                            if ui.button("Импорт").clicked() {
-                                v.action = Action::Import;
-                            }
-                        } else {
-                            filter_button(ui, v);
-                        }
-                    } else {
-                        ui.strong(match &page.screen {
-                            Screen::Grounds(..) => "Актуальность точек",
-                            Screen::Spot(..) => "Карточка точки",
-                            _ => "Пост игрока",
-                        });
-                    }
-                });
             });
         go_back
     }
@@ -724,7 +689,7 @@ impl Chrome {
                                 json!({"panels":"classic","cards":"classic","scene":"classic"});
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            save = chip(ui, "Сохранить", true)
+                            save = primary(ui, "Сохранить").clicked()
                         });
                     });
                 });
@@ -771,7 +736,7 @@ impl Chrome {
                     _ => {}
                 });
             ui.add_space(4.);
-            if chip(ui, "Готово", true) {
+            if primary(ui, "Готово").clicked() {
                 close = true;
             }
         });
