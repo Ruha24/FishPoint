@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::sync::LazyLock;
 mod credit;
 mod live;
-pub(super) use live::credit_catch;
+pub(super) use live::{credit_catch, credit_pole};
 mod matching;
 mod progress;
 mod rewards;
@@ -458,7 +458,7 @@ impl Quests {
                 }
             });
     }
-    pub fn show(&mut self, ui: &mut Ui, v: &mut View) {
+    pub fn show(&mut self, ui: &mut Ui, v: &mut View, poles: &mut capture::PoleLines) {
         let wide = ui.available_width() >= 910.;
         if wide {
             self.detail = false
@@ -503,7 +503,7 @@ impl Quests {
                     ui.available_size(),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
-                        self.details(ui, v, book);
+                        self.details(ui, v, book, poles);
                     },
                 );
             });
@@ -511,12 +511,12 @@ impl Quests {
             if chrome::back_button(ui, "К заданиям").clicked() {
                 self.detail = false
             }
-            self.details(ui, v, book);
+            self.details(ui, v, book, poles);
         } else {
             self.list(ui, v, book, &list, false)
         }
     }
-    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book) {
+    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book, poles: &mut capture::PoleLines) {
         let q = &book.quests[self.selected - 1];
         let c = colors(ui);
         let id = (self.branch, q.number);
@@ -547,6 +547,13 @@ impl Quests {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width() - 5.);
                 self.summary(ui, v, book, q);
+                if book.key == "extra" && q.number == 32 && poles.show(ui, v) {
+                    self.cache = None;
+                    self.limit = 0;
+                    self.fallback_limit = 0;
+                    ui.ctx().request_repaint();
+                    return;
+                }
                 if self.tracker.show(ui, v, book, q, &self.matches) {
                     self.cache = None;
                     self.limit = 0;

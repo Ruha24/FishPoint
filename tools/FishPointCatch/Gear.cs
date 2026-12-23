@@ -13,6 +13,14 @@ namespace FishPointCatch
         public string Bait="", Dip="", Rig="", Reel="", Line="", Leader="", Leadcore="", Hook="", Model="";
         public DateTime Seen;
         public DateTime BaitSeen;
+        public DateTime LineSeen;
+        public DateTime LineTime { get { return LineSeen==default(DateTime) ? Seen : LineSeen; } }
+        public Gear WithLine(string name,DateTime when) {
+            var copy=(Gear)MemberwiseClone();
+            copy.Line=name;
+            copy.LineSeen=when;
+            return copy;
+        }
         public string BaitSource="";
         public DateTime Updated { get { return BaitSeen==default(DateTime) ? Seen : BaitSeen; } }
         public Gear WithBait(string name,string source,DateTime changed) {
@@ -34,7 +42,7 @@ namespace FishPointCatch
 
     // Screens can contain a backpack, chat, recipes and multiple rods.
     // Keep only catalog names, never arbitrary OCR text.
-    internal static class GearReader
+    internal static partial class GearReader
     {
         static readonly Dictionary<string,Dictionary<string,string>> catalog =
             new Dictionary<string,Dictionary<string,string>>();
@@ -51,6 +59,7 @@ namespace FishPointCatch
                 while((line=reader.ReadLine())!=null) {
                     var fields=line.Split('\t');
                     string kind=fields[0],value=fields[1],key=Key(value);
+                    if(kind=="line") IndexLine(value);
                     if(!catalog.ContainsKey(kind)) catalog[kind]=new Dictionary<string,string>();
                     if(key.Length>2 && !catalog[kind].ContainsKey(key)) catalog[kind][key]=value;
                 }
@@ -116,10 +125,24 @@ namespace FishPointCatch
             return v.EndsWith(suffix,StringComparison.Ordinal) ||
                    v.Replace('o','0').EndsWith(suffix.Replace('o','0'),StringComparison.Ordinal);
         }
+        static string Part(string kind,string labelText,List<Row> rows) {
+            var matches=new List<string>();
+            string prefix=@"^"+labelText+@"(?:\s*[:–—-]\s*|\s+|$)";
+            for(int i=0;i<rows.Count;i++) {
+                string text=Regex.Replace(Clean(rows[i].Text),prefix,"",RegexOptions.IgnoreCase);
+                if(text.Length==0 || text.Length>130) continue;
+                string item=Find(kind,text);
+                if(item=="" && i+1<rows.Count && Near(rows[i],rows[i+1]))
+                    item=Find(kind,text+" "+Clean(rows[i+1].Text));
+                if(item!="") matches.Add(item);
+            }
+            return Unique(matches);
+        }
         public static Gear Read(IEnumerable<Row> rows,Rod rod,DateTime seen)
         {
             if(rod==Rod.Unknown) return null;
-            var lines=rows.Select(r=>Clean(r.Text)).Where(s=>s.Length>0 && s.Length<130).ToList();
+            var parts=rows as List<Row> ?? rows.ToList();
+            var lines=parts.Select(r=>Clean(r.Text)).Where(s=>s.Length>0 && s.Length<130).ToList();
             string all=string.Join("\n",lines).ToLowerInvariant();
             if(!all.Contains("оснастк") && !all.Contains("разобрать")) return null;
             if(!new[]{"разобрать","взять в руки","сила фр","изменить","строй","диаметр","квивертип"}.Any(all.Contains)) return null;
@@ -129,19 +152,22 @@ namespace FishPointCatch
                 .Select(s=>Find("rod",s)).Where(s=>s!="").Distinct().ToList();
             if(models.Any(m=>!ModelMatch(m,suffix)) || models.Count>1) return null;
             var result=new Gear {Seen=seen,Model=Unique(models)};
-            result.Rig=Unique(lines.Select(s=>Find("rig",Regex.Replace(s,@"^Оснастка\s*[:–-]?\s*","",RegexOptions.IgnoreCase))));
-            result.Hook=Unique(lines.Select(s=>Find("hook",s)));
-            result.Reel=Unique(lines.Select(s=>Find("reel",s)));
-            result.Line=Unique(lines.Select(s=>Find("line",s)));
-            result.Leader=Unique(lines.Select(s=>Find("leader",s)));
-            result.Leadcore=Unique(lines.Select(s=>Find("leadcore",s)));
-            if(result.Leader=="") result.Leader=Unique(lines.Select(s=>Regex.Match(s,
-                @"\b(?:плет[её]ный шнур|нейлон|флюорокарбон)\s+\d{1,3}(?:[.,]\d{1,2})?\s*кг$",RegexOptions.IgnoreCase).Value));
+            result.Rig=Part("rig","оснастка",parts);
+            result.Hook=Part("hook","крючок",parts);
+            result.Reel=Part("reel","катушка",parts);
+            result.Line=ReadLine(parts);
+            result.Leader=Part("leader","поводок",parts);
+            result.Leadcore=Part("leadcore","лидкор",parts);
+            if(result.Leader=="") result.Leader=Unique(lines.Select((s,i)=>
+                i>0 && lineLabel.IsMatch(lines[i-1]) ? "" : Regex.Match(s,
+                @"^(?:поводок\s*[:–-]?\s*)?((?:плет[её]ный шнур|нейлон|флюорокарбон)\s+\d{1,3}(?:[.,]\d{1,2})?\s*кг)$",
+                RegexOptions.IgnoreCase).Groups[1].Value));
             var baits=new List<string>();
             var dips=new List<string>();
             for(int i=0;i<lines.Count;i++) {
                 string s=lines[i],next=i+1<lines.Count ? lines[i+1] : "";
                 if(Regex.IsMatch(s,@"^(?:дип\s*[:–-]|mad mayers )",RegexOptions.IgnoreCase)
+                   || (i>0 && Regex.IsMatch(lines[i-1],@"^дип\s*:?$",RegexOptions.IgnoreCase))
                    || Regex.IsMatch(next,@"^(?:тип\s*:\s*)?дип\b",RegexOptions.IgnoreCase)) {
                     dips.Add(Find("dip",Regex.Replace(s,@"^(?:дип\s*[:–-]|mad mayers )\s*","",RegexOptions.IgnoreCase)));
                     continue;
@@ -172,6 +198,22 @@ namespace FishPointCatch
             return saved.TryGetValue(rod,out gear) ? gear : null;
         }
         public void Clear() { saved.Clear(); ForgetFrame(); }
+        public void Expire(DateTime now) {
+            var cutoff=now.AddDays(-1);
+            if(pending!=null && pending.Seen<=cutoff) ForgetFrame();
+            foreach(var pair in saved.ToArray()) {
+                var g=pair.Value;
+                if(g.Manual) continue;
+                if(g.Seen<=cutoff && g.Updated<=cutoff && g.LineTime<=cutoff) saved.Remove(pair.Key);
+                else if(g.Seen<=cutoff) {
+                    // Смена наживки не продлевает срок хранения остальной оснастки.
+                    var fresh=new Gear();
+                    if(g.Updated>cutoff) fresh=fresh.WithBait(g.Bait,g.BaitSource,g.Updated);
+                    if(g.LineTime>cutoff) fresh=fresh.WithLine(g.Line,g.LineTime);
+                    saved[pair.Key]=fresh;
+                } else if(g.Line!="" && g.LineTime<=cutoff) saved[pair.Key]=g.WithLine("",default(DateTime));
+            }
+        }
         public void ClearAutomatic() {
             foreach(var rod in saved.Where(v=>!v.Value.Manual).Select(v=>v.Key).ToList()) saved.Remove(rod);
         }
@@ -189,19 +231,39 @@ namespace FishPointCatch
         public bool Observe(Rod rod,Gear gear) {
             var prev=Get(rod);
             if(gear==null || rod==Rod.Unknown || (prev!=null && prev.Manual)) { ForgetFrame(); return false; }
-            bool same=pending!=null && pendingRod==rod && pending.Bait==gear.Bait
+            bool pair=pending!=null && pendingRod==rod && gear.Seen>=pending.Seen
                 && (gear.Seen-pending.Seen).TotalSeconds<6;
             var first=pending;
             pendingRod=rod;
             pending=gear;
-            if(!same) {
-                if(prev!=null && prev.Bait!=gear.Bait) saved.Remove(rod);
+            // Леску подтверждаем независимо от наживки. Не переносим результат
+            // между экземплярами и не меняем уже снятый снимок данных поимки.
+            string line=prev==null ? "" : prev.Line;
+            DateTime lineSeen=prev==null ? default(DateTime) : prev.LineTime;
+            if(gear.Line!="") {
+                if(pair && first.Line==gear.Line) {
+                    line=gear.Line;
+                    lineSeen=gear.Seen;
+                } else if(prev!=null && prev.Line!=gear.Line) {
+                    line="Проверяется";
+                    lineSeen=gear.Seen;
+                }
+            }
+            if(!pair || first.Bait!=gear.Bait) {
+                if(prev!=null && prev.Bait!=gear.Bait) {
+                    saved.Remove(rod);
+                    prev=null;
+                }
+                if(line!="" && (prev==null || line!=prev.Line)) {
+                    saved[rod]=(prev??new Gear {Seen=gear.Seen}).WithLine(line,lineSeen);
+                    return true;
+                }
                 return false;
             }
             // Unstable secondary fields should not prevent two matching bait readings.
             var confirmed=new Gear { Seen=gear.Seen, Bait=gear.Bait,
                 Dip=first.Dip==gear.Dip ? gear.Dip : "", Rig=first.Rig==gear.Rig ? gear.Rig : "",
-                Reel=first.Reel==gear.Reel ? gear.Reel : "", Line=first.Line==gear.Line ? gear.Line : "",
+                Reel=first.Reel==gear.Reel ? gear.Reel : "", Line=line, LineSeen=lineSeen,
                 Leader=first.Leader==gear.Leader ? gear.Leader : "", Leadcore=first.Leadcore==gear.Leadcore ? gear.Leadcore : "",
                 Hook=first.Hook==gear.Hook ? gear.Hook : "", Model=first.Model==gear.Model ? gear.Model : "" };
             saved[rod]=confirmed;

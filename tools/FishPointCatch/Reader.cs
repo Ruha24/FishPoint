@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Globalization;
@@ -38,6 +39,9 @@ namespace FishPointCatch
     internal sealed class Reader
     {
         readonly OcrEngine engine;
+        // Один очищенный буфер на движок, без очереди кадров в большой куче.
+        byte[] spare;
+        public void ReleaseBuffer() { Interlocked.Exchange(ref spare,null); }
         static readonly Dictionary<string,string> fish = Catalog();
         static readonly Regex Weight = new Regex(
             @"(?<![\d.,\p{L}])(?<n>\d{1,4}(?:[ \u00a0]\d{3})?(?:\s*[,.]\s*\d{1,3})?)\s*(?<u>[кk]\s*[гrg]|гр?|g|r)\.?(?!\p{L})",
@@ -189,24 +193,7 @@ namespace FishPointCatch
             int limit = Math.Min(compact ? 1760 : contrast ? 2500 : 2100, (int)OcrEngine.MaxImageDimension);
             double scale = Math.Min(compact ? 1.8 : contrast ? 3.2 : 2.2, limit/(double)Math.Max(frame.Width,frame.Height));
             int w = Math.Max(1,(int)(frame.Width*scale)), h = Math.Max(1,(int)(frame.Height*scale));
-            byte[] pixels = new byte[w*h*4];
-            using (var image = new Bitmap(w,h,PixelFormat.Format32bppArgb)) {
-                using (var g = Graphics.FromImage(image)) {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(frame,new Rectangle(0,0,w,h));
-                }
-                var bits = image.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
-                try { Marshal.Copy(bits.Scan0,pixels,0,pixels.Length); }
-                finally { image.UnlockBits(bits); }
-            }
-            if (contrast) {
-                for (int i=0; i<pixels.Length; i+=4) {
-                    int light = (pixels[i]+2*pixels[i+1]+pixels[i+2])/4;
-                    pixels[i]=pixels[i+1]=pixels[i+2]=(byte)Math.Max(0,Math.Min(255,(218-light)*4));
-                    pixels[i+3]=255;
-                }
-            }
-            using (var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(),BitmapPixelFormat.Bgra8,w,h,BitmapAlphaMode.Ignore)) {
+            using (var bitmap=CopyFrame(frame,w,h,contrast)) {
                 var result = engine.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult();
                 var rows = new List<Row>();
                 foreach (var line in result.Lines) {
@@ -218,6 +205,38 @@ namespace FishPointCatch
                         (words.Max(x=>x.Right)-x0)*frame.Width/w,(words.Max(x=>x.Bottom)-y0)*frame.Height/h));
                 }
                 return rows;
+            }
+        }
+
+        SoftwareBitmap CopyFrame(Bitmap frame,int w,int h,bool contrast) {
+            int length=checked(w*h*4);
+            byte[] pixels=Interlocked.Exchange(ref spare,null);
+            if(pixels==null || pixels.Length<length) pixels=new byte[length];
+            try {
+                Scale(frame,w,h,pixels);
+                if (contrast) {
+                    for (int i=0; i<length; i+=4) {
+                        byte light=(byte)Math.Max(0,Math.Min(255,(218-(pixels[i]+2*pixels[i+1]+pixels[i+2])/4)*4));
+                        pixels[i]=pixels[i+1]=pixels[i+2]=light;
+                        pixels[i+3]=255;
+                    }
+                }
+                return SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(0,length),BitmapPixelFormat.Bgra8,w,h,BitmapAlphaMode.Ignore);
+            } finally {
+                Array.Clear(pixels,0,length);
+                Interlocked.CompareExchange(ref spare,pixels,null);
+            }
+        }
+
+        static void Scale(Bitmap frame,int w,int h,byte[] pixels) {
+            using (var image = new Bitmap(w,h,PixelFormat.Format32bppArgb)) {
+                using (var g = Graphics.FromImage(image)) {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(frame,new Rectangle(0,0,w,h));
+                }
+                var bits = image.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+                try { Marshal.Copy(bits.Scan0,pixels,0,w*h*4); }
+                finally { image.UnlockBits(bits); }
             }
         }
     }

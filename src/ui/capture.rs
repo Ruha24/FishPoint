@@ -1,7 +1,10 @@
 //! Автоматический журнал. Игровые события читает встроенный модуль Windows.
 //! Изменять профиль и новогодние счётчики может только основной поток FishPoint.
 use super::*;
+mod line;
+mod poles;
 use anyhow::ensure;
+pub(super) use poles::PoleLines;
 use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
@@ -116,6 +119,7 @@ impl Drop for Module {
 #[derive(Default)]
 pub(super) struct Recorder {
     dir: PathBuf,
+    pub(super) poles: PoleLines,
     module: Option<Module>,
     check: Option<Module>,
     inbox: Option<mpsc::Receiver<Vec<String>>>,
@@ -136,6 +140,7 @@ impl Recorder {
     pub fn new(dir: PathBuf, log_only: bool) -> Self {
         let mut this = Self {
             community: community::Community::new(&dir),
+            poles: PoleLines::new(&dir),
             dir,
             log_only,
             ..Default::default()
@@ -160,7 +165,7 @@ impl Recorder {
                 thread::spawn(move || {
                     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                         let fields: Vec<_> = line.split('\t').map(str::to_owned).collect();
-                        if fields.len() != 15 {
+                        if fields.len() != 26 {
                             continue;
                         }
                         if tx.send(fields).is_err() {
@@ -290,7 +295,10 @@ impl Recorder {
             } else {
                 &self.water
             };
-            let labels = quests::credit_catch(user, row, water);
+            let mut labels = quests::credit_catch(user, row, water);
+            if let Some(label) = self.poles.record(user, row, water) {
+                labels.push(label);
+            }
             if !labels.is_empty() {
                 self.last = format!(
                     "{} · {} г — {}",
@@ -485,6 +493,24 @@ impl Recorder {
                             ui.colored_label(c.muted,format!("{}   {}",self.field(5),self.field(7)));
                         }
                     });
+                    if !self.field(15).is_empty() {
+                        ui.horizontal_wrapped(|ui|{
+                            ui.colored_label(c.water,line::label(self.field(15)));
+                            let source=if self.field(17).is_empty(){"Окно снасти"}else{"Вручную"};
+                            ui.colored_label(c.muted,format!("{} · {}",source,self.field(16)));
+                        });
+                    } else if self.field(6)=="1" && !self.field(3).is_empty() {
+                        ui.colored_label(c.muted,"Леска не определена. Откройте оснастку удочки в руках на 3–5 секунд.");
+                    }
+                    if (18..25).any(|i| !self.field(i).is_empty()) {
+                        ui.collapsing("Снасть в руках", |ui| {
+                            ui.colored_label(c.muted,format!("Последнее чтение оснастки · {}",self.field(25)));
+                            for (i,name) in ["Удилище","Оснастка","Катушка","Поводок","Лидкор","Крючок","Дип"].iter().enumerate() {
+                                let value=self.field(18+i);
+                                if !value.is_empty() {ui.label(format!("{name} · {value}"));}
+                            }
+                        });
+                    }
                 }
                 if self.field(1).contains("не найден"){
                     ui.label("Запустите РР4 или выберите Player.log в настройках записи.");
@@ -523,6 +549,7 @@ impl Recorder {
                         for item in [v.db.name(&water),row.field(5),row.field(7)] {
                             if !item.is_empty(){ui.label(item);}
                         }
+                        if !row.field(13).is_empty(){ui.colored_label(c.water,line::label(row.field(13)));}
                         if !labels.is_empty(){ui.colored_label(c.accent,&labels);}
                     });
                     ui.push_id(row.id(),|ui|{

@@ -1065,6 +1065,39 @@ fn new_year_catches_drive_points_and_survive_restart() {
 }
 
 #[test]
+fn pole32_card_confirms_a_rod_and_credits_the_archived_catch() {
+    let (dir, mut app) = fixture();
+    let archive = dir.path().join("Catch");
+    fs::create_dir_all(&archive).unwrap();
+    // Пусть тестовый улов остаётся после выбранной минуты и при смене минуты между кадрами.
+    let caught = chrono::Local::now() + chrono::Duration::minutes(1);
+    let stamp = caught.format("%Y-%m-%d %H:%M:%S%.3f");
+    fs::write(archive.join("FishPoint-Catch_2026-01-02_07-00-00.csv"),
+        format!("Номер;Время;Улов;Вес (г);Статус;Удилище по логу;Код удилища\n1;{stamp};Елец;65;Распознано;Мах №1;tele_100_pole\n")).unwrap();
+    let win = Window::new(1440., 1000., 1.25);
+    win.ctx.style_mut(|s| s.animation_time = 0.);
+    app.navigate(Action::Tab("quests"));
+    win.click(&mut app, "№, рыба или снасть…");
+    win.draw(&mut app, vec![Event::Text("32".into())]);
+    win.click(&mut app, "Автозачёт №32 · если леска не распозналась");
+    win.click(&mut app, "Мах №1");
+    assert!(!dir.path().join("pole32.json").exists());
+    win.click(&mut app, "Сохранить и учесть улов");
+    let labels = win.draw(&mut app, vec![]);
+    assert!(labels.iter().any(|(t, _)| t == "Виды  1 / 14"));
+    assert_eq!(
+        app.model.user["newYear2027"]["progress"]["extra"]["32"],
+        json!(["Елец"])
+    );
+    app.model.save().unwrap();
+    assert!(dir.path().join("pole32.json").is_file());
+    assert_eq!(
+        Profile::new(dir.path()).read().unwrap().unwrap()["newYear2027"]["progress"]["extra"]["32"],
+        json!(["Елец"])
+    );
+}
+
+#[test]
 fn new_year_automatic_credit_survives_reload_and_can_be_undone_at_source() {
     let (dir, mut app) = fixture();
     app.model.user["newYear2027"] = json!({"progress":{"extra":{"11":["Угорь","Амур чёрный"]}}});

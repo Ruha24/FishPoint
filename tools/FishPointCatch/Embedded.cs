@@ -110,7 +110,12 @@ namespace FishPointCatch
                 gear==null?"":gear.Bait,gear==null?"":gear.Manual?"Вручную":gear.BaitSource==""?"Окно снасти (OCR)":gear.BaitSource,
                 automatic.Checked?"1":"0",gear==null?"":gear.Updated.ToString("HH:mm:ss"),
                 (accepted+checks).ToString(),water.Slug,water.Auto?"auto":"manual",water.Source,
-                CanLearn ? water.Ticket : "",water.Learned,water.Notice};
+                CanLearn ? water.Ticket : "",water.Learned,water.Notice,
+                gear==null?"":gear.Line,gear==null || gear.Line==""?"":gear.LineTime.ToString("HH:mm:ss"),
+                gear==null || !gear.Manual?"":"Вручную",
+                gear==null?"":gear.Model,gear==null?"":gear.Rig,gear==null?"":gear.Reel,
+                gear==null?"":gear.Leader,gear==null?"":gear.Leadcore,gear==null?"":gear.Hook,
+                gear==null?"":gear.Dip,gear==null || gear.Seen==default(DateTime)?"":gear.Seen.ToString("HH:mm:ss")};
             string message=string.Join("\t",Array.ConvertAll(fields,v=>v.Replace('\t',' ').Replace('\r',' ').Replace('\n',' ')));
             if(previousMessage==message) return;
             previousMessage=message;

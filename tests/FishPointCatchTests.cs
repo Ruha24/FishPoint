@@ -46,7 +46,7 @@ class CatchTests
             g.Clear(Color.FromArgb(30,40,44));
             int y=24;
             foreach(var text in new[]{"Kama Fantazia FD370","Оснастка","Простая донная","Разобрать",
-                "Zenith Etalon Mugga S1","Nature Червь навозный","Тип: Черви","Кол-во: 1 шт"}) {
+                "Zenith Etalon Mugga S1","Nature Червь навозный","Тип: Черви","Кол-во: 1 шт","Леска: Super Line - 3lb"}) {
                 g.DrawString(text,font,Brushes.White,60,y);
                 y+=54;
             }
@@ -81,7 +81,7 @@ class CatchTests
         Check(memory.Get(feeder).Bait==kit.Bait && memory.Get(spin).Bait==lure.Bait,"Switch back");
         var changed=new Gear {Seen=now,Bait="Муха"};
         memory.Observe(feeder,changed);
-        Check(memory.Get(feeder)==null,"Do not reuse bait during change");
+        Check(memory.Get(feeder).Bait=="" && memory.Get(feeder).Line==kit.Line,"Forget old bait, retain confirmed line");
         memory.Observe(feeder,new Gear {Seen=now,Bait="Муха",Hook="S1"});
         Check(memory.Get(feeder).Bait=="Муха" && memory.Get(feeder).Hook=="","Unstable secondary field");
         var manual=new Gear {Manual=true,Seen=now,Bait="=Тест; \"ручной\""};
@@ -114,9 +114,54 @@ class CatchTests
         using(var image=EquipmentCard()) {
             var words=reader.ReadRows(image);
             Console.WriteLine("Rig OCR: "+string.Join(" | ",words.Select(r=>r.Text)));
-            var found=GearReader.Read(words,feeder,now);
-            Check(found!=null && found.Bait=="Червь навозный","OCR of a setup screen");
+            var found=GearReader.ReadSetup(words,feeder,now,image,reader);
+            Check(found!=null && found.Bait=="Червь навозный" && found.Line=="Express Fishing Super Line - 3lb","OCR of a setup screen");
+            var buffer=typeof(Reader).GetField("spare",BindingFlags.NonPublic|BindingFlags.Instance);
+            var bytes=(byte[])buffer.GetValue(reader);
+            Check(bytes!=null && bytes.All(b=>b==0),"Frame pixels were cleared");
+            reader.ReadRows(image);
+            Check(object.ReferenceEquals(bytes,buffer.GetValue(reader)),"Reuse the cleared buffer");
+            reader.ReleaseBuffer();
+            Check(buffer.GetValue(reader)==null,"Release the idle buffer");
         }
+        CheckLine();
+    }
+
+    static void CheckLine() {
+        var a=new Rod("Телескопическое удилище tl16 №1","tele_10012_tl16");
+        var b=new Rod("Телескопическое удилище tl16 №2","tele_10012_tl16");
+        var now=DateTime.Now;
+        Func<string[],Gear> read=parts=>GearReader.Read(Lines(new[]{"Express Fishing TeleStick TL16","Оснастка","Разобрать"}.Concat(parts).ToArray()),a,now);
+        var thin=read(new[]{"Леска","Express Fishing","Super Line - 3lb","Поводок: 11 кг","Nature Муха"});
+        var thick=read(new[]{"Леска: Mono Original - 25LB Gray","Nature Муха"});
+        Check(thin.Line=="Express Fishing Super Line - 3lb","Separate brand and line");
+        Check(thick.Line.Contains("25LB"),"Line without brand");
+        Check(read(new[]{"Simmons Mono Original - 2,5 LB Gray"}).Line.Contains("2.5LB"),"Decimal point preserved");
+        Check(read(new[]{"Леска","Нейлон 0,14 мм 1,5 кг"}).Line=="1,5 кг","Labeled breaking strain");
+        Check(read(new[]{"Флюорокарбон 1,5 кг","Поводок: 4 кг","Сила фрикциона: 9 кг"}).Line=="","Not leader or reel");
+        Check(read(new[]{"Поводок: Super Line - 3lb"}).Line=="","Leader name excluded");
+        Check(read(new[]{"Поводок","Super Line - 3lb"}).Line=="","Separate leader label excluded");
+        var full=read(new[]{"Оснастка: Простая донная","Катушка: Express Fishing","Lacerti NG 4000",
+            "Крючок: Zenith Etalon Mugga S1","Лидкор: Simmons Leadcore Elastic Brown Camo 25LB",
+            "Поводок: Simmons Carbon Leader 12","Леска: Super Line - 3lb","Дип: Клубника","Наживка: Мотыль"});
+        Check(full.Fields.All(s=>s!=""),"Labeled setup, including split reel: "+string.Join("|",full.Fields));
+        Check(read(new[]{"Super Line - 3lb","Super Line - 5lb"}).Line=="Неоднозначно","Ambiguous line");
+        var m=new GearMemory();
+        m.Observe(a,thin); m.Observe(a,thin);
+        m.Observe(b,thick); m.Observe(b,thick);
+        var original=m.Get(a);
+        Check(original.Line==thin.Line && m.Get(b).Line==thick.Line,"Separate lines on identical rods");
+        m.Quick(a,"Червь","test",now.AddMinutes(10));
+        Check(m.Get(a).Line==thin.Line && m.Get(a).LineTime==now,"Quick bait does not refresh line age");
+        m.Observe(a,thick);
+        Check(m.Get(a).Line!=thin.Line && m.Get(a).Line!=thick.Line,"Do not trust first replacement");
+        m.Observe(a,thick);
+        Check(m.Get(a).Line==thick.Line && original.Line==thin.Line,"Confirmed replacement and immutable old catch");
+        m.Quick(a,"Червь","test",now.AddHours(23));
+        m.Expire(now.AddHours(24));
+        Check(m.Get(b)==null && m.Get(a).Line=="" && m.Get(a).Bait=="Червь","24 hour cleanup");
+        m.Expire(now.AddHours(48));
+        Check(m.Get(a)==null,"Quick-menu cache also expires");
     }
 
     static void CheckQuickBait(Reader reader,string tmp)
@@ -497,7 +542,7 @@ class CatchTests
                 }
                 if(++frames==1) File.AppendAllText(log,SelectItem(2,"spin_10003_S60L"));
                 return new Bitmap(sample);
-            })) {
+            },log)) {
                 form.Opacity=0;
                 form.ShowInTaskbar=false;
                 string csv="";
@@ -537,7 +582,7 @@ class CatchTests
                 Console.WriteLine(string.Join("\n",rows)+"\nFrame count: "+frames);
                 Check(rows.Length==2 && rows[0].Contains(";Удилище по логу;Код удилища;") &&
                     rows[1].Contains(";Окунь;489;Распознано;Фидер FD370 №1;feeder_10126_FD370;Мотыль;Быстрое меню (по щелчку);") &&
-                    rows[1].Contains(";Простая донная;") && frames>=2 && gearFrames>=2,
+                    rows[1].Contains(";Простая донная;") && rows[1].Contains(";Express Fishing Super Line - 3lb;") && frames>=2 && gearFrames>=2,
                     "End to end, quick switch and switching rods during OCR");
                 File.Delete(csv);
                 sample.Dispose();

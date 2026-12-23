@@ -38,6 +38,7 @@ namespace FishPointCatch
         Reader gearReader;
         Gear signalGear;
         DateTime nextGear;
+        DateTime fastGearUntil, nextPrune, nextCleanup=DateTime.UtcNow.AddDays(1);
         int gearSession,gearTicket;
         bool scanningGear;
         Rod signalRod;
@@ -57,7 +58,8 @@ namespace FishPointCatch
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new CatchForm(ScreenGrab.Game));
+            var args=Environment.GetCommandLineArgs();
+            Application.Run(new CatchForm(ScreenGrab.Game,args.Length==2 ? args[1] : null));
         }
 
         public static Label Caption(string text,float size,Color color,bool bold=false)
@@ -74,7 +76,7 @@ namespace FishPointCatch
             return b;
         }
 
-        public CatchForm(Func<RectangleF,Bitmap> capture)
+        public CatchForm(Func<RectangleF,Bitmap> capture,string initialLog)
         {
             grab=capture;
             water=new WaterTracker(embedded ? embeddedFolder : null);
@@ -152,7 +154,7 @@ namespace FishPointCatch
             if(embedded) { ShowInTaskbar=false; Opacity=0; }
             Shown+=delegate {
                 if(embedded) { Hide(); Opacity=1; ConnectParent(); }
-                Start();
+                Start(initialLog);
                 if(embedded) Publish();
             };
             pick.Click+=delegate { PickFile(); };
@@ -191,7 +193,7 @@ namespace FishPointCatch
             } else Attach(manual?tail.FileName:LogTail.Auto(),manual);
         }
 
-        void Start()
+        void Start(string initialLog)
         {
             try {
                 LoadRegion();
@@ -204,8 +206,7 @@ namespace FishPointCatch
                     output=new Journal(settings);
                 }
                 location.Text="Автосохранение в CSV   ·   вес в граммах\n"+output.PathName;
-                var args=Environment.GetCommandLineArgs();
-                if(args.Length==2 && LogTail.Valid(args[1])) Attach(Path.GetFullPath(args[1]),true);
+                if(initialLog!=null && LogTail.Valid(initialLog)) Attach(Path.GetFullPath(initialLog),true);
                 else Attach(LogTail.Auto(),false);
                 poll.Start();
                 pointer.Start();
@@ -368,7 +369,7 @@ namespace FishPointCatch
             bool locate=embedded && water.ReadScreen;
             if((!gear || now<nextGear) && (!locate || now<nextWater)) return;
             // Share the same OCR pass with the tackle reader, including before a rod is selected.
-            if(gear) nextGear=now.AddMilliseconds(mouseVisible || quick.Active ? 230 : 690);
+            if(gear) nextGear=now.AddMilliseconds(mouseVisible || quick.Active || now<fastGearUntil ? 230 : 690);
             if(locate) nextWater=now.AddMilliseconds(water.Arriving || water.Pending ? 300 : 1800);
             bool arriving=water.Arriving;
             bool located=water.Slug!="";
@@ -383,7 +384,7 @@ namespace FishPointCatch
                         var rows=gearReader.ReadRows(bmp);
                         var place=locate ? WaterTracker.Detect(rows,bmp.Width,bmp.Height,arriving,located) : "";
                         var frame=gear ? new BaitFrame(rows,seen) : null;
-                        return Tuple.Create(gear ? GearReader.Read(rows,rod,seen) : null,frame,
+                        return Tuple.Create(gear ? GearReader.ReadSetup(rows,rod,seen,bmp,gearReader) : null,frame,
                             gear && frame.VerifyNotice(bmp,gearReader),place);
                     });
                     if(closing || failed || ticket!=gearTicket || busy || paused || rods.Current!=rod) return;
@@ -396,12 +397,18 @@ namespace FishPointCatch
                     }
                     if(!gear) return;
                     var g=result.Item1;
-                    if(g!=null) quick.Reset();
+                    if(g!=null) {
+                        quick.Reset();
+                        // Короткое окно оснастки: успеть подтвердить все поля вторым чтением.
+                        if(known==null || known.Bait!=g.Bait || (g.Line!="" && known.Line!=g.Line))
+                            fastGearUntil=DateTime.UtcNow.AddSeconds(3);
+                    }
                     else if(quick.Feed(result.Item2,rod,equipment,result.Item3)) {
+                        fastGearUntil=DateTime.UtcNow.AddSeconds(4);
                         var choice=equipment.Get(rod);
                         Log(rod.Caption+"   ·   "+choice.Summary+"   ·   "+choice.BaitSource);
                     }
-                    if(quick.Active && nextGear>DateTime.UtcNow.AddMilliseconds(170))
+                    if((quick.Active || DateTime.UtcNow<fastGearUntil) && nextGear>DateTime.UtcNow.AddMilliseconds(170))
                         nextGear=DateTime.UtcNow.AddMilliseconds(170);
                     if(equipment.Observe(rod,g)) Log(rod.Caption+"   ·   "+g.Summary+"   ·   Окно снасти");
                     DisplayGear();
@@ -418,6 +425,17 @@ namespace FishPointCatch
 
         void Poll()
         {
+            if(DateTime.UtcNow>=nextPrune) {
+                nextPrune=DateTime.UtcNow.AddMinutes(1);
+                equipment.Expire(DateTime.Now);
+                if(DateTime.UtcNow>=nextCleanup) {
+                    nextCleanup=DateTime.UtcNow.AddDays(1);
+                    quick.Reset();
+                    if(reader!=null) reader.ReleaseBuffer();
+                    if(gearReader!=null) gearReader.ReleaseBuffer();
+                    recent.Items.Clear();
+                }
+            }
             if(paused || failed || closing) return;
             try {
                 if(!manual && (DateTime.UtcNow-lastSearch).TotalSeconds>3) {
@@ -537,6 +555,9 @@ namespace FishPointCatch
                 pause.Enabled=false;
                 SetStatus("Не удалось записать CSV");
                 if(!embedded) MessageBox.Show(this,ex.Message,"Ошибка записи",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            } finally {
+                signalGear=null;
+                votes=null;
             }
         }
     }

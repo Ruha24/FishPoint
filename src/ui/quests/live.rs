@@ -57,6 +57,10 @@ fn equipment(book: &Book, q: &Quest, row: &Row) -> bool {
     match (book.key.as_str(), q.number) {
         ("extra", 2 | 42) | ("base", 29) => float,
         ("extra", 3) => bottom,
+        ("extra", 14) => rod == "tele" && row.line_at_most(3000),
+        ("extra", 18) => (float || bottom || spin) && light && row.line_at_most(5000),
+        ("extra", 20) => spin && row.line_at_most(10000),
+        ("extra", 32) => rod == "tele" && row.line_at_most(1500),
         ("extra", 5 | 27) => matches!(rod, "tele" | "bolo"),
         ("extra", 7 | 12 | 35) | ("base", 2 | 16) => spin,
         ("extra", 13) => spin && light,
@@ -104,6 +108,45 @@ pub(super) fn remember(user: &mut Value, id: &str, receipt: Value) {
     }
 }
 
+// Повторное чтение CSV для №32 не должно повторно начислять вес, менять
+// водоём или затирать ручную правку уже обработанного вида.
+pub(in crate::ui) fn credit_pole(user: &mut Value, row: &Row, water: &str) -> Option<String> {
+    let book = &BOOKS[0];
+    let q = &book.quests[31];
+    let id = row.id();
+    let key = fish_key(row.field(2));
+    if row.weight()? > 100
+        || !row.field(6).starts_with("tele_")
+        || !q.choices.contains_key(&key)
+        || user[FIELD]["caught"][&id]["pole32"] == true
+    {
+        return None;
+    }
+    if !user[FIELD]["caught"][&id].is_object() {
+        remember(user, &id, json!({"water":water,"labels":[]}));
+    }
+    user[FIELD]["caught"][&id]["pole32"] = json!(true);
+    if book.done(user, q)
+        || book.filled(user, q)
+        || arr(book.entry(user, q))
+            .iter()
+            .any(|name| fish_key(s(name)) == key)
+    {
+        return None;
+    }
+    credit::strip(user);
+    book.toggle(user, q, row.field(2));
+    credit::apply(user);
+    let label = book.label(q);
+    let labels = &mut user[FIELD]["caught"][&id]["labels"];
+    if let Some(list) = labels.as_array_mut()
+        && !list.iter().any(|n| n == &label)
+    {
+        list.push(json!(label));
+    }
+    Some(label)
+}
+
 // При уточнении водоёма проверяем только задания с ограничением по месту.
 pub(in crate::ui) fn credit_catch(user: &mut Value, row: &Row, water: &str) -> Vec<String> {
     let Some(grams) = row.weight() else {
@@ -138,8 +181,12 @@ pub(in crate::ui) fn credit_catch(user: &mut Value, row: &Row, water: &str) -> V
                 {
                     continue;
                 }
-            } else if !q.fish.iter().any(|n| fish_key(n) == key) {
-                continue;
+            } else {
+                // В №20 годится любая рыба. Список видов нужен для подбора точек.
+                let any_species = book.key == "extra" && q.number == 20;
+                if !any_species && !q.fish.iter().any(|n| fish_key(n) == key) {
+                    continue;
+                }
             }
             if !equipment(book, q, row) {
                 continue;
@@ -157,7 +204,13 @@ pub(in crate::ui) fn credit_catch(user: &mut Value, row: &Row, water: &str) -> V
     }
     credit::apply(user);
     labels.extend(added.iter().map(|name| json!(name)));
-    remember(user, &id, json!({"water":water,"labels":labels}));
+    let mut receipt = json!({"water":water,"labels":labels});
+    if user[FIELD]["caught"][&id]["pole32"] == true
+        || row.field(6).starts_with("tele_") && grams <= 100 && row.line_at_most(1500)
+    {
+        receipt["pole32"] = json!(true);
+    }
+    remember(user, &id, receipt);
     added
 }
 
@@ -175,6 +228,99 @@ mod tests {
             rod,
             bait,
         ]))
+    }
+
+    #[test]
+    fn line_goals_use_the_main_line_and_the_catch_location() {
+        let row = |id: &str, fish: &str, grams: &str, rod: &str, line: &str| {
+            Row(csv::StringRecord::from(vec![
+                id,
+                "2026-12-23 06:19:33.673",
+                fish,
+                grams,
+                "Распознано",
+                "",
+                rod,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                line,
+                "1 кг",
+            ]))
+        };
+        let mut user = json!({});
+        let both = row(
+            "1",
+            "Окунь",
+            "100",
+            "tele_1_TL16",
+            "Express Fishing Super Line - 3lb",
+        );
+        assert_eq!(
+            credit_catch(&mut user, &both, "kuori"),
+            ["Экстра №14", "Экстра №32"]
+        );
+        assert!(credit_catch(&mut user, &both, "kuori").is_empty());
+        let r = row(
+            "2",
+            "Ёрш",
+            "98",
+            "tele_1_TL16",
+            "Simmons ExtraSilk - 6.5LB BL",
+        );
+        assert_eq!(credit_catch(&mut user, &r, "kuori"), ["Экстра №14"]);
+        let r = row("3", "Линь", "99", "tele_1_TL16", "3.01 кг");
+        assert!(credit_catch(&mut user, &r, "kuori").is_empty());
+        let r = row("4", "Окунь", "1000", "spin_1_S68ML", "4 кг");
+        credit_catch(&mut user, &r, "sura");
+        assert!(user[FIELD]["progress"]["extra"]["18"].is_null());
+        let r = row("5", "Окунь", "999", "spin_1_S60UL", "4 кг");
+        credit_catch(&mut user, &r, "sura");
+        assert!(user[FIELD]["progress"]["extra"]["18"].is_null());
+        let r = row(
+            "6",
+            "Окунь",
+            "1000",
+            "spin_1_S60UL",
+            "Syberia Hybrid - 11LB 350M Green",
+        );
+        credit_catch(&mut user, &r, "");
+        assert!(user[FIELD]["progress"]["extra"]["18"].is_null());
+        assert_eq!(credit_catch(&mut user, &r, "sura"), ["Экстра №18"]);
+        let r = row(
+            "7",
+            "Судак",
+            "4000",
+            "cast_1_CF70M",
+            "Simmons ExtraSilk - 22LB HK",
+        );
+        credit_catch(&mut user, &r, "donets");
+        assert!(!arr(&user[FIELD]["extra"]).contains(&json!(20)));
+        let r = row(
+            "8",
+            "Судак",
+            "4000",
+            "spin_1_S78H",
+            "Syberia Hybrid - 22LB 110M Green",
+        );
+        assert_eq!(credit_catch(&mut user, &r, "donets"), ["Экстра №20"]);
+        let r = row("9", "Окунь", "4000", "cast_1_CF70M", "10 кг");
+        assert_eq!(credit_catch(&mut json!({}), &r, "donets"), ["Экстра №20"]);
+        for (i, line) in ["", "Неоднозначно", "Проверяется", "0.1 мм", "8 кг"]
+            .iter()
+            .enumerate()
+        {
+            let r = row(&(i + 10).to_string(), "Лещ", "99", "tele_1_TL16", line);
+            assert!(credit_catch(&mut user, &r, "kuori").is_empty());
+        }
+        assert_eq!(user[FIELD]["progress"]["extra"]["32"], json!(["Окунь"]));
+        assert_eq!(
+            user[FIELD]["progress"]["extra"]["14"],
+            json!(["Окунь", "Ёрш"])
+        );
     }
 
     #[test]
