@@ -251,6 +251,58 @@ fn only_relevant_posts_contribute_to_date_and_activity() {
     assert_eq!(find(9, "", "").fresh, 0);
 }
 #[test]
+fn pole_reports_exclude_bottom_even_from_alternatives_and_species() {
+    let ms = chrono::DateTime::parse_from_rfc3339("2026-12-23T12:00:00Z")
+        .unwrap()
+        .timestamp_millis();
+    let db=Db::from_json(json!({"waterbodies":[],"spots":[
+        {"waterbody":"vyunok","coord":"99:121","posts":[
+            {"id":"a","date":"2026-12-21T11:00:00Z","species":["Ёрш"],"values":{"rig":{"text":"Патерностер"},"clip":"10"}}]},
+        {"waterbody":"vyunok","coord":"72:85","posts":[
+            {"id":"b","date":"2026-12-22T11:00:00Z","species":["Елец"],"values":{"method":"Поплавочная ловля","rig":"Глухая"},"comment":"Донная ловля"}]},
+        {"waterbody":"vyunok","coord":"98:119","posts":[
+            {"id":"c","date":"2026-12-22T11:00:00Z","species":["Язь"],"values":{"method":"Поплавочная ловля","depth":"280 см"}}]},
+        {"waterbody":"vyunok","coord":"92:114","posts":[
+            {"id":"d","date":"2026-12-22T11:00:00Z","species":["Язь"],"values":{"method":"Доночная ловля"}},
+            {"id":"e","date":"2026-12-05T11:00:00Z","species":["Лягушка"],"values":{"rig":"Глухая"}}]},
+        {"waterbody":"vyunok","coord":"119:116","posts":[
+            {"id":"f","date":"2026-12-21T11:00:00Z","species":["Густера"],"values":{"method":"Поплавочная ловля"},"comment":"Ловлю на мах."}]},
+        {"waterbody":"vyunok","coord":"91:100","posts":[
+            {"id":"g","date":"2026-12-21T11:00:00Z","species":["Синец"],"values":{"method":"Поплавочная ловля","rig":"Матчевая"}}]},
+        {"waterbody":"vyunok","coord":"106:99","posts":[
+            {"id":"h","date":"2026-12-21T11:00:00Z","species":["Окунь"],"values":{"clip":"12"},"comment":"В чате ловят на мах"}]}
+    ]})).unwrap();
+    let q = &BOOKS[0].quests[31];
+    let r = matching::find(&db, q, "vyunok", "", ms, &[]);
+    assert_eq!(r.fresh, 1);
+    assert_eq!(
+        r.points
+            .iter()
+            .map(|p| (p.si, p.pi, p.count, p.other_gear))
+            .collect::<Vec<_>>(),
+        [(4, 0, 1, false), (3, 1, 1, false)]
+    );
+    assert_eq!(
+        r.species.into_iter().collect::<Vec<_>>(),
+        ["Густера", "Лягушка"]
+    );
+    assert!(
+        matching::find(&db, q, "vyunok", "Язь", ms, &[])
+            .points
+            .is_empty()
+    );
+    assert!(
+        matching::find(&db, &BOOKS[1].quests[6], "vyunok", "", ms, &[])
+            .points
+            .is_empty()
+    );
+    assert_eq!(
+        matching::find(&db, &BOOKS[0].quests[2], "vyunok", "Язь", ms, &[]).fresh,
+        1
+    );
+}
+
+#[test]
 fn trophy_time_lure_and_recent_archive_are_distinct() {
     let ms = chrono::DateTime::parse_from_rfc3339("2026-12-23T12:00:00Z")
         .unwrap()
@@ -298,6 +350,18 @@ fn catalog_matches_snapshot_when_available() {
             );
             for p in &matches.points {
                 let spot = &db.spots[p.si];
+                if q.method == "pole" {
+                    let post = &spot["posts"][p.pi];
+                    assert!(!p.other_gear);
+                    assert!(!matches!(
+                        data::value(post, "method"),
+                        "Донная ловля" | "Доночная ловля"
+                    ));
+                    assert!(!matches!(
+                        data::value(post, "rig"),
+                        "Патерностер" | "Простая донная" | "Болонская" | "Матчевая"
+                    ));
+                }
                 assert!(q.allows(s(&spot["waterbody"])));
                 assert!(!p.fish.is_empty());
                 assert_eq!(

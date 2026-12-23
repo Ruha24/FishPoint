@@ -251,7 +251,10 @@ impl Tracker {
                         break;
                     }
                     let post = &v.db.spots[point.si]["posts"][point.pi];
-                    if !q.method.is_empty() && data::value(post, "method").is_empty() {
+                    if !q.method.is_empty()
+                        && !q.float_fishing()
+                        && data::value(post, "method").is_empty()
+                    {
                         continue;
                     }
                     for name in point.fish.split(", ") {

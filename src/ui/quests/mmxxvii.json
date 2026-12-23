@@ -373,7 +373,7 @@
         ],
         "location": "Куори",
         "fish": [],
-        "method": "float",
+        "method": "pole",
         "species_goal": 10
       },
       {
@@ -430,7 +430,7 @@
         "fish": [
           "Подуст"
         ],
-        "method": "float"
+        "method": "pole"
       },
       {
         "number": 18,
@@ -828,7 +828,7 @@
         "waters": [],
         "location": "Любой водоём",
         "fish": [],
-        "method": "float",
+        "method": "pole",
         "small": true,
         "species_goal": 14
       },
@@ -984,7 +984,7 @@
           "Карп чешуйчатый - альбинос",
           "Карп чешуйчатый - призрак"
         ],
-        "method": "float",
+        "method": "pole",
         "species_goal": 8
       },
       {
@@ -1256,7 +1256,7 @@
         "fish": [
           "Язь"
         ],
-        "method": "float"
+        "method": "pole"
       },
       {
         "number": 8,
@@ -1354,7 +1354,7 @@
         "fish": [
           "Карп чешуйчатый"
         ],
-        "method": "float"
+        "method": "pole"
       },
       {
         "number": 12,
@@ -1408,7 +1408,7 @@
         "fish": [
           "Густера"
         ],
-        "method": "float"
+        "method": "pole"
       },
       {
         "number": 15,

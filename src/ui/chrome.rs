@@ -443,6 +443,14 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.separator();
     ui.strong("Что нового");
     ui.label(
+        RichText::new("1.9.15   Подбор точек для ловли на мах")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("В семи заданиях на мах FishPoint показывает отчёты, где упоминается мах или глухая оснастка. Одной пометки «Поплавочная ловля» теперь недостаточно.");
+    ui.label("Донные отчёты исключены из рекомендаций и раздела «Другие условия». Они больше не влияют на рейтинг, дату последнего подходящего поста и подсказку «Можно поймать».");
+    ui.separator();
+    ui.label(
         RichText::new("1.9.14   Леска и оснастка каждой удочки")
             .font(bold(ui, 16.))
             .color(colors(ui).accent),

@@ -20,6 +20,55 @@ pub(super) struct Matches {
     pub fresh: usize,
 }
 
+// Отсеиваем до сбора видов и рейтинга. Иначе чужая снасть попадает
+// в «Другие условия», а при пустом способе ловли — даже в основной список.
+fn float_report(p: &Value, pole_only: bool) -> bool {
+    let method = norm(value(p, "method"));
+    let rig = norm(value(p, "rig"));
+    let pole_method = matches!(method.as_str(), "мах" | "маховая ловля" | "маховое удилище");
+    if !pole_method && !matches!(method.as_str(), "" | "поплавочная ловля") {
+        return false;
+    }
+    // Упоминание маха в обсуждении точки с клипсой не подтверждает снасть автора.
+    if method.is_empty() && rig.is_empty() && !value(p, "clip").is_empty() {
+        return false;
+    }
+    let fixed = matches!(rig.as_str(), "глухая" | "глухая оснастка");
+    let pole_rig = matches!(rig.as_str(), "мах" | "мах, скользящий поплавок");
+    let sliding = rig == "скользящий поплавок";
+    let other_float = matches!(
+        rig.as_str(),
+        "матчевая" | "болонская" | "карповая волосяная" | "живцовая поплавочная"
+    ) || (rig == "живцовая" && method == "поплавочная ловля");
+    if !(rig.is_empty() || fixed || pole_rig || sliding || other_float)
+        || (pole_only && other_float)
+    {
+        return false;
+    }
+    let comment = norm(s(&p["comment"]));
+    let mut pole = pole_method || pole_rig;
+    for word in comment.split(|c: char| !c.is_alphabetic()) {
+        if [
+            "донк",
+            "донн",
+            "доноч",
+            "фидер",
+            "пикер",
+            "патерностер",
+            "спиннинг",
+        ]
+        .iter()
+        .any(|prefix| word.starts_with(prefix))
+            || (pole_only && (word.starts_with("болон") || word.starts_with("матч")))
+        {
+            return false;
+        }
+        pole |= matches!(word, "мах" | "маха" | "махом" | "махе" | "махи" | "махах")
+            || word.starts_with("махов");
+    }
+    pole || fixed || (!pole_only && (!method.is_empty() || sliding || other_float))
+}
+
 // В постах часто есть только вид и наживка. Не приписываем такому
 // сообщению подходящий вес, класс удилища или размер катушки.
 fn different_gear(q: &Quest, p: &Value) -> bool {
@@ -46,7 +95,6 @@ fn different_gear(q: &Quest, p: &Value) -> bool {
     }
     let other = match q.method.as_str() {
         "spin" => !matches!(method, "" | "Спиннинговая ловля" | "Троллинг"),
-        "float" => !matches!(method, "" | "Поплавочная ловля"),
         "bottom" => !matches!(method, "" | "Донная ловля" | "Доночная ловля"),
         _ => false,
     };
@@ -61,6 +109,7 @@ fn different_gear(q: &Quest, p: &Value) -> bool {
         || conflicts("bait", &q.bait)
         || conflicts("rig", &q.rig)
         || (q.small
+            && !q.float_fishing()
             && method.is_empty()
             && !arr(&p["species"]).iter().any(|f| {
                 matches!(
@@ -120,6 +169,9 @@ pub(super) fn find(
             if q.method == "shore"
                 && matches!(value(p, "method"), "Морская ловля в отвес" | "Троллинг")
             {
+                continue;
+            }
+            if q.float_fishing() && !float_report(p, q.method == "pole") {
                 continue;
             }
             let mut found = false;

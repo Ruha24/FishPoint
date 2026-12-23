@@ -61,6 +61,9 @@ struct Quest {
     night: bool,
 }
 impl Quest {
+    fn float_fishing(&self) -> bool {
+        matches!(self.method.as_str(), "pole" | "float")
+    }
     fn allows(&self, slug: &str) -> bool {
         self.waters.is_empty() || self.waters.iter().any(|w| w == slug)
     }
@@ -579,11 +582,16 @@ impl Quests {
                     ui.ctx().request_repaint();
                     return;
                 }
-                self.results(ui, v, id);
+                self.results(ui, v, q);
             });
     }
-    fn results(&mut self, ui: &mut Ui, v: &mut View, id: (usize, usize)) {
-        let text = "Вес, время и снасти проверь в посте. В отчётах игроков могут быть указаны не все условия задания.";
+    fn results(&mut self, ui: &mut Ui, v: &mut View, q: &Quest) {
+        let id = (self.branch, q.number);
+        let text = if q.method == "pole" {
+            "Показаны отчёты с указанием маха или глухой оснастки. Удилище, леску и вес рыбы проверь в посте."
+        } else {
+            "Вес, время и снасти проверь в посте. В отчётах игроков могут быть указаны не все условия задания."
+        };
         ui.label(RichText::new(text).small().color(colors(ui).muted));
         let list = &self.matches.points;
         let (main, other) = list.split_at(list.partition_point(|r| !r.other_gear));
