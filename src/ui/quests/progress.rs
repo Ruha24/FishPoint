@@ -113,6 +113,15 @@ impl Book {
         };
         if let Some(i) = items.iter().position(|v| fish_key(s(v)) == key) {
             items.remove(i);
+            if let Some(records) = user
+                .get_mut(FIELD)
+                .and_then(|v| v.get_mut("passFish"))
+                .and_then(|v| v.get_mut(&self.key))
+                .and_then(|v| v.get_mut(q.number.to_string()))
+                .and_then(Value::as_object_mut)
+            {
+                records.remove(canonical);
+            }
         } else if items.len() < q.species_goal {
             items.push(json!(canonical));
         } else {
@@ -236,6 +245,11 @@ impl Tracker {
                         let name = s(name);
                         if let Some(source) = auto[name].as_str() {
                             format!("{name} (из «{source}»)")
+                        } else if let Some(grams) = v.user[FIELD]["passFish"][&book.key]
+                            [q.number.to_string()][name]["grams"]
+                            .as_u64()
+                        {
+                            format!("{name} ({grams} г)")
                         } else {
                             name.to_owned()
                         }
@@ -243,6 +257,32 @@ impl Tracker {
                     .collect::<Vec<_>>()
                     .join(", ");
                 ui.colored_label(DONE_TEXT, format!("Пойманы · {names}"));
+                let info = &v.user[FIELD]["passFish"][&book.key][q.number.to_string()];
+                if info.as_object().is_some_and(|m| !m.is_empty()) {
+                    ui.collapsing("Поимки из пасса РР4", |ui| {
+                        for item in caught {
+                            let name = s(item);
+                            let record = &info[name];
+                            if let Some(g) = record["grams"].as_u64() {
+                                let mut parts = vec![format!("{name} · {g} г")];
+                                let cm = s(&record["cm"]);
+                                if !cm.is_empty() {
+                                    parts.push(format!("{cm} см"));
+                                }
+                                for part in [
+                                    v.db.name(s(&record["water"])),
+                                    s(&record["rig"]),
+                                    s(&record["bait"]),
+                                ] {
+                                    if !part.is_empty() {
+                                        parts.push(part.to_owned());
+                                    }
+                                }
+                                ui.label(parts.join(" · "));
+                            }
+                        }
+                    });
+                }
             }
             if left > 0 {
                 let mut options = Vec::new();

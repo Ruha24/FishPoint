@@ -8,6 +8,8 @@ mod gear;
 mod live;
 pub(super) use live::{credit_catch, credit_pole};
 mod matching;
+mod pass;
+pub(super) use pass::read_card;
 mod progress;
 mod rewards;
 #[cfg(test)]
@@ -87,6 +89,14 @@ static BOOKS: LazyLock<[Book; 2]> = LazyLock::new(|| {
     books
 });
 const FIELD: &str = "newYear2027";
+// У Лосиного отдельный набор видов. Не распространяем правило на другие
+// водоёмы: их справочники неполны и часто пересекаются.
+pub(super) fn losinoe_fish(name: &str) -> bool {
+    let key = fish_key(name);
+    progress::WATERS["losinoe"]
+        .iter()
+        .any(|n| fish_key(n) == key)
+}
 impl Book {
     fn done(&self, user: &Value, q: &Quest) -> bool {
         arr(&user[FIELD][&self.key]).iter().any(|n| *n == q.number)
@@ -481,7 +491,7 @@ impl Quests {
                 }
             });
     }
-    pub fn show(&mut self, ui: &mut Ui, v: &mut View, poles: &mut capture::PoleLines) {
+    pub fn show(&mut self, ui: &mut Ui, v: &mut View) {
         let wide = ui.available_width() >= 910.;
         if wide {
             self.detail = false
@@ -526,7 +536,7 @@ impl Quests {
                     ui.available_size(),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
-                        self.details(ui, v, book, poles);
+                        self.details(ui, v, book);
                     },
                 );
             });
@@ -534,12 +544,12 @@ impl Quests {
             if chrome::back_button(ui, "К заданиям").clicked() {
                 self.detail = false
             }
-            self.details(ui, v, book, poles);
+            self.details(ui, v, book);
         } else {
             self.list(ui, v, book, &list, false)
         }
     }
-    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book, poles: &mut capture::PoleLines) {
+    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book) {
         let q = &book.quests[self.selected - 1];
         let c = colors(ui);
         let id = (self.branch, q.number);
@@ -572,13 +582,6 @@ impl Quests {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width() - 5.);
                 self.summary(ui, v, book, q);
-                if book.key == "extra" && q.number == 32 && poles.show(ui, v) {
-                    self.cache = None;
-                    self.limit = 0;
-                    self.fallback_limit = 0;
-                    ui.ctx().request_repaint();
-                    return;
-                }
                 if self.tracker.show(ui, v, book, q, &self.matches) {
                     self.cache = None;
                     self.limit = 0;

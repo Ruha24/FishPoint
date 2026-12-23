@@ -1,22 +1,13 @@
-//! Подтверждение лески для «Экстра» №32 относится к местным снастям.
-//! В экспорт прогресса попадают сами виды, но не настройки чужих удилищ.
+//! Учитываем ранее подтверждённые махи, если в записи поимки нет лески.
+//! Настройки из предыдущих версий читаются только на этом компьютере.
 use super::*;
-use chrono::{Local, NaiveDateTime};
-use std::collections::{BTreeMap, BTreeSet};
-
-const CLOCK: &str = "%d.%m.%Y %H:%M";
-const CSV_MINUTE: &str = "%Y-%m-%d %H:%M";
-type Confirmations = BTreeMap<String, String>;
+use chrono::NaiveDateTime;
+use std::collections::BTreeMap;
 
 #[derive(Default)]
-pub(in crate::ui) struct PoleLines {
+pub(super) struct PoleLines {
     dir: PathBuf,
-    confirmed: Confirmations,
-    rods: BTreeMap<String, String>,
-    selected: BTreeSet<String>,
-    since: String,
-    message: String,
-    scanned: bool,
+    confirmed: BTreeMap<String, String>,
 }
 
 fn rod(row: &Row) -> Option<String> {
@@ -28,40 +19,22 @@ fn rod(row: &Row) -> Option<String> {
 
 impl PoleLines {
     pub(super) fn new(dir: &Path) -> Self {
-        let mut this = Self {
+        let confirmed = fs::read(dir.join("pole32.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, String>>(&bytes).ok())
+            .filter(|map| {
+                map.values()
+                    .all(|t| NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").is_ok())
+            })
+            .unwrap_or_default();
+        Self {
             dir: dir.to_owned(),
-            ..Default::default()
-        };
-        match fs::read(dir.join("pole32.json")) {
-            Ok(data) => match serde_json::from_slice::<Confirmations>(&data) {
-                Ok(map)
-                    if map
-                        .values()
-                        .all(|t| NaiveDateTime::parse_from_str(t, CSV_MINUTE).is_ok()) =>
-                {
-                    this.selected.extend(map.keys().cloned());
-                    this.confirmed = map;
-                }
-                _ => this.message = "Проверьте время в pole32.json".into(),
-            },
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                this.message = "Не удалось прочитать pole32.json".into();
-            }
-            _ => {}
+            confirmed,
         }
-        this
     }
 
-    fn register(&mut self, row: &Row) -> Option<String> {
+    pub(super) fn record(&self, user: &mut Value, row: &Row, water: &str) -> Option<String> {
         let key = rod(row)?;
-        self.rods
-            .entry(key.clone())
-            .or_insert_with(|| row.field(5).to_owned());
-        Some(key)
-    }
-
-    pub(super) fn record(&mut self, user: &mut Value, row: &Row, water: &str) -> Option<String> {
-        let key = self.register(row)?;
         let start = self.confirmed.get(&key)?;
         if row.field(1).get(..16)? < start.as_str()
             || !row.field(13).is_empty() && !row.line_at_most(1500)
@@ -71,9 +44,11 @@ impl PoleLines {
         quests::credit_pole(user, row, water)
     }
 
-    fn scan(&mut self, mut user: Option<&mut Value>) -> usize {
-        self.scanned = true;
-        let mut added = 0;
+    pub(super) fn restore(&self, user: &mut Value) -> bool {
+        if self.confirmed.is_empty() {
+            return false;
+        }
+        let before = user["newYear2027"].clone();
         let mut files = fs::read_dir(self.dir.join("Catch"))
             .into_iter()
             .flatten()
@@ -89,123 +64,18 @@ impl PoleLines {
         files.sort();
         for path in files {
             let Ok(session) = Session::read(&path) else {
-                self.message = "Часть журналов не удалось прочитать".into();
                 continue;
             };
             for row in &session.rows {
-                if let Some(user) = user.as_deref_mut() {
-                    let water = if session.header.get(27) == Some("Код водоёма") {
-                        row.field(27)
-                    } else {
-                        ""
-                    };
-                    added += usize::from(self.record(user, row, water).is_some());
+                let water = if session.header.get(27) == Some("Код водоёма") {
+                    row.field(27)
                 } else {
-                    self.register(row);
-                }
+                    ""
+                };
+                self.record(user, row, water);
             }
         }
-        added
-    }
-
-    pub(in crate::ui) fn restore(&mut self, user: &mut Value) -> bool {
-        if self.confirmed.is_empty() {
-            return false;
-        }
-        let before = user["newYear2027"].clone();
-        self.scan(Some(user));
         user["newYear2027"] != before
-    }
-
-    fn save(&mut self, user: &mut Value) -> Result<usize> {
-        let mut next = self.confirmed.clone();
-        next.retain(|key, _| self.selected.contains(key));
-        for key in &self.selected {
-            if !next.contains_key(key) {
-                let time =
-                    NaiveDateTime::parse_from_str(self.since.trim(), CLOCK).map_err(|_| {
-                        anyhow::anyhow!("Укажи дату и время в формате ДД.ММ.ГГГГ ЧЧ:ММ")
-                    })?;
-                ensure!(
-                    time <= Local::now().naive_local(),
-                    "Время начала ещё не наступило"
-                );
-                next.insert(key.clone(), time.format(CSV_MINUTE).to_string());
-            }
-        }
-        crate::atomic_write(&self.dir.join("pole32.json"), &serde_json::to_vec(&next)?)?;
-        self.confirmed = next;
-        self.message.clear();
-        self.since.clear();
-        Ok(self.scan(Some(user)))
-    }
-
-    pub(in crate::ui) fn show(&mut self, ui: &mut Ui, v: &mut View) -> bool {
-        let mut changed = false;
-        card(ui).inner_margin(10).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let count = self.confirmed.len();
-            let label = if count == 0 {
-                "Автозачёт №32 · если леска не распозналась".to_owned()
-            } else {
-                format!("Автозачёт №32 · подтверждено удилищ — {count} · леска до 1,5 кг")
-            };
-            egui::CollapsingHeader::new(RichText::new(label).color(colors(ui).accent))
-                .id_salt("pole32-settings")
-                .show(ui, |ui| {
-                    if !self.scanned { self.scan(None); }
-                    ui.label("Распознанная леска учитывается автоматически. Если в журнале нет данных о леске, отметь махи с леской до 1,5 кг включительно. FishPoint проверит все сеансы с указанного времени.");
-                    if self.rods.is_empty() && self.confirmed.is_empty() {
-                        ui.label("Удилища появятся после первой записи в «Улове».");
-                        return;
-                    }
-                    for key in self.confirmed.keys() {
-                        self.rods.entry(key.clone()).or_insert_with(|| key.clone());
-                    }
-                    for (key, name) in &self.rods {
-                        let mut on = self.selected.contains(key);
-                        let title = match self.confirmed.get(key) {
-                            Some(t) => format!("{name} · с {}", NaiveDateTime::parse_from_str(t, CSV_MINUTE).unwrap().format(CLOCK)),
-                            None => name.clone(),
-                        };
-                        if ui.checkbox(&mut on, title).changed() {
-                            if on {
-                                if self.since.is_empty() {
-                                    self.since = Local::now().format(CLOCK).to_string();
-                                }
-                                self.selected.insert(key.clone());
-                            } else {
-                                self.selected.remove(key);
-                            }
-                        }
-                    }
-                    ui.label("При смене лески или нумерации сними галочку и сохрани. Уже зачтённые виды останутся.");
-                    if self.selected.iter().any(|key| !self.confirmed.contains_key(key)) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("Засчитать улов с");
-                            ui.add(egui::TextEdit::singleline(&mut self.since)
-                                .hint_text("ДД.ММ.ГГГГ ЧЧ:ММ").desired_width(166.));
-                            ui.label("по местному времени");
-                        });
-                    } else {
-                        self.since.clear();
-                    }
-                    if self.selected.iter().ne(self.confirmed.keys()) && chrome::primary(ui, "Сохранить и учесть улов").clicked() {
-                        match self.save(v.user) {
-                            Ok(n) => {
-                                changed = true;
-                                v.dirty = true;
-                                v.action = Action::Toast(format!("Настройки №32 сохранены · новых видов — {n}"));
-                            }
-                            Err(e) => self.message = e.to_string(),
-                        }
-                    }
-                });
-            if !self.message.is_empty() {
-                ui.colored_label(GOLD, &self.message);
-            }
-        });
-        changed
     }
 }
 
@@ -264,12 +134,15 @@ mod tests {
         archive(dir.path(), &rows);
         let mut user = json!({"newYear2027":{"progress":{"extra":{"27":60,"32":["Язь"]}},
             "caught":{(rows[1].id()):{"water":"belaya","labels":["Другая отметка"]}}}});
-        let mut p = PoleLines::new(dir.path());
+        let p = PoleLines::new(dir.path());
         assert!(!p.restore(&mut user));
-        p.since = "02.01.2026 07:10".into();
-        p.selected
-            .extend(["tele_10_pole#1".to_string(), "tele_10_pole#2".to_string()]);
-        assert_eq!(p.save(&mut user).unwrap(), 2);
+        let settings = dir.path().join("pole32.json");
+        let confirmed =
+            r#"{"tele_10_pole#1":"2026-01-02 07:10","tele_10_pole#2":"2026-01-02 07:10"}"#;
+        fs::write(&settings, confirmed).unwrap();
+        let loaded = PoleLines::new(dir.path());
+        assert!(loaded.restore(&mut user));
+        assert_eq!(fs::read_to_string(settings).unwrap(), confirmed);
         let event = &user["newYear2027"];
         assert_eq!(
             event["progress"]["extra"]["32"],
@@ -280,17 +153,9 @@ mod tests {
             event["caught"][rows[1].id()],
             json!({"water":"belaya","labels":["Другая отметка","Экстра №32"],"pole32":true})
         );
-        let mut loaded = PoleLines::new(dir.path());
         assert!(!loaded.restore(&mut user));
         user["newYear2027"]["progress"]["extra"]["32"] = json!(["Язь", "Пескарь обыкновенный"]);
         assert!(!loaded.restore(&mut user));
-        loaded.selected.clear();
-        assert_eq!(loaded.save(&mut user).unwrap(), 0);
-        assert!(
-            loaded
-                .record(&mut user, &fish("9", "Елец", t, "10", "Мах №1", ""), "")
-                .is_none()
-        );
     }
 
     #[test]
@@ -299,9 +164,6 @@ mod tests {
         let mut rec = Recorder::new(dir.path().into(), true);
         let mut user = json!({});
         let t = "2026-01-02 09:00:00.000";
-        rec.poles.since = "02.01.2026 08:00".to_owned();
-        rec.poles.selected.insert("tele_10_pole#1".to_owned());
-        rec.poles.save(&mut user).unwrap();
         let mut rows = vec![
             Row(csv::StringRecord::from(vec![
                 "1",

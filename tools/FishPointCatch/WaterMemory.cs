@@ -98,6 +98,10 @@ namespace FishPointCatch
                 Votes=Math.Max(Votes,sample.Votes);
             }
             if(Votes>=3) return answer;
+            // Лосиное: 24 файла, 6 предупреждений LOD, BirdDomainManager.
+            // Число объектов само по себе не определяет водоём.
+            if(scene.Shape=="24:0:0:6:1" && scene.Objects>=44000 && scene.Objects<=45000
+                && (answer=="" || answer=="losinoe")) return "losinoe";
             if(Votes>0) Hint="Общая база предполагает «"+WaterTracker.Name(answer)+"» ("+Votes+" из 3). Подтвердите водоём в списке.";
             return "";
         }

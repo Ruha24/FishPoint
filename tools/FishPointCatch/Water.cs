@@ -51,7 +51,12 @@ namespace FishPointCatch
             string value;
             return names.TryGetValue(slug,out value) ? value : "";
         }
+        internal static string Named(string label) {
+            string slug;
+            return aliases.TryGetValue(kind.Replace(Clean(label),""),out slug) ? slug : "";
+        }
         internal static string Detect(List<Row> rows,int width,int height,bool arriving,bool known=false) {
+            if(PassCard.Visible(rows)) return "";
             string found="";
             bool identified=false, load=false, title=false;
             foreach(var row in rows) {

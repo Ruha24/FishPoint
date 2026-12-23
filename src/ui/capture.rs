@@ -5,7 +5,7 @@ mod line;
 pub(super) use line::grams as line_grams;
 mod poles;
 use anyhow::ensure;
-pub(super) use poles::PoleLines;
+use poles::PoleLines;
 use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
@@ -120,7 +120,7 @@ impl Drop for Module {
 #[derive(Default)]
 pub(super) struct Recorder {
     dir: PathBuf,
-    pub(super) poles: PoleLines,
+    poles: PoleLines,
     module: Option<Module>,
     check: Option<Module>,
     inbox: Option<mpsc::Receiver<Vec<String>>>,
@@ -136,6 +136,7 @@ pub(super) struct Recorder {
     forget_water: String,
     community: community::Community,
     pub(super) last: String,
+    last_pass: String,
 }
 impl Recorder {
     pub fn new(dir: PathBuf, log_only: bool) -> Self {
@@ -166,7 +167,7 @@ impl Recorder {
                 thread::spawn(move || {
                     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                         let fields: Vec<_> = line.split('\t').map(str::to_owned).collect();
-                        if fields.len() != 26 {
+                        if fields.len() != 26 && fields.first().is_none_or(|tag| tag != "pass") {
                             continue;
                         }
                         if tx.send(fields).is_err() {
@@ -258,6 +259,48 @@ impl Recorder {
             .collect();
         self.files.sort_unstable_by(|a, b| b.cmp(a));
     }
+    // Уточняем только уже принятые поимки с пустым водоёмом. CSV остаётся
+    // исходным, ручное назначение и сведения о переездах имеют приоритет.
+    fn infer_lake(user: &mut Value, row: &Row) -> Vec<String> {
+        let id = row.id();
+        if row.weight().is_none()
+            || !row.field(27).is_empty()
+            || !s(&user["newYear2027"]["caught"][&id]["water"]).is_empty()
+            || !quests::losinoe_fish(row.field(2))
+        {
+            return vec![];
+        }
+        let added = quests::credit_catch(user, row, "losinoe");
+        user["newYear2027"]["caught"][&id]["bySpecies"] = json!(true);
+        added
+    }
+
+    pub(super) fn restore(&mut self, user: &mut Value) -> bool {
+        let mut dirty = self.poles.restore(user);
+        let mut unknown: std::collections::HashSet<_> = user["newYear2027"]["caught"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, r)| r["water"] == "")
+            .map(|(id, _)| id.clone())
+            .collect();
+        for file in &self.files {
+            if unknown.is_empty() {
+                break;
+            }
+            let Ok(session) = Session::read(&self.dir.join("Catch").join(file)) else {
+                continue;
+            };
+            for row in &session.rows {
+                let id = row.id();
+                if unknown.remove(&id) {
+                    Self::infer_lake(user, row);
+                    dirty |= user["newYear2027"]["caught"][&id]["water"] == "losinoe";
+                }
+            }
+        }
+        dirty
+    }
     fn sync_rows(&mut self, user: &mut Value) -> bool {
         let name = self.field(2);
         if name.is_empty()
@@ -296,7 +339,12 @@ impl Recorder {
             } else {
                 &self.water
             };
-            let mut labels = quests::credit_catch(user, row, water);
+            let mut labels =
+                if water.is_empty() && !self.manual_water && quests::losinoe_fish(row.field(2)) {
+                    Self::infer_lake(user, row)
+                } else {
+                    quests::credit_catch(user, row, water)
+                };
             if let Some(label) = self.poles.record(user, row, water) {
                 labels.push(label);
             }
@@ -312,19 +360,32 @@ impl Recorder {
         }
         dirty
     }
-    pub fn poll(&mut self, user: &mut Value, ctx: &Context) -> bool {
-        if self.community.poll(&self.dir, ctx) {
-            self.command("refresh-shared");
-        }
-        self.repaint.get_or_init(|| ctx.clone());
+    fn receive(&mut self, user: &mut Value) -> bool {
+        let mut dirty = false;
         if let Some(inbox) = &self.inbox {
             for fields in inbox.try_iter() {
+                if fields.first().is_some_and(|tag| tag == "pass") {
+                    if let Some(note) = quests::read_card(user, &fields) {
+                        self.last_pass.clone_from(&note);
+                        self.last = note;
+                        dirty = true;
+                    }
+                    continue;
+                }
                 if !self.manual_water && fields[10] == "auto" {
                     self.water.clone_from(&fields[9]);
                 }
                 self.status = fields
             }
         }
+        dirty
+    }
+    pub fn poll(&mut self, user: &mut Value, ctx: &Context) -> bool {
+        if self.community.poll(&self.dir, ctx) {
+            self.command("refresh-shared");
+        }
+        self.repaint.get_or_init(|| ctx.clone());
+        let dirty = self.receive(user);
         if self.module.as_mut().is_some_and(Module::finished) {
             self.module = None;
             self.error = "Запись прервана. Проверьте русский компонент OCR в Windows.".into();
@@ -332,16 +393,13 @@ impl Recorder {
         if self.check.as_mut().is_some_and(Module::finished) {
             self.check = None
         }
-        self.sync_rows(user)
+        self.sync_rows(user) || dirty
     }
     pub fn finish(&mut self, user: &mut Value) -> bool {
         self.module = None;
-        if let Some(inbox) = self.inbox.take() {
-            for fields in inbox {
-                self.status = fields
-            }
-        }
-        let dirty = self.sync_rows(user);
+        let received = self.receive(user);
+        self.inbox = None;
+        let dirty = self.sync_rows(user) || received;
         self.status.clear();
         dirty
     }
@@ -482,12 +540,12 @@ impl Recorder {
                 if running { self.memory_ui(ui,v); }
                 self.community.show(ui,&self.dir);
                 if self.water.is_empty() {
-                    ui.colored_label(c.muted,"Пока засчитываются только задания без ограничения по водоёму.");
+                    ui.colored_label(c.muted,"Водоём не определён. Для зачёта по месту выберите водоём или откройте карточку задания в РР4.");
                 }
                 if running && !paused && !self.status.is_empty() {
                     ui.horizontal_wrapped(|ui|{
                         let mut auto=self.field(6)=="1";
-                        if ui.checkbox(&mut auto,"Авточтение снасти").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
+                        if ui.checkbox(&mut auto,"Авточтение снасти и пасса").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
                         if !self.field(3).is_empty() {ui.strong(self.field(3));}
                         if !self.field(4).is_empty() {
                             ui.colored_label(c.accent,self.field(4));
@@ -516,7 +574,8 @@ impl Recorder {
                 if self.field(1).contains("не найден"){
                     ui.label("Запустите РР4 или выберите Player.log в настройках записи.");
                 }
-                ui.colored_label(c.muted,"Оставляйте карточку улова на переднем плане на 3–4 секунды. Снимки не сохраняются.");
+                ui.colored_label(c.muted,"Оставляйте карточку улова или открытое задание MMXXVII в РР4 на переднем плане на 3–4 секунды. Снимки не сохраняются.");
+                if !self.last_pass.is_empty(){ui.colored_label(c.accent,&self.last_pass);}
             });
             ui.add_space(4.);
             ui.horizontal_wrapped(|ui|{
@@ -534,6 +593,7 @@ impl Recorder {
                 if !query.is_empty() && !row.0.iter().any(|text|norm(text).contains(&query)){continue}
                 shown+=1;
                 let info=&v.user["newYear2027"]["caught"][row.id()];
+                let by_species=info["bySpecies"]==true;
                 let water=s(&info["water"]).to_owned();
                 let labels=arr(&info["labels"]).iter().map(s).collect::<Vec<_>>().join(", ");
                 let assigned=!water.is_empty();
@@ -550,6 +610,7 @@ impl Recorder {
                         for item in [v.db.name(&water),row.field(5),row.field(7)] {
                             if !item.is_empty(){ui.label(item);}
                         }
+                        if by_species {ui.colored_label(c.muted,"Водоём по виду рыбы");}
                         if !row.field(13).is_empty(){ui.colored_label(c.water,line::label(row.field(13)));}
                         if !labels.is_empty(){ui.colored_label(c.accent,&labels);}
                     });
@@ -589,6 +650,83 @@ impl Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pass_updates_on_receipt_and_shutdown_without_changing_lake() {
+        let mut rec = Recorder {
+            water: "vyunok".into(),
+            ..Default::default()
+        };
+        let (tx, rx) = mpsc::channel();
+        rec.inbox = Some(rx);
+        let mut user = json!({"newYear2027":{"progress":{"extra":{"32":["Елец"]}}}});
+        let msg = "pass\textra\t10\tsteps\t2\t12\tДоросома северная|700|losinoe|Глухая|Червь навозный|34\tСолнечник синежаберный|830|losinoe|Глухая|Червь навозный|36";
+        let send = |text: &str| {
+            tx.send(text.split('\t').map(str::to_owned).collect())
+                .unwrap()
+        };
+        send(msg);
+        assert!(rec.receive(&mut user));
+        assert_eq!(rec.water, "vyunok");
+        let names = json!(["Доросома северная", "Солнечник синежаберный"]);
+        let event = &user["newYear2027"];
+        assert_eq!(event["progress"]["extra"]["10"], names);
+        assert_eq!(event["progress"]["extra"]["2"], names);
+        assert_eq!(event["progress"]["extra"]["32"], json!(["Елец"]));
+        assert_eq!(
+            event["passFish"]["extra"]["10"]["Доросома северная"]["grams"],
+            700
+        );
+        assert_eq!(
+            event["passFish"]["extra"]["10"]["Солнечник синежаберный"]["grams"],
+            830
+        );
+        assert!(event["caught"].is_null());
+        let saved = user.clone();
+        send(msg);
+        send(&msg.replace("700", "215"));
+        send(&msg.replace("losinoe", "vyunok"));
+        send(&msg.replace("\t12\t", "\t14\t"));
+        send(&msg.replace("\textra\t", "\tbase\t"));
+        assert!(!rec.receive(&mut user));
+        assert_eq!(user, saved);
+        send("pass\textra\t27\tgrams\t650\t1000");
+        send("pass\textra\t27\tgrams\t310\t1000");
+        send("pass\tbase\t3\tdone\t1\t1");
+        assert!(rec.finish(&mut user));
+        assert_eq!(user["newYear2027"]["progress"]["extra"]["27"], 650);
+        assert!(arr(&user["newYear2027"]["base"]).contains(&json!(3)));
+    }
+
+    #[test]
+    fn missing_water_only_for_confirmed_lake_species() {
+        let mut user = json!({});
+        let row = |i: &str, name: &str, status: &str| {
+            Row(csv::StringRecord::from(vec![
+                i,
+                "2026-12-23 10:17:22.000",
+                name,
+                "580",
+                status,
+            ]))
+        };
+        let r = row("1", "Солнечник синежаберный", "Распознано");
+        quests::credit_catch(&mut user, &r, "");
+        assert_eq!(Recorder::infer_lake(&mut user, &r), ["Экстра №10"]);
+        assert_eq!(user["newYear2027"]["caught"][r.id()]["water"], "losinoe");
+        let manual = row("2", "Доросома северная", "Распознано");
+        quests::credit_catch(&mut user, &manual, "vyunok");
+        let saved = user.clone();
+        for r in [
+            r,
+            manual,
+            row("3", "Доросома северная", "Проверить"),
+            row("4", "Ёрш", "Распознано"),
+        ] {
+            assert!(Recorder::infer_lake(&mut user, &r).is_empty());
+        }
+        assert_eq!(user, saved);
+    }
+
     #[test]
     fn catches_keep_their_own_water_after_travel() {
         let tmp = tempfile::tempdir().unwrap();

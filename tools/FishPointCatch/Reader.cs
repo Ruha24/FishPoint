@@ -111,6 +111,11 @@ namespace FishPointCatch
             return diff + b.Length - j <= 1;
         }
 
+        internal static string ExactName(string text) {
+            string exact;
+            return fish.TryGetValue(Normal(text),out exact) ? exact : "";
+        }
+
         static string Identify(string text, out bool approximate)
         {
             approximate = false;
@@ -132,6 +137,7 @@ namespace FishPointCatch
         // Match a whole species label with nearby mass. Never pick an arbitrary card from a keepnet.
         internal static Result Parse(List<Row> rows)
         {
+            if(PassCard.Visible(rows)) return null;
             var names = new Dictionary<Row,Tuple<string,bool>>();
             var weights = new Dictionary<Row,int>();
             foreach (var row in rows) {

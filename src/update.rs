@@ -256,6 +256,7 @@ mod tests {
         assert_eq!(fs::read(&app.old)?, b"original");
         assert_eq!(fs::read(&app.exe)?, payload);
         assert!(version("1.10")? > version("1.9.9")?);
+        assert!(version("2.0.0")? > version("1.9.16")?);
         Ok(())
     }
 }

@@ -1038,6 +1038,31 @@ fn new_year_full_catalog_on_real_snapshot() {
 }
 
 #[test]
+fn scanned_pass_fish_with_details_survive_restart() {
+    let (dir, mut app) = fixture();
+    let fields="pass\textra\t10\tsteps\t2\t12\tДоросома северная|700|losinoe|Глухая|Червь навозный|34\tСолнечник синежаберный|830|losinoe|Глухая|Червь навозный|36"
+        .split('\t').map(str::to_owned).collect::<Vec<_>>();
+    assert!(quests::read_card(&mut app.model.user, &fields).is_some());
+    app.model.save().unwrap();
+    app.model.user = data::prepare_user(Profile::new(dir.path()).read().unwrap().unwrap());
+    assert!(!quests::reconcile(&mut app.model.user));
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1450., 1100., 1.25);
+    w.ctx.style_mut(|s| s.animation_time = 0.);
+    w.click(&mut app, "№, рыба или снасть…");
+    w.draw(&mut app, vec![Event::Text("10".into())]);
+    w.click(&mut app, "Поимки из пасса РР4");
+    let labels = w.draw(&mut app, vec![]);
+    for text in [
+        "Виды  2 / 12",
+        "Доросома северная · 700 г · 34 см",
+        "Солнечник синежаберный · 830 г · 36 см",
+    ] {
+        assert!(labels.iter().any(|(s, _)| s.starts_with(text)), "{text}");
+    }
+}
+
+#[test]
 fn new_year_tackle_dropdown_switches_between_bottom_and_pole() {
     let (_dir, mut app) = fixture();
     app.model.db=Db::from_json(json!({
@@ -1097,36 +1122,39 @@ fn new_year_catches_drive_points_and_survive_restart() {
 }
 
 #[test]
-fn pole32_card_confirms_a_rod_and_credits_the_archived_catch() {
+fn pole32_card_shows_progress_without_rod_settings() {
     let (dir, mut app) = fixture();
-    let archive = dir.path().join("Catch");
-    fs::create_dir_all(&archive).unwrap();
-    // Пусть тестовый улов остаётся после выбранной минуты и при смене минуты между кадрами.
-    let caught = chrono::Local::now() + chrono::Duration::minutes(1);
-    let stamp = caught.format("%Y-%m-%d %H:%M:%S%.3f");
-    fs::write(archive.join("FishPoint-Catch_2026-01-02_07-00-00.csv"),
-        format!("Номер;Время;Улов;Вес (г);Статус;Удилище по логу;Код удилища\n1;{stamp};Елец;65;Распознано;Мах №1;tele_100_pole\n")).unwrap();
+    let caught = json!([
+        "Елец",
+        "Ёрш",
+        "Окунь",
+        "Язь",
+        "Голавль",
+        "Уклейка",
+        "Густера",
+        "Линь",
+        "Ротан"
+    ]);
+    app.model.user["newYear2027"] = json!({"progress":{"extra":{"32":caught}}});
     let win = Window::new(1440., 1000., 1.25);
     win.ctx.style_mut(|s| s.animation_time = 0.);
     app.navigate(Action::Tab("quests"));
     win.click(&mut app, "№, рыба или снасть…");
     win.draw(&mut app, vec![Event::Text("32".into())]);
-    win.click(&mut app, "Автозачёт №32 · если леска не распозналась");
-    win.click(&mut app, "Мах №1");
-    assert!(!dir.path().join("pole32.json").exists());
-    win.click(&mut app, "Сохранить и учесть улов");
     let labels = win.draw(&mut app, vec![]);
-    assert!(labels.iter().any(|(t, _)| t == "Виды  1 / 14"));
+    assert!(labels.iter().any(|(t, _)| t == "Виды  9 / 14"));
+    assert!(labels.iter().any(|(t, _)| t == "Актуальные точки"));
+    assert!(
+        !labels
+            .iter()
+            .any(|(t, _)| t.contains("Автозачёт №32") || t.contains("подтверждено удилищ"))
+    );
+    win.click(&mut app, "Отметить виды");
     assert_eq!(
         app.model.user["newYear2027"]["progress"]["extra"]["32"],
-        json!(["Елец"])
+        caught
     );
-    app.model.save().unwrap();
-    assert!(dir.path().join("pole32.json").is_file());
-    assert_eq!(
-        Profile::new(dir.path()).read().unwrap().unwrap()["newYear2027"]["progress"]["extra"]["32"],
-        json!(["Елец"])
-    );
+    assert!(!dir.path().join("pole32.json").exists());
 }
 
 #[test]

@@ -48,11 +48,32 @@ struct Catch<'a> {
     quest: &'a Quest,
     source: String,
     key: String,
+    pass: Value,
 }
 
 impl Catch<'_> {
     fn qualifies(&self, target: &Quest) -> bool {
         let from = self.quest;
+        // В карточке пасса есть вес конкретного экземпляра и оснастка.
+        // Глухая оснастка подтверждает поплавочную ловлю, но не конкретное удилище.
+        if let Some(g) = self.pass["grams"].as_u64() {
+            let water = s(&self.pass["water"]);
+            let float = matches!(
+                s(&self.pass["rig"]),
+                "Глухая" | "Матчевая" | "Болонская" | "Скользящий поплавок"
+            );
+            if !std::ptr::eq(from, target)
+                && !water.is_empty()
+                && target.allows(water)
+                && target.species_goal > 0
+                && target.choices.contains_key(&self.key)
+                && g >= target.min_grams as u64
+                && (!target.small || g <= 100)
+                && (target.any_gear || target.method == "float" && float && target.bait.is_empty())
+            {
+                return true;
+            }
+        }
         // Порог на одну рыбу может гарантировать всю сумму, но не даёт
         // точного веса для частичного пополнения счётчика.
         if std::ptr::eq(from, target)
@@ -96,23 +117,28 @@ fn catches(user: &Value) -> Vec<Catch<'static>> {
     let mut out = Vec::new();
     for book in BOOKS.iter() {
         for q in &book.quests {
-            let mut add = |key| {
+            let mut add = |key, pass| {
                 out.push(Catch {
                     quest: q,
                     source: book.label(q),
                     key,
+                    pass,
                 })
             };
             if q.species_goal > 0 {
                 for name in arr(book.entry(user, q)) {
                     let key = fish_key(s(name));
                     if q.choices.contains_key(&key) {
-                        add(key);
+                        add(
+                            key,
+                            user[FIELD]["passFish"][&book.key][q.number.to_string()][s(name)]
+                                .clone(),
+                        );
                     }
                 }
             } else if q.grams_goal == 0 && q.fish.len() == 1 && book.done(user, q) {
                 // У задания «А или Б» галочка не говорит, что именно поймано.
-                add(fish_key(&q.fish[0]));
+                add(fish_key(&q.fish[0]), Value::Null);
             }
         }
     }
@@ -123,7 +149,7 @@ pub(super) fn apply(user: &mut Value) {
     let catches = catches(user);
     for book in BOOKS.iter() {
         for q in &book.quests {
-            if !q.any_gear || book.filled(user, q) {
+            if (!q.any_gear && q.method != "float") || book.filled(user, q) {
                 continue;
             }
             let id = q.number.to_string();

@@ -279,6 +279,26 @@ class CatchTests
         Check(tail.Scene==start+1,"One travel");
     }
 
+    static void CheckPassCard() {
+        var card=Lines("MMXXVll ЭКСТРА / Задание 10 / Средней сложности / 2 очка",
+            "Поймать на водоёме оз. Лосиное 12 видов рыбы","Состояние","Выполнено 2 из 12 шагов",
+            "Доросома северная","Масса: 700 г Длина: 34 см Водоём: оз. Лосиное Оснастка: Глухая Наживка: Червь навозный",
+            "Солнечник синежаберный","Масса:8З0г Длина: 36 см Водоём: оз. Лосиное Оснастка: Глухая Наживка: Червь навозный");
+        var message=PassCard.Read(card);
+        Check(message=="pass\textra\t10\tsteps\t2\t12\tДоросома северная|700|losinoe|Глухая|Червь навозный|34\tСолнечник синежаберный|830|losinoe|Глухая|Червь навозный|36","Two fish from pass");
+        var cache=new PassCard();
+        var now=DateTime.UtcNow;
+        Check(cache.Confirm(message,now)==null && cache.Confirm(message,now.AddSeconds(1))==message
+            && cache.Confirm(message,now.AddSeconds(2))==null,"Two frames, single event");
+        Check(PassCard.Read(Lines("MMXXVII / Задание 1 / 1 очко","Состояние","Выполнено"))==
+            "pass\tbase\t1\tdone\t1\t1","Normal pass");
+        Check(PassCard.Read(Lines("MMXXVII ЭКСТРА / Задание 27","Состояние","Выполнено 650 г из 1 кг"))==
+            "pass\textra\t27\tgrams\t650\t1000","Cumulative weight");
+        Check(PassCard.Read(Lines("Задание 10","Состояние","Выполнено"))==null,"Missing season");
+        Check(PassCard.Read(Lines("MMXXVII ЭКСТРА / Задание 1","Состояние","Выполнено 3 из 2 шагов"))==null,"Bad progress");
+        Check(Reader.Parse(card)==null && WaterTracker.Detect(card,1000,800,true)=="","Pass is not live catch or water");
+    }
+
     static void CheckLogWater(string log,string signature) {
         const string move="Unloading 5 Unused Serialized files (Serialized files now loaded: 0)\r\n";
         const string warning="BoxCollider does not support negative scale or size.\r\n";
@@ -322,6 +342,21 @@ class CatchTests
         File.WriteAllText(log,"Product name: RussianFishing4\r\n");
         tail.Poll();
         Check(water.Slug=="","No stale water after rotation");
+        string lake=move+string.Concat(Enumerable.Repeat("Renderer '' is registered with more than one LODGroup.\r\n",6))+
+            "BirdDomainManager Awake\r\nBirdDomainManager Awake 2\r\nUnloading 24 Unused Serialized files (Serialized files now loaded: 0)\r\n"+
+            "Unloading 215 unused Assets to reduce memory usage. Loaded Objects now: 44643.\r\n";
+        File.AppendAllText(log,lake+signature+move+signature);
+        hits=tail.Poll();
+        Check(hits.Count==2 && hits[0].Water=="losinoe" && hits[1].Water=="","Losinoe before travel only");
+        File.AppendAllText(log,lake.Replace("LODGroup","other"));
+        tail.Poll();
+        Check(water.Slug=="","No lake from object count alone");
+        File.WriteAllText(log,lake.Replace("44643","44466"));
+        tail.Poll();
+        Check(water.Slug=="losinoe","Restore lake on attach");
+        File.AppendAllText(log,"Shutdown TerminateApp\r\n");
+        tail.Poll();
+        Check(water.Slug=="","No stale lake after exit");
     }
 
     static void CheckLearning(string tmp,string signature) {
@@ -467,6 +502,7 @@ class CatchTests
                 signature=found+"\r\n\r\n";
                 Console.WriteLine("Using an actual RF4 signal");
             }
+            CheckPassCard();
             CheckLogWater(log,signature);
             CheckLearning(tmp,signature);
             CheckCommunity(tmp);

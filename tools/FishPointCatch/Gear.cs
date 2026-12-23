@@ -89,6 +89,7 @@ namespace FishPointCatch
             string item;
             return catalog[kind].TryGetValue(Key(value),out item) ? item : "";
         }
+        internal static string RigName(string value) { return Find("rig",value); }
         internal static string BaitName(string value) {
             value=manufacturer.Replace(Clean(value),"");
             string item=Find("bait",value);

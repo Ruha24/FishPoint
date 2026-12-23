@@ -391,7 +391,7 @@ impl App {
         model.load();
         let mut recorder =
             capture::Recorder::new(model.dir.clone(), model.user["waterLogOnly"] != false);
-        if !read_error && recorder.poles.restore(&mut model.user) {
+        if !read_error && recorder.restore(&mut model.user) {
             model.pending = Some(Instant::now());
         }
         if !cfg!(test) {
@@ -743,7 +743,7 @@ impl App {
                     Screen::Root=>match self.page.tab.as_str(){
                         "journal"=>pages.journal.show(ui,&mut v, &m.dir),
                         "catch"=>self.recorder.show(ui,&mut v),
-                        "quests"=>pages.quests.show(ui,&mut v,&mut self.recorder.poles),
+                        "quests"=>pages.quests.show(ui,&mut v),
                         "cafe"=>cafe::show(ui,&mut v,orders),
                         "builds" if !v.water.is_empty()=>pages.builds.show(ui,&mut v),
                         _ if v.water.is_empty()=>pages.spots.waters(ui,&mut v,&mut pages.builds,self.page.tab=="builds"),

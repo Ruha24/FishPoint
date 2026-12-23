@@ -31,6 +31,8 @@ namespace FishPointCatch
         readonly GearMemory equipment=new GearMemory();
         readonly QuickBait quick=new QuickBait();
         readonly WaterTracker water;
+        readonly PassCard pass=new PassCard();
+        DateTime nextPass;
         DateTime nextWater;
         string signalWater="", signalWaterSource="";
         readonly Timer pointer=new Timer { Interval=22 };
@@ -184,6 +186,7 @@ namespace FishPointCatch
             pause.Text=paused?"Продолжить":"Пауза";
             if(paused) {
                 quick.Reset();
+                pass.Confirm(null,DateTime.UtcNow);
                 if(busy) Complete("Остановлено");
                 gearTicket++;
                 equipment.Clear();
@@ -367,7 +370,9 @@ namespace FishPointCatch
             var known=equipment.Get(rod);
             bool gear=automatic.Checked && tail!=null && rod!=Rod.Unknown && (known==null || !known.Manual);
             bool locate=embedded && water.ReadScreen;
-            if((!gear || now<nextGear) && (!locate || now<nextWater)) return;
+            bool scanPass=embedded && automatic.Checked;
+            if((!gear || now<nextGear) && (!locate || now<nextWater) && (!scanPass || now<nextPass)) return;
+            if(scanPass) nextPass=now.AddMilliseconds(1200);
             // Share the same OCR pass with the tackle reader, including before a rod is selected.
             if(gear) nextGear=now.AddMilliseconds(mouseVisible || quick.Active || now<fastGearUntil ? 230 : 690);
             if(locate) nextWater=now.AddMilliseconds(water.Arriving || water.Pending ? 300 : 1800);
@@ -377,17 +382,34 @@ namespace FishPointCatch
             scanningGear=true;
             try {
                 using(var bmp=grab(RectangleF.Empty)) {
-                    if(bmp==null) { equipment.ForgetFrame(); quick.Reset(); water.Observe("",now); return; }
+                    if(bmp==null) { equipment.ForgetFrame(); quick.Reset(); water.Observe("",now); pass.Confirm(null,now); return; }
                     var seen=DateTime.Now;
                     if(gearReader==null) gearReader=new Reader();
+                    string passMessage=null;
+                    bool passOpen=false;
                     var result=await Task.Run(()=>{
                         var rows=gearReader.ReadRows(bmp);
+                        passOpen=PassCard.Visible(rows);
+                        if(passOpen) {
+                            if(scanPass) passMessage=PassCard.Read(rows,bmp,gearReader);
+                            return Tuple.Create<Gear,BaitFrame,bool,string>(null,null,false,"");
+                        }
                         var place=locate ? WaterTracker.Detect(rows,bmp.Width,bmp.Height,arriving,located) : "";
                         var frame=gear ? new BaitFrame(rows,seen) : null;
                         return Tuple.Create(gear ? GearReader.ReadSetup(rows,rod,seen,bmp,gearReader) : null,frame,
                             gear && frame.VerifyNotice(bmp,gearReader),place);
                     });
                     if(closing || failed || ticket!=gearTicket || busy || paused || rods.Current!=rod) return;
+                    var update=pass.Confirm(passMessage,now);
+                    if(passOpen) {
+                        quick.Reset();
+                        equipment.ForgetFrame();
+                        water.Observe("",now);
+                        if(update!=null && !exitRequested) channel.WriteLine(update);
+                        nextPass=DateTime.UtcNow.AddMilliseconds(scanPass?450:1200);
+                        nextGear=nextWater=nextPass;
+                        return;
+                    }
                     if(locate) {
                         if(water.Observe(result.Item4,now)) {
                             Log("Водоём   ·   "+WaterTracker.Name(water.Slug));
@@ -418,7 +440,7 @@ namespace FishPointCatch
                     quick.Reset();
                     equipment.ForgetFrame();
                     Log("Не удалось прочитать экран. Повтор через 10 секунд.");
-                    nextWater=nextGear=DateTime.UtcNow.AddSeconds(10);
+                    nextPass=nextWater=nextGear=DateTime.UtcNow.AddSeconds(10);
                 }
             } finally { scanningGear=false; }
         }
