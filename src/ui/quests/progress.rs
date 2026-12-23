@@ -46,6 +46,22 @@ impl Book {
             entry.as_u64().unwrap_or_default() as usize
         }
     }
+    // Учитываем счётчик пасса только для показа. Для правил зачёта,
+    // переноса в другие задания и фильтра точек нужны реальные названия.
+    fn visible_count(&self, user: &Value, q: &Quest) -> usize {
+        let n = self.count(user, q);
+        if q.species_goal == 0 {
+            return n;
+        }
+        let pass = user[FIELD]["passCount"][&self.key][q.number.to_string()]
+            .as_u64()
+            .unwrap_or_default() as usize;
+        if pass <= q.species_goal && (pass < q.species_goal || self.done(user, q)) {
+            n.max(pass)
+        } else {
+            n
+        }
+    }
     pub(super) fn filled(&self, user: &Value, q: &Quest) -> bool {
         let goal = q.species_goal.max(q.grams_goal);
         goal > 0 && self.count(user, q) >= goal
@@ -79,7 +95,7 @@ impl Book {
             return Some(format!("Вес не менее {} г", q.grams_goal));
         }
         if q.species_goal > 0 || q.grams_goal > 0 {
-            let n = self.count(user, q);
+            let n = self.visible_count(user, q);
             if n > 0 {
                 return Some(if q.species_goal > 0 {
                     format!("Поймано  {n} / {} видов", q.species_goal)
@@ -113,6 +129,13 @@ impl Book {
         };
         if let Some(i) = items.iter().position(|v| fish_key(s(v)) == key) {
             items.remove(i);
+            if let Some(counts) = user[FIELD]
+                .get_mut("passCount")
+                .and_then(|v| v.get_mut(&self.key))
+                .and_then(Value::as_object_mut)
+            {
+                counts.remove(&q.number.to_string());
+            }
             if let Some(records) = user
                 .get_mut(FIELD)
                 .and_then(|v| v.get_mut("passFish"))
@@ -192,7 +215,7 @@ impl Tracker {
             ui.colored_label(DONE_TEXT, format!("Цель достигнута · не менее {goal} г"));
             return false;
         }
-        let count = book.count(v.user, q);
+        let count = book.visible_count(v.user, q);
         let left = goal.saturating_sub(count);
         let c = colors(ui);
         let mut refresh = false;
@@ -237,6 +260,9 @@ impl Tracker {
                 return;
             }
             let caught = arr(book.entry(v.user, q));
+            if count > caught.len() {
+                ui.colored_label(c.muted, format!("По пассу РР4 · {count}. Известно названий · {}. Прокрути список в игре, чтобы добавить остальные.", caught.len()));
+            }
             let auto = &book.automatic(v.user, q)["species"];
             if !caught.is_empty() {
                 let names = caught

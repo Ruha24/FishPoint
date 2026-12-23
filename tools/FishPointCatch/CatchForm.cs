@@ -371,6 +371,7 @@ namespace FishPointCatch
             bool gear=automatic.Checked && tail!=null && rod!=Rod.Unknown && (known==null || !known.Manual);
             bool locate=embedded && water.ReadScreen;
             bool scanPass=embedded && automatic.Checked;
+            bool recover=scanPass && tail!=null && tail.EarlierPoles>0;
             if((!gear || now<nextGear) && (!locate || now<nextWater) && (!scanPass || now<nextPass)) return;
             if(scanPass) nextPass=now.AddMilliseconds(1200);
             // Share the same OCR pass with the tackle reader, including before a rod is selected.
@@ -392,6 +393,10 @@ namespace FishPointCatch
                         passOpen=PassCard.Visible(rows);
                         if(passOpen) {
                             if(scanPass) passMessage=PassCard.Read(rows,bmp,gearReader);
+                            return Tuple.Create<Gear,BaitFrame,bool,string>(null,null,false,"");
+                        }
+                        if(recover && (passMessage=Keepnet.Read(rows,bmp,gearReader))!=null) {
+                            passOpen=true;
                             return Tuple.Create<Gear,BaitFrame,bool,string>(null,null,false,"");
                         }
                         var place=locate ? WaterTracker.Detect(rows,bmp.Width,bmp.Height,arriving,located) : "";
@@ -475,6 +480,7 @@ namespace FishPointCatch
                 }
                 if(tail==null) { SetStatus("Журнал РР4 не найден"); CheckGear(); return; }
                 bool initial=!tail.Ready;
+                int snapshot=tail.Snapshot;
                 int scene=tail.Scene;
                 Rod before=rods.Current;
                 var hits=tail.Poll();
@@ -492,7 +498,11 @@ namespace FishPointCatch
                 }
                 if(before!=rods.Current) { gearTicket++; equipment.ForgetFrame(); quick.Reset(); nextGear=DateTime.MinValue; }
                 selected.Text=rods.Current==Rod.Unknown ? "Удилище не определено" : "По логу   ·   "+rods.Current.Caption;
-                if(initial) Log("Журнал подключён. Прошлые события пропущены.");
+                if(snapshot!=tail.Snapshot) {
+                    Log("Журнал подключён. Сигналов до подключения · "+tail.Earlier);
+                    if(embedded && !exitRequested)
+                        channel.WriteLine("history\t"+tail.Earlier+"\t"+tail.EarlierPoles);
+                }
                 if(hits.Count==0 && !busy) SetStatus("Жду сигнал поимки",true);
                 lastError="";
                 for(int i=0;i<hits.Count && !failed;i++) {

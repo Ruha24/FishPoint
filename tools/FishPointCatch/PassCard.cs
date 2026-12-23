@@ -82,7 +82,7 @@ namespace FishPointCatch
                 fields.Add(string.Join("|",names[0],grams.ToString(),slug,setup,lure,cm));
                 if(fields.Count>70) return null;
             }
-            if(unit=="steps" && count<goal && fields.Count==6) return null;
+            // Счётчик игры полезен и тогда, когда нужный вид ниже видимой области.
             return string.Join("\t",fields);
         }
 

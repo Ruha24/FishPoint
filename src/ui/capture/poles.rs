@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct PoleLines {
-    dir: PathBuf,
     confirmed: BTreeMap<String, String>,
 }
 
@@ -27,10 +26,7 @@ impl PoleLines {
                     .all(|t| NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").is_ok())
             })
             .unwrap_or_default();
-        Self {
-            dir: dir.to_owned(),
-            confirmed,
-        }
+        Self { confirmed }
     }
 
     pub(super) fn record(&self, user: &mut Value, row: &Row, water: &str) -> Option<String> {
@@ -42,40 +38,6 @@ impl PoleLines {
             return None;
         }
         quests::credit_pole(user, row, water)
-    }
-
-    pub(super) fn restore(&self, user: &mut Value) -> bool {
-        if self.confirmed.is_empty() {
-            return false;
-        }
-        let before = user["newYear2027"].clone();
-        let mut files = fs::read_dir(self.dir.join("Catch"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|f| f.file_type().is_ok_and(|t| t.is_file()))
-            .map(|f| f.path())
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with("FishPoint-Catch_") && n.ends_with(".csv"))
-            })
-            .collect::<Vec<_>>();
-        files.sort();
-        for path in files {
-            let Ok(session) = Session::read(&path) else {
-                continue;
-            };
-            for row in &session.rows {
-                let water = if session.header.get(27) == Some("Код водоёма") {
-                    row.field(27)
-                } else {
-                    ""
-                };
-                self.record(user, row, water);
-            }
-        }
-        user["newYear2027"] != before
     }
 }
 
@@ -134,13 +96,20 @@ mod tests {
         archive(dir.path(), &rows);
         let mut user = json!({"newYear2027":{"progress":{"extra":{"27":60,"32":["Язь"]}},
             "caught":{(rows[1].id()):{"water":"belaya","labels":["Другая отметка"]}}}});
-        let p = PoleLines::new(dir.path());
+        for row in &rows {
+            if user["newYear2027"]["caught"][row.id()].is_null() {
+                user["newYear2027"]["caught"][row.id()] = json!({"water":"","labels":[]});
+            }
+        }
+        let mut p = Recorder::new(dir.path().into(), true);
+        p.sessions();
         assert!(!p.restore(&mut user));
         let settings = dir.path().join("pole32.json");
         let confirmed =
             r#"{"tele_10_pole#1":"2026-01-02 07:10","tele_10_pole#2":"2026-01-02 07:10"}"#;
         fs::write(&settings, confirmed).unwrap();
-        let loaded = PoleLines::new(dir.path());
+        let mut loaded = Recorder::new(dir.path().into(), true);
+        loaded.sessions();
         assert!(loaded.restore(&mut user));
         assert_eq!(fs::read_to_string(settings).unwrap(), confirmed);
         let event = &user["newYear2027"];

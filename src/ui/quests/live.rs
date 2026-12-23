@@ -155,16 +155,35 @@ pub(in crate::ui) fn credit_catch(user: &mut Value, row: &Row, water: &str) -> V
     let id = row.id();
     let prior = &user[FIELD]["caught"][&id];
     let deferred = prior.is_object();
-    if deferred && (water.is_empty() || !s(&prior["water"]).is_empty()) {
+    if deferred && !s(&prior["water"]).is_empty() {
         return vec![];
     }
-    let mut labels = arr(&prior["labels"]).to_vec();
     let key = fish_key(row.field(2));
+    // У золотистого линя оба известных водоёма подходят для №11.
+    // Водоём поимки оставляем пустым. Для других видов справочник неполный.
+    let tench = water.is_empty() && key == "линь золотистый";
+    let labels = arr(&prior["labels"]);
+    // У старых записей №30 уже учтён. Повторно начислять вес, возвращать
+    // вручную снятую отметку №11 или повторять остальные задания нельзя.
+    let repair = deferred && water.is_empty();
+    if repair
+        && (!tench
+            || !labels.iter().any(|v| v == "Экстра №30")
+            || labels.iter().any(|v| v == "Экстра №11"))
+    {
+        return vec![];
+    }
+    let mut labels = labels.to_vec();
     let mut added = Vec::new();
     credit::strip(user);
     for book in BOOKS.iter() {
         for q in &book.quests {
-            if !q.allows(water)
+            let both_lakes_allowed = tench
+                && book.key == "extra"
+                && q.number == 11
+                && q.allows("komarinoe")
+                && q.allows("bear");
+            if !(q.allows(water) || both_lakes_allowed)
                 || deferred && q.waters.is_empty()
                 || grams < q.min_grams
                 || q.small && grams > 100
@@ -204,6 +223,12 @@ pub(in crate::ui) fn credit_catch(user: &mut Value, row: &Row, water: &str) -> V
     }
     credit::apply(user);
     labels.extend(added.iter().map(|name| json!(name)));
+    if repair {
+        if !added.is_empty() {
+            user[FIELD]["caught"][&id]["labels"] = Value::Array(labels);
+        }
+        return added;
+    }
     let mut receipt = json!({"water":water,"labels":labels});
     if user[FIELD]["caught"][&id]["pole32"] == true
         || row.field(6).starts_with("tele_") && grams <= 100 && row.line_at_most(1500)
@@ -321,6 +346,33 @@ mod tests {
             user[FIELD]["progress"]["extra"]["14"],
             json!(["Окунь", "Ёрш"])
         );
+    }
+
+    #[test]
+    fn golden_tench_without_location_counts_only_for_eligible_waters() {
+        let row = catch("32", "Линь золотистый", "431", "feeder_10126_FD370", "");
+        for lake in ["", "komarinoe", "bear", "kuori"] {
+            let mut user = json!({"newYear2027":{"progress":{"extra":{
+                "11":["Угорь","Ёрш-носарь"],"30":["Угорь","Ёрш-носарь"]
+            }}}});
+            let labels = credit_catch(&mut user, &row, lake);
+            assert_eq!(labels.contains(&"Экстра №11".to_owned()), lake != "kuori");
+            assert_eq!(
+                arr(&user[FIELD]["extra"]).contains(&json!(11)),
+                lake != "kuori"
+            );
+            assert_eq!(user[FIELD]["caught"][row.id()]["water"], lake);
+            assert_eq!(arr(&user[FIELD]["progress"]["extra"]["30"]).len(), 3);
+            assert!(labels.contains(&"Экстра №30".to_owned()));
+            let saved = user.clone();
+            assert!(credit_catch(&mut user, &row, lake).is_empty());
+            assert_eq!(user, saved);
+        }
+        for name in ["Линь", "Угорь", "Ёрш-носарь"] {
+            let mut user = json!({});
+            credit_catch(&mut user, &catch("1", name, "431", "feeder_1", ""), "");
+            assert!(user[FIELD]["progress"]["extra"]["11"].is_null());
+        }
     }
 
     #[test]

@@ -137,6 +137,8 @@ pub(super) struct Recorder {
     community: community::Community,
     pub(super) last: String,
     last_pass: String,
+    pub(super) recovery: quests::Recovery,
+    restored: usize,
 }
 impl Recorder {
     pub fn new(dir: PathBuf, log_only: bool) -> Self {
@@ -167,7 +169,9 @@ impl Recorder {
                 thread::spawn(move || {
                     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                         let fields: Vec<_> = line.split('\t').map(str::to_owned).collect();
-                        if fields.len() != 26 && fields.first().is_none_or(|tag| tag != "pass") {
+                        if fields.len() != 26
+                            && !matches!(fields[0].as_str(), "pass" | "history" | "keepnet")
+                        {
                             continue;
                         }
                         if tx.send(fields).is_err() {
@@ -182,6 +186,7 @@ impl Recorder {
                 self.inbox = Some(rx);
                 self.status.clear();
                 self.live = Session::default();
+                self.recovery = Default::default();
                 self.archive = None;
                 self.set_water_mode();
             }
@@ -276,30 +281,38 @@ impl Recorder {
     }
 
     pub(super) fn restore(&mut self, user: &mut Value) -> bool {
-        let mut dirty = self.poles.restore(user);
-        let mut unknown: std::collections::HashSet<_> = user["newYear2027"]["caught"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(_, r)| r["water"] == "")
-            .map(|(id, _)| id.clone())
-            .collect();
-        for file in &self.files {
-            if unknown.is_empty() {
-                break;
-            }
+        let before = user["newYear2027"].clone();
+        self.restored = 0;
+        // Сначала старые сеансы. Отметка о поимке сохраняется даже при
+        // пустом списке заданий, поэтому ручное снятие вида не отменяется.
+        for file in self.files.iter().rev() {
             let Ok(session) = Session::read(&self.dir.join("Catch").join(file)) else {
                 continue;
             };
             for row in &session.rows {
-                let id = row.id();
-                if unknown.remove(&id) {
-                    Self::infer_lake(user, row);
-                    dirty |= user["newYear2027"]["caught"][&id]["water"] == "losinoe";
+                if row.weight().is_none() {
+                    continue;
                 }
+                let water = if session.header.get(27) == Some("Код водоёма") {
+                    row.field(27)
+                } else {
+                    ""
+                };
+                let receipt = &user["newYear2027"]["caught"][row.id()];
+                let new = !receipt.is_object();
+                if new || receipt["water"] == "" && water.is_empty() {
+                    let inferred = water.is_empty() && quests::losinoe_fish(row.field(2));
+                    if inferred {
+                        Self::infer_lake(user, row);
+                    } else {
+                        quests::credit_catch(user, row, water);
+                    }
+                    self.restored += usize::from(new);
+                }
+                self.poles.record(user, row, water);
             }
         }
-        dirty
+        user["newYear2027"] != before
     }
     fn sync_rows(&mut self, user: &mut Value) -> bool {
         let name = self.field(2);
@@ -364,6 +377,9 @@ impl Recorder {
         let mut dirty = false;
         if let Some(inbox) = &self.inbox {
             for fields in inbox.try_iter() {
+                if self.recovery.receive(&fields) {
+                    continue;
+                }
                 if fields.first().is_some_and(|tag| tag == "pass") {
                     if let Some(note) = quests::read_card(user, &fields) {
                         self.last_pass.clone_from(&note);
@@ -472,6 +488,14 @@ impl Recorder {
                     }
                 });
                 if !self.error.is_empty(){ui.colored_label(GOLD,&self.error);}
+                if self.restored>0 {
+                    ui.colored_label(c.accent,format!("Восстановлено поимок из CSV · {}",self.restored));
+                }
+                if self.recovery.earlier>0 {
+                    ui.label(format!("Сигналов в Player.log до подключения · {}   Из них на мах · {}",
+                        self.recovery.earlier,self.recovery.poles));
+                    ui.label("Часть уловов уже может быть учтена. Для сверки открой задание в пассе РР4 на 3–4 секунды.");
+                }
                 ui.horizontal_wrapped(|ui|{
                     ui.strong("Водоём для заданий");
                     let mut auto=!self.manual_water;
@@ -545,7 +569,8 @@ impl Recorder {
                 if running && !paused && !self.status.is_empty() {
                     ui.horizontal_wrapped(|ui|{
                         let mut auto=self.field(6)=="1";
-                        if ui.checkbox(&mut auto,"Авточтение снасти и пасса").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
+                        if ui.checkbox(&mut auto,"Авточтение снасти и пасса")
+                            .on_hover_text("При позднем запуске также читает вид и вес из открытого садка для подтверждения в «Экстра» №32.").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
                         if !self.field(3).is_empty() {ui.strong(self.field(3));}
                         if !self.field(4).is_empty() {
                             ui.colored_label(c.accent,self.field(4));
@@ -650,6 +675,111 @@ impl Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn archive_repairs_rare_tench_without_overwriting_other_progress() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Catch");
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("FishPoint-Catch_2026-12-23_17-46-50.csv");
+        let csv = "Номер;Местное время сигнала;Улов;Вес (г);Статус;Удилище по логу;Код удилища\n32;2026-12-23 18:31:37.390;Линь золотистый;431;Распознано;Фидер FD370 №2;feeder_10126_FD370\n";
+        fs::write(&file, csv).unwrap();
+        let mut rec = Recorder::new(tmp.path().into(), true);
+        rec.sessions();
+        let id = "2026-12-23 18:31:37.390#32";
+        let mut user = json!({"newYear2027":{
+            "extra":[3,6,32],"caught":{(id):{"water":"","labels":["Экстра №30"]}},
+            "progress":{"extra":{"11":["Угорь","Ёрш-носарь"],"30":["Угорь","Ёрш-носарь","Линь золотистый"],"27":175}}
+        }});
+        assert!(rec.restore(&mut user));
+        let event = &user["newYear2027"];
+        assert_eq!(event["extra"], json!([3, 6, 11, 32]));
+        assert_eq!(
+            event["progress"]["extra"]["11"],
+            json!(["Угорь", "Ёрш-носарь", "Линь золотистый"])
+        );
+        assert_eq!(
+            event["progress"]["extra"]["30"],
+            event["progress"]["extra"]["11"]
+        );
+        assert_eq!(event["progress"]["extra"]["27"], 175);
+        assert_eq!(
+            event["caught"][id],
+            json!({"water":"","labels":["Экстра №30","Экстра №11"]})
+        );
+        assert!(!rec.restore(&mut user));
+        user["newYear2027"]["extra"] = json!([3, 6, 32]);
+        user["newYear2027"]["progress"]["extra"]["11"] = json!(["Угорь", "Ёрш-носарь"]);
+        assert!(!rec.restore(&mut user));
+        assert_eq!(fs::read_to_string(file).unwrap(), csv);
+    }
+    #[test]
+    fn late_start_recovers_missing_csv_once_without_replaying_live_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Catch");
+        fs::create_dir(&dir).unwrap();
+        let header = "Номер;Местное время сигнала;Улов;Вес (г);Статус;Удилище по логу;Код удилища;Наживка;Источник;Длина;Дип;Оснастка;Катушка;Леска\n";
+        let rows = "1;2026-12-23 17:10:22.994;Ёрш;47;Распознано;Мах №1;tele_10012_tl16;Мотыль;;;;;;Express Fishing Super Line - 3lb\n2;2026-12-23 17:10:30.994;Густера;80;Проверить;Мах №1;tele_10012_tl16;;;;;;;1 кг\n3;2026-12-23 17:10:45.994;Ротан;74;Распознано;Мах №1;tele_10012_tl16;;;;;;;2 кг\n";
+        for suffix in ["", "_1"] {
+            fs::write(
+                dir.join(format!("FishPoint-Catch_2026-12-23_17-10-00{suffix}.csv")),
+                format!("{header}{rows}"),
+            )
+            .unwrap();
+        }
+        let mut user = json!({});
+        let mut rec = Recorder::new(tmp.path().into(), true);
+        rec.sessions();
+        assert!(rec.restore(&mut user));
+        assert_eq!(rec.restored, 2);
+        assert_eq!(
+            user["newYear2027"]["progress"]["extra"]["32"],
+            json!(["Ёрш"])
+        );
+        let saved = user.clone();
+        assert!(!rec.restore(&mut user));
+        assert_eq!(saved, user);
+        user["newYear2027"]["progress"]["extra"]["32"] = json!([]);
+        assert!(!rec.restore(&mut user));
+        assert!(rec.live.rows.is_empty());
+    }
+
+    #[test]
+    fn late_start_only_pass_confirms_missing_fish_automatically() {
+        let (tx, rx) = mpsc::channel();
+        let mut rec = Recorder {
+            inbox: Some(rx),
+            ..Default::default()
+        };
+        let send = |line: &str| {
+            tx.send(line.split('\t').map(str::to_owned).collect())
+                .unwrap()
+        };
+        let mut user = json!({"newYear2027":{"progress":{"extra":{"32":["Елец"]}}}});
+        let before = user.clone();
+        send("history\t15\t12");
+        send("keepnet\tЁрш|47\tГустера|101");
+        assert!(!rec.receive(&mut user));
+        assert_eq!(user, before);
+        assert_eq!(rec.recovery.poles, 12);
+        send("pass\textra\t32\tsteps\t2\t14");
+        assert!(rec.receive(&mut user));
+        assert_eq!(user["newYear2027"]["passCount"]["extra"]["32"], 2);
+        assert_eq!(
+            user["newYear2027"]["progress"]["extra"]["32"],
+            json!(["Елец"])
+        );
+        let msg = "pass\textra\t32\tsteps\t2\t14\tЁрш|47|komarinoe|Глухая|Мотыль|11";
+        send(msg);
+        assert!(rec.receive(&mut user));
+        assert_eq!(
+            user["newYear2027"]["progress"]["extra"]["32"],
+            json!(["Елец", "Ёрш"])
+        );
+        send(msg);
+        send(&msg.replace("|47|", "|147|"));
+        assert!(!rec.receive(&mut user));
+        assert!(user["newYear2027"]["caught"].is_null());
+    }
     #[test]
     fn pass_updates_on_receipt_and_shutdown_without_changing_lake() {
         let mut rec = Recorder {

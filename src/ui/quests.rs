@@ -9,7 +9,7 @@ mod live;
 pub(super) use live::{credit_catch, credit_pole};
 mod matching;
 mod pass;
-pub(super) use pass::read_card;
+pub(super) use pass::{Recovery, read_card};
 mod progress;
 mod rewards;
 #[cfg(test)]
@@ -491,7 +491,7 @@ impl Quests {
                 }
             });
     }
-    pub fn show(&mut self, ui: &mut Ui, v: &mut View) {
+    pub fn show(&mut self, ui: &mut Ui, v: &mut View, recovery: &Recovery) {
         let wide = ui.available_width() >= 910.;
         if wide {
             self.detail = false
@@ -536,7 +536,7 @@ impl Quests {
                     ui.available_size(),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
-                        self.details(ui, v, book);
+                        self.details(ui, v, book, recovery);
                     },
                 );
             });
@@ -544,12 +544,12 @@ impl Quests {
             if chrome::back_button(ui, "К заданиям").clicked() {
                 self.detail = false
             }
-            self.details(ui, v, book);
+            self.details(ui, v, book, recovery);
         } else {
             self.list(ui, v, book, &list, false)
         }
     }
-    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book) {
+    fn details(&mut self, ui: &mut Ui, v: &mut View, book: &Book, recovery: &Recovery) {
         let q = &book.quests[self.selected - 1];
         let c = colors(ui);
         let id = (self.branch, q.number);
@@ -582,6 +582,7 @@ impl Quests {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width() - 5.);
                 self.summary(ui, v, book, q);
+                recovery.show(ui, v, book, q);
                 if self.tracker.show(ui, v, book, q, &self.matches) {
                     self.cache = None;
                     self.limit = 0;
@@ -613,7 +614,7 @@ impl Quests {
     fn results(&mut self, ui: &mut Ui, v: &mut View, q: &Quest) {
         let id = (self.branch, q.number);
         let text = if q.method == "pole" {
-            "Показаны отчёты с указанием маха или глухой оснастки. Удилище, леску и вес рыбы проверь в посте."
+            "Показаны отчёты о ловле на мах, с глухой оснасткой и с карповой волосяной без указания клипсы и катушки. Проверь удилище, леску и вес рыбы в посте."
         } else if q.method == "shore" {
             "Показаны отчёты о ловле с берега. Проверь место ловли в посте."
         } else if q.gear_filter() {

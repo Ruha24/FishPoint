@@ -280,6 +280,19 @@ class CatchTests
     }
 
     static void CheckPassCard() {
+        var partial=Lines("MMXXVII ЭКСТРА / Задание 32","Состояние","Выполнено 10 из 14 шагов");
+        Check(PassCard.Read(partial)=="pass\textra\t32\tsteps\t10\t14","Progress before scrolling to the catch");
+        var net=new List<Row>{new Row("Садок",10,10,90,20),
+            new Row("Ёрш",30,180,60,16),new Row("28 г",30,158,55,16),
+            new Row("Окунь",260,180,72,16),new Row("101 г",260,205,50,16),
+            new Row("Ёрш",30,390,60,16),new Row("34 г",30,417,55,16)};
+        Check(Keepnet.Read(net)=="keepnet\tЁрш|28","Keepnet small species once, same column");
+        net.RemoveAt(0);
+        Check(Keepnet.Read(net)==null,"Do not import ordinary catch as keepnet");
+        net.Insert(0,new Row("Садок",10,10,90,20));
+        net.RemoveRange(5,2);
+        net.Add(new Row("80 г",30,222,55,16));
+        Check(Keepnet.Read(net)==null,"Ambiguous keepnet weight");
         var card=Lines("MMXXVll ЭКСТРА / Задание 10 / Средней сложности / 2 очка",
             "Поймать на водоёме оз. Лосиное 12 видов рыбы","Состояние","Выполнено 2 из 12 шагов",
             "Доросома северная","Масса: 700 г Длина: 34 см Водоём: оз. Лосиное Оснастка: Глухая Наживка: Червь навозный",
@@ -467,6 +480,7 @@ class CatchTests
         File.WriteAllText(log,first+signature+second.Substring(0,30));
         var tail=new LogTail(log,tracker);
         Check(tail.Poll().Count==0,"History is not a new catch");
+        Check(tail.Earlier==1 && tail.EarlierPoles==0,"Count earlier feeder separately");
         File.AppendAllText(log,second.Substring(30)+SelectItem(3,"spin_10003_S60L",false)+signature+
             spin+signature+first+signature+second);
         var hits=tail.Poll();
@@ -484,8 +498,14 @@ class CatchTests
         Check(tail.Poll().Single().Rod==hits[1].Rod,"Restore rod after pause");
         File.WriteAllText(log,"Product name: RussianFishing4\r\n");
         Check(tail.Poll().Count==0,"Rotation");
+        Check(tail.Earlier==0 && tail.EarlierPoles==0,"Discard old history after rotation");
         File.AppendAllText(log,signature);
         Check(tail.Poll().Single().Rod==Rod.Unknown,"Do not carry rod over to new log");
+        File.AppendAllText(log,SelectItem(4,"tele_10012_tl16")+signature+signature);
+        tail=new LogTail(log,new RodTracker());
+        Check(tail.Poll().Count==0 && tail.Earlier==3 && tail.EarlierPoles==2,"Late connection counts pole signals");
+        File.AppendAllText(log,signature);
+        Check(tail.Poll().Count==1 && tail.Earlier==3,"Only the next catch is live");
     }
 
     [STAThread]

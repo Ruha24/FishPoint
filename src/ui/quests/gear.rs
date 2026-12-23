@@ -75,11 +75,11 @@ impl Choice {
         }
     }
 
-    fn accepts(self, rods: u16, fixed: bool) -> bool {
+    fn accepts(self, rods: u16, possible_pole: bool) -> bool {
         match self {
             Self::All => true,
-            Self::Bottom => fits_method("bottom", rods, fixed),
-            Self::Pole => fits_method("pole", rods, fixed),
+            Self::Bottom => fits_method("bottom", rods, possible_pole),
+            Self::Pole => fits_method("pole", rods, possible_pole),
             Self::Bolo => rods == BOLO,
             Self::Match => rods == MATCH,
             Self::Picker => rods == PICKER,
@@ -229,14 +229,14 @@ fn bait_matches(rule: &str, text: &str) -> bool {
     }
 }
 
-fn fits_method(method: &str, rods: u16, fixed: bool) -> bool {
+fn fits_method(method: &str, rods: u16, possible_pole: bool) -> bool {
     if rods == 0 || rods == ALL {
         return false;
     }
     match method {
-        "pole" => rods == POLE || (fixed && rods == FLOAT),
+        "pole" => rods == POLE || (possible_pole && rods == FLOAT),
         "bolo" => rods == BOLO,
-        "pole_bolo" => matches!(rods, POLE | BOLO) || (fixed && rods == FLOAT),
+        "pole_bolo" => matches!(rods, POLE | BOLO) || (possible_pole && rods == FLOAT),
         "float" => rods & !FLOAT == 0,
         "picker" => rods == PICKER,
         "feeder" => rods == FEEDER,
@@ -366,13 +366,28 @@ impl Choice {
                 return None;
             }
             rods &= words;
-            let fixed = matches!(rig.as_str(), "глухая" | "глухая оснастка")
-                || matches!(photo_rig.as_str(), "глухая" | "глухая оснастка");
+            // Фарм Троф иногда помечает глухой мах как карповую волосяную.
+            // При клипсе или катушке такой отчёт нельзя считать подсказкой для маха.
+            let possible_pole = [rig.as_str(), photo_rig.as_str()]
+                .into_iter()
+                .any(|r| match r {
+                    "глухая" | "глухая оснастка" => true,
+                    "карповая волосяная" => {
+                        field("clip", "clip").is_empty()
+                            && matches!(
+                                norm(field("reel", "reel")).as_str(),
+                                "" | "нет" | "без катушки" | "не ставится"
+                            )
+                    }
+                    _ => false,
+                });
             // Категория искусственной приманки может быть единственным признаком в посте.
             if q.method == "spin" && (!q.bait.is_empty() || !q.rig.is_empty()) {
                 rods &= LURE;
             }
-            if (restricted && !fits_method(&q.method, rods, fixed)) || !self.accepts(rods, fixed) {
+            if (restricted && !fits_method(&q.method, rods, possible_pole))
+                || !self.accepts(rods, possible_pole)
+            {
                 return None;
             }
             if (rods == FLOAT

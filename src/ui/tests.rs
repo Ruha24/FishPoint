@@ -1038,6 +1038,39 @@ fn new_year_full_catalog_on_real_snapshot() {
 }
 
 #[test]
+fn earlier_keepnet_fish_require_confirmation_in_quest_32() {
+    let (_dir, mut app) = fixture();
+    let fields = |s: &str| s.split('\t').map(str::to_owned).collect::<Vec<_>>();
+    app.recorder.recovery.receive(&fields("history\t15\t15"));
+    app.recorder
+        .recovery
+        .receive(&fields("keepnet\tЁрш|47\tОкунь|110"));
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1450., 1100., 1.25);
+    w.ctx.style_mut(|s| s.animation_time = 0.);
+    w.click(&mut app, "№, рыба или снасть…");
+    w.draw(&mut app, vec![Event::Text("32".into())]);
+    let labels = w.draw(&mut app, vec![]);
+    assert!(labels.iter().any(|(s, _)| s.starts_with("Виды  0 / 14")));
+    assert!(!labels.iter().any(|(s, _)| s.starts_with("+ Окунь")));
+    w.click(&mut app, "+ Ёрш · 47 г");
+    let labels = w.draw(&mut app, vec![]);
+    assert!(labels.iter().any(|(s, _)| s.starts_with("Виды  1 / 14")));
+    assert!(!labels.iter().any(|(s, _)| s.starts_with("+ Ёрш")));
+    assert!(app.model.user["newYear2027"]["caught"].is_null());
+    let pass = fields("pass\textra\t32\tsteps\t3\t14");
+    assert!(quests::read_card(&mut app.model.user, &pass).is_some());
+    let labels = w.draw(&mut app, vec![]);
+    assert!(labels.iter().any(|(s, _)| s.starts_with("Виды  3 / 14")));
+    assert!(
+        labels
+            .iter()
+            .any(|(s, _)| s.contains("Известно названий · 1"))
+    );
+    assert!(quests::read_card(&mut app.model.user, &pass).is_none());
+}
+
+#[test]
 fn scanned_pass_fish_with_details_survive_restart() {
     let (dir, mut app) = fixture();
     let fields="pass\textra\t10\tsteps\t2\t12\tДоросома северная|700|losinoe|Глухая|Червь навозный|34\tСолнечник синежаберный|830|losinoe|Глухая|Червь навозный|36"

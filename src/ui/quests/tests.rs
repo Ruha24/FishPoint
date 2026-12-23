@@ -334,6 +334,51 @@ fn pole_reports_exclude_bottom_even_from_alternatives_and_species() {
 }
 
 #[test]
+fn float_carp_hair_is_a_pole_candidate_unless_other_tackle_is_known() {
+    let post = json!({"values":{
+        "method":{"text":"Поплавочная ловля"}, "rig":{"text":"Карповая волосяная"},
+        "depth":{"text":"190 см"}, "bait":{"text":"Тесто медовое"}, "cast":{"text":"130%"}
+    }});
+    for q in BOOKS.iter().flat_map(|b| &b.quests) {
+        if matches!(q.method.as_str(), "pole" | "pole_bolo") {
+            let missing = gear::Choice::All.check(q, &post, &Value::Null).unwrap();
+            assert!(missing.contains(&"тип удилища"));
+        }
+        if gear::Choice::options(q).contains(&gear::Choice::Pole) {
+            let fixed = json!({"values":{"method":"Поплавочная ловля","rig":"Глухая"}});
+            assert_eq!(
+                gear::Choice::Pole.check(q, &post, &Value::Null),
+                gear::Choice::Pole.check(q, &fixed, &Value::Null),
+                "№{} {}",
+                q.number,
+                q.gear
+            );
+        }
+    }
+    let q = &BOOKS[0].quests[38];
+    for (field, value) in [
+        ("method", "Доночная ловля"),
+        ("rig", "Классическая волосяная"),
+        ("rod_type", "Матчевое"),
+        ("rod_type", "Болонское"),
+        ("clip", "8"),
+        ("reel", "Adriatica 5000S"),
+    ] {
+        let mut bad = post.clone();
+        bad["values"][field] = json!(value);
+        assert!(gear::Choice::All.check(q, &bad, &Value::Null).is_none());
+    }
+    let mut photo = post;
+    photo["rod"] = json!({"type":"Матчевое"});
+    assert!(gear::Choice::All.check(q, &photo, &Value::Null).is_none());
+    photo["rod"] = json!({"type":"Маховое", "rig":"Глухая"});
+    assert_eq!(
+        gear::Choice::All.check(q, &photo, &Value::Null),
+        Some(vec![])
+    );
+}
+
+#[test]
 fn trophy_time_lure_and_recent_archive_are_distinct() {
     let ms = chrono::DateTime::parse_from_rfc3339("2026-12-23T12:00:00Z")
         .unwrap()

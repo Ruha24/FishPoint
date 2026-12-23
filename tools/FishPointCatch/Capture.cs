@@ -35,6 +35,9 @@ namespace FishPointCatch
         readonly NetTrace trace = new NetTrace();
         public bool Ready { get { return cursor >= 0; } }
         public int Scene { get; private set; }
+        public int Snapshot { get; private set; }
+        public int Earlier { get; private set; }
+        public int EarlierPoles { get; private set; }
         public LogTail(string file, RodTracker tracker, WaterTracker location=null) {
             FileName=file;
             rods=tracker;
@@ -89,14 +92,20 @@ namespace FishPointCatch
             partial=lines[lines.Length-1];
             for(int i=0;i<lines.Length-1;i++) {
                 string line=lines[i].TrimEnd('\r');
-                // Replay travel on attachment, but never replay catches. Snapshot the
-                // location before any later move in this same batch of log lines.
+                // Старый сигнал подтверждает только событие и выбранную снасть.
+                // Его нельзя отправлять в очередь чтения новой карточки.
                 if(waterLog.Feed(line)) {
                     water.Reset(waterLog.Current);
                     Scene++;
                 }
                 rods.Feed(line);
-                if(hits!=null && trace.Feed(line) && trace.Candidate) hits.Add(new CatchSignal(rods.Current,water));
+                if(trace.Feed(line) && trace.Candidate) {
+                    if(hits!=null) hits.Add(new CatchSignal(rods.Current,water));
+                    else {
+                        Earlier++;
+                        if(rods.Current.Code.StartsWith("tele_",StringComparison.OrdinalIgnoreCase)) EarlierPoles++;
+                    }
+                }
             }
             if(partial.Length>8192) { trace.Reset(); partial=""; }
         }
@@ -116,8 +125,10 @@ namespace FishPointCatch
                     partial="";
                     trace.Reset();
                     rods.ClearSelection();
+                    Earlier=EarlierPoles=0;
                     for(long pos=0;pos<end;pos+=65536)
                         Consume(Read(f,pos,(int)Math.Min(end-pos,65536)),null);
+                    Snapshot++;
                     // A trace that began before attachment must not trigger OCR.
                     if("UsePodsak 00\r".StartsWith(partial,StringComparison.Ordinal)) partial="";
                 } else {
