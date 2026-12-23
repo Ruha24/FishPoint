@@ -4,6 +4,8 @@ use egui::{ComboBox, ScrollArea};
 use serde::Deserialize;
 use std::sync::LazyLock;
 mod credit;
+mod live;
+pub(super) use live::credit_catch;
 mod matching;
 mod progress;
 mod rewards;
@@ -108,6 +110,13 @@ pub(super) fn merge(user: &mut Value, incoming: &Value) {
             book.merge_progress(user, &source, q);
             if book.done(&source, q) && !book.done(user, q) {
                 book.mark(user, q, true)
+            }
+        }
+    }
+    if let Some(caught) = source[FIELD]["caught"].as_object() {
+        for (id, receipt) in caught {
+            if receipt["water"].is_string() && receipt["labels"].is_array() {
+                live::remember(user, id, receipt.clone());
             }
         }
     }

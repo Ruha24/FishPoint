@@ -1,6 +1,6 @@
 [package]
 name = "fishpoint"
-version = "1.9.7"
+version = "1.9.11"
 edition = "2024"
 publish = false
 
@@ -16,6 +16,7 @@ egui = "0.32.3"
 image = { version="0.25", default-features=false, features=["jpeg","png","webp","ico"] }
 rfd = { version="0.15", default-features=false }
 chrono = "0.4"
+csv = "1"
 flate2 = "1"
 httpdate = "1"
 regex = "1"

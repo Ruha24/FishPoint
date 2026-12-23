@@ -3,7 +3,7 @@
 use super::*;
 
 impl Book {
-    fn label(&self, q: &Quest) -> String {
+    pub(super) fn label(&self, q: &Quest) -> String {
         let branch = if self.key == "extra" {
             "Экстра"
         } else {

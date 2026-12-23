@@ -1,0 +1,628 @@
+//! Автоматический журнал. Игровые события читает встроенный модуль Windows.
+//! Изменять профиль и новогодние счётчики может только основной поток FishPoint.
+use super::*;
+use anyhow::ensure;
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::OnceLock,
+};
+
+const READER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/FishPoint-Catch.exe"));
+const CHECK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/FishPoint-Check.exe"));
+
+#[derive(Clone)]
+pub(super) struct Row(pub csv::StringRecord);
+impl Row {
+    pub fn field(&self, n: usize) -> &str {
+        self.0.get(n).unwrap_or("")
+    }
+    pub fn id(&self) -> String {
+        format!("{}#{}", self.field(1), self.field(0))
+    }
+    pub fn weight(&self) -> Option<usize> {
+        if self.field(4) != "Распознано"
+            || self.field(2).trim().is_empty()
+            || self.field(0).parse::<u32>().is_err()
+            || chrono::NaiveDateTime::parse_from_str(self.field(1), "%Y-%m-%d %H:%M:%S%.f").is_err()
+        {
+            return None;
+        }
+        self.field(3)
+            .parse()
+            .ok()
+            .filter(|n| (1..=5_000_000).contains(n))
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    file: String,
+    header: csv::StringRecord,
+    rows: Vec<Row>,
+}
+impl Session {
+    fn read(path: &Path) -> Result<Self> {
+        let mut reader = csv::ReaderBuilder::new().delimiter(b';').from_path(path)?;
+        let header = reader.headers()?.clone();
+        ensure!(
+            header.get(2) == Some("Улов") && header.get(4) == Some("Статус"),
+            "Неизвестный формат CSV"
+        );
+        let rows = reader
+            .records()
+            .map(|r| r.map(Row))
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(Self {
+            file: path.file_name().unwrap().to_string_lossy().into_owned(),
+            header,
+            rows,
+        })
+    }
+}
+
+struct Module {
+    process: Child,
+    _temp: tempfile::TempDir,
+}
+impl Module {
+    fn launch(dir: &Path, diagnostic: bool, log_only: bool) -> Result<Self> {
+        let temp = tempfile::Builder::new().prefix("FishPoint-").tempdir()?;
+        let (name, bytes) = if diagnostic {
+            ("FishPoint-Check.exe", CHECK)
+        } else {
+            ("FishPoint-Catch.exe", READER)
+        };
+        let exe = temp.path().join(name);
+        fs::write(&exe, bytes)?;
+        let process = Command::new(exe)
+            .arg("--embedded")
+            .env("FISHPOINT_WATER_LOG_ONLY", if log_only { "1" } else { "0" })
+            .env("FISHPOINT_SESSIONS", dir.join("Catch"))
+            .env("FISHPOINT_REPORTS", dir.join("Reports"))
+            .stdin(Stdio::piped())
+            .stdout(if diagnostic {
+                Stdio::null()
+            } else {
+                Stdio::piped()
+            })
+            .stderr(Stdio::null())
+            .spawn()?;
+        Ok(Self {
+            process,
+            _temp: temp,
+        })
+    }
+    fn finished(&mut self) -> bool {
+        self.process.try_wait().ok().flatten().is_some()
+    }
+}
+impl Drop for Module {
+    fn drop(&mut self) {
+        drop(self.process.stdin.take());
+        let start = Instant::now();
+        while !self.finished() {
+            if start.elapsed() > Duration::from_secs(4) {
+                let _ = self.process.kill();
+                let _ = self.process.wait();
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Recorder {
+    dir: PathBuf,
+    module: Option<Module>,
+    check: Option<Module>,
+    inbox: Option<mpsc::Receiver<Vec<String>>>,
+    repaint: Arc<OnceLock<Context>>,
+    status: Vec<String>,
+    error: String,
+    live: Session,
+    archive: Option<Session>,
+    files: Vec<String>,
+    water: String,
+    manual_water: bool,
+    log_only: bool,
+    forget_water: String,
+    pub(super) last: String,
+}
+impl Recorder {
+    pub fn new(dir: PathBuf, log_only: bool) -> Self {
+        let mut this = Self {
+            dir,
+            log_only,
+            ..Default::default()
+        };
+        if !cfg!(test) {
+            this.sessions();
+            this.start();
+        }
+        this
+    }
+    fn start(&mut self) {
+        if self.module.is_some() {
+            return;
+        }
+        self.error.clear();
+        match Module::launch(&self.dir, false, self.log_only) {
+            Err(e) => self.error = format!("Не удалось начать запись. {e}"),
+            Ok(mut module) => {
+                let stdout = module.process.stdout.take().unwrap();
+                let (tx, rx) = mpsc::channel();
+                let repaint = self.repaint.clone();
+                thread::spawn(move || {
+                    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                        let fields: Vec<_> = line.split('\t').map(str::to_owned).collect();
+                        if fields.len() != 15 {
+                            continue;
+                        }
+                        if tx.send(fields).is_err() {
+                            break;
+                        }
+                        if let Some(ctx) = repaint.get() {
+                            ctx.request_repaint();
+                        }
+                    }
+                });
+                self.module = Some(module);
+                self.inbox = Some(rx);
+                self.status.clear();
+                self.live = Session::default();
+                self.archive = None;
+                self.set_water_mode();
+            }
+        }
+    }
+    fn field(&self, n: usize) -> &str {
+        self.status.get(n).map(String::as_str).unwrap_or("")
+    }
+    fn lesson_ticket(&self) -> &str {
+        if self.manual_water || self.archive.is_some() || self.field(0) != "running" {
+            return "";
+        }
+        self.field(12)
+    }
+
+    fn memory_ui(&mut self, ui: &mut Ui, v: &View) {
+        if !self.field(14).is_empty() {
+            ui.label(self.field(14));
+        }
+        let slugs = self
+            .field(13)
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        if slugs.is_empty() {
+            return;
+        }
+        ui.collapsing(
+            format!("Запомненные водоёмы · {}", slugs.len()),
+            |ui| {
+                for slug in slugs {
+                    ui.horizontal_wrapped(|ui| {
+                        let name = v.db.name(&slug);
+                        ui.label(if name.is_empty() { &slug } else { name });
+                        if self.forget_water == slug {
+                            if ui.button("Удалить примеры").clicked() {
+                                self.command(&format!("forget:{slug}"));
+                                self.forget_water.clear();
+                            }
+                            if ui.button("Отмена").clicked() {
+                                self.forget_water.clear();
+                            }
+                        } else if ui.button("Забыть").clicked() {
+                            self.forget_water = slug;
+                        }
+                    });
+                }
+            },
+        );
+    }
+    fn set_water_mode(&mut self) {
+        if self.manual_water {
+            self.command(&format!("water:{}", self.water));
+        } else {
+            self.water.clear();
+            self.command("water:auto");
+        }
+    }
+    fn command(&mut self, cmd: &str) {
+        if let Some(pipe) = self.module.as_mut().and_then(|m| m.process.stdin.as_mut())
+            && writeln!(pipe, "{cmd}").is_err()
+        {
+            self.error = "Модуль записи не отвечает".into();
+        }
+    }
+    fn sessions(&mut self) {
+        self.files = fs::read_dir(self.dir.join("Catch"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|f| f.starts_with("FishPoint-Catch_") && f.ends_with(".csv"))
+            .collect();
+        self.files.sort_unstable_by(|a, b| b.cmp(a));
+    }
+    fn sync_rows(&mut self, user: &mut Value) -> bool {
+        let name = self.field(2);
+        if name.is_empty()
+            || !name.starts_with("FishPoint-Catch_")
+            || !name.ends_with(".csv")
+            || Path::new(name).components().count() != 1
+        {
+            return false;
+        }
+        let count = self.field(8).parse::<usize>().unwrap_or_default();
+        if name == self.live.file && self.live.rows.len() >= count {
+            return false;
+        }
+        let path = self.dir.join("Catch").join(name);
+        let Ok(next) = Session::read(&path) else {
+            self.error = "Не удалось прочитать текущий CSV. Повторяю попытку…".into();
+            return false;
+        };
+        self.error.clear();
+        let offset = if next.file == self.live.file {
+            self.live.rows.len()
+        } else {
+            self.sessions();
+            0
+        };
+        self.live = next;
+        let mut dirty = false;
+        for row in self.live.rows.iter().skip(offset) {
+            if row.weight().is_none() {
+                continue;
+            }
+            // The UI can be minimized through several moves. Credit the location
+            // at each individual signal, never the latest one on the screen.
+            let water = if self.live.header.get(27) == Some("Код водоёма") {
+                row.field(27)
+            } else {
+                &self.water
+            };
+            let labels = quests::credit_catch(user, row, water);
+            if !labels.is_empty() {
+                self.last = format!(
+                    "{} · {} г — {}",
+                    row.field(2),
+                    row.field(3),
+                    labels.join(", ")
+                );
+            }
+            dirty = true;
+        }
+        dirty
+    }
+    pub fn poll(&mut self, user: &mut Value, ctx: &Context) -> bool {
+        self.repaint.get_or_init(|| ctx.clone());
+        if let Some(inbox) = &self.inbox {
+            for fields in inbox.try_iter() {
+                if !self.manual_water && fields[10] == "auto" {
+                    self.water.clone_from(&fields[9]);
+                }
+                self.status = fields
+            }
+        }
+        if self.module.as_mut().is_some_and(Module::finished) {
+            self.module = None;
+            self.error = "Запись прервана. Проверьте русский компонент OCR в Windows.".into();
+        }
+        if self.check.as_mut().is_some_and(Module::finished) {
+            self.check = None
+        }
+        self.sync_rows(user)
+    }
+    pub fn finish(&mut self, user: &mut Value) -> bool {
+        self.module = None;
+        if let Some(inbox) = self.inbox.take() {
+            for fields in inbox {
+                self.status = fields
+            }
+        }
+        let dirty = self.sync_rows(user);
+        self.status.clear();
+        dirty
+    }
+
+    fn select_file(&mut self, ui: &mut Ui) {
+        let current = self.archive.as_ref().unwrap_or(&self.live).file.clone();
+        let mut selected = current.clone();
+        let title = |name: &str| {
+            let date = name
+                .trim_start_matches("FishPoint-Catch_")
+                .trim_end_matches(".csv");
+            let stamp = chrono::NaiveDateTime::parse_from_str(
+                date.get(..19).unwrap_or(""),
+                "%Y-%m-%d_%H-%M-%S",
+            )
+            .map(|v| v.format("%d.%m.%Y  %H:%M:%S").to_string())
+            .unwrap_or_default();
+            if name == self.live.file && self.module.is_some() {
+                format!("Текущий   {stamp}")
+            } else {
+                format!("{stamp}{}", date.get(19..).unwrap_or_default())
+            }
+        };
+        egui::ComboBox::from_id_salt("catch-session")
+            .width(242.)
+            .selected_text(if current.is_empty() {
+                "Выбрать сеанс".into()
+            } else {
+                title(&current)
+            })
+            .show_ui(ui, |ui| {
+                for name in &self.files {
+                    ui.selectable_value(&mut selected, name.clone(), title(name));
+                }
+            });
+        if selected != current {
+            if selected == self.live.file {
+                self.archive = None
+            } else {
+                match Session::read(&self.dir.join("Catch").join(&selected)) {
+                    Ok(session) => self.archive = Some(session),
+                    Err(e) => self.error = format!("Не удалось открыть журнал. {e}"),
+                }
+            }
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, v: &mut View) {
+        let c = colors(ui);
+        let running = self.module.is_some();
+        let paused = self.field(0) == "paused";
+        let mut form = false;
+        egui::ScrollArea::vertical().id_salt(("catch",v.page)).show(ui,|ui|{
+            card(ui).show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui|{
+                    ui.heading("Запись улова");
+                    let state=if !running {"Остановлена"} else if self.status.is_empty() {"Запуск…"} else {self.field(1)};
+                    ui.colored_label(if paused || !running || self.field(0)=="error" || state.contains("не найден") {GOLD} else {c.accent},state);
+                    if running {
+                        if ui.button(if paused {"Продолжить"} else {"Пауза"}).clicked(){self.command(if paused {"resume"} else {"pause"})}
+                        if ui.button("Настройки записи").on_hover_text("Выбор Player.log, области экрана и ручной ввод снасти").clicked(){self.command("settings")}
+                        if ui.button("Завершить").clicked(){v.dirty|=self.finish(v.user);}
+                    } else if ui.button("Начать запись").clicked(){self.start()}
+                    if ui.button("Папка CSV").clicked(){
+                        let dir=self.dir.join("Catch");
+                        if fs::create_dir_all(&dir).is_err() || Command::new("explorer.exe").arg(dir).spawn().is_err(){
+                            self.error="Не удалось открыть папку CSV".into();
+                        }
+                    }
+                });
+                if !self.error.is_empty(){ui.colored_label(GOLD,&self.error);}
+                ui.horizontal_wrapped(|ui|{
+                    ui.strong("Водоём для заданий");
+                    let mut auto=!self.manual_water;
+                    if ui.checkbox(&mut auto,"Авто").on_hover_text("Сначала проверить признаки последней загрузки в Player.log").changed() {
+                        self.manual_water=!auto;
+                        self.set_water_mode();
+                    }
+                    let ticket=self.lesson_ticket().to_owned();
+                    let mut selected=None;
+                    egui::ComboBox::from_id_salt(("capture-water",&ticket)).width(190.)
+                        .selected_text(if self.water.is_empty() {"Не указан"} else {v.db.name(&self.water)})
+                        .show_ui(ui,|ui|{
+                            if ui.selectable_label(self.water.is_empty(),"Не указан").clicked() {
+                                selected=Some(String::new());
+                            }
+                            for w in &v.db.waters {
+                                let slug=s(&w["slug"]);
+                                if ui.selectable_label(self.water==slug,s(&w["name"])).clicked() {
+                                    selected=Some(slug.to_owned());
+                                }
+                            }
+                        });
+                    if let Some(slug)=selected {
+                        if !ticket.is_empty() && !slug.is_empty() {
+                            self.command(&format!("learn:{ticket}:{slug}"));
+                        } else {
+                            self.water=slug;
+                            self.manual_water=true;
+                            self.set_water_mode();
+                        }
+                    }
+                    if !self.manual_water {
+                        if ui.checkbox(&mut self.log_only,"Только Player.log")
+                            .on_hover_text("Не искать водоём на экране. Распознавание рыбы и снасти работает отдельно.").changed() {
+                            v.user["waterLogOnly"]=json!(self.log_only);
+                            v.dirty=true;
+                            self.command(if self.log_only {"log-only"} else {"log-and-screen"});
+                        }
+                        if running && !self.water.is_empty() && self.field(10)=="auto" {
+                            ui.colored_label(c.accent,self.field(11)).on_hover_text("При ошибке выберите правильный водоём в списке.");
+                        }
+                    }
+                    if ui.button("Новогодние задания").clicked() {v.action=Action::Tab("quests")}
+                    if !self.water.is_empty() {
+                        let count=self.live.rows.iter().filter(|r|r.weight().is_some() &&
+                            s(&v.user["newYear2027"]["caught"][r.id()]["water"]).is_empty()).count();
+                        if count>0 && ui.button(format!("Применить к {count} без водоёма"))
+                            .on_hover_text("Указать выбранный водоём всем распознанным поимкам текущего сеанса без места ловли").clicked(){
+                            for row in &self.live.rows {quests::credit_catch(v.user,row,&self.water);}
+                            v.dirty=true;
+                            v.action=Action::Toast(format!("Проверено поимок за сеанс — {count}"));
+                        }
+                    }
+                });
+                if self.manual_water {
+                    ui.colored_label(GOLD,"Место закреплено вручную. Включите «Авто» для обучения и определения при переезде.");
+                } else if running && !paused {
+                    if self.archive.is_some() {
+                        ui.colored_label(c.muted,"В архиве обучение отключено. Вернитесь в текущий сеанс, чтобы запомнить водоём.");
+                    } else if !self.lesson_ticket().is_empty() {
+                        ui.colored_label(c.muted,"Обучение доступно. Выберите текущий водоём в списке, и FishPoint запомнит его по журналу.");
+                    } else {
+                        ui.colored_label(GOLD,"Жду загрузку водоёма в Player.log. Пока выбор вручную не обучает FishPoint.");
+                    }
+                }
+                if running { self.memory_ui(ui,v); }
+                if self.water.is_empty() {
+                    ui.colored_label(c.muted,"Пока засчитываются только задания без ограничения по водоёму.");
+                }
+                if running && !paused && !self.status.is_empty() {
+                    ui.horizontal_wrapped(|ui|{
+                        let mut auto=self.field(6)=="1";
+                        if ui.checkbox(&mut auto,"Авточтение снасти").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
+                        if !self.field(3).is_empty() {ui.strong(self.field(3));}
+                        if !self.field(4).is_empty() {
+                            ui.colored_label(c.accent,self.field(4));
+                            ui.colored_label(c.muted,format!("{}   {}",self.field(5),self.field(7)));
+                        }
+                    });
+                }
+                if self.field(1).contains("не найден"){
+                    ui.label("Запустите РР4 или выберите Player.log в настройках записи.");
+                }
+                ui.colored_label(c.muted,"Оставляйте карточку улова на переднем плане на 3–4 секунды. Снимки не сохраняются.");
+            });
+            ui.add_space(4.);
+            ui.horizontal_wrapped(|ui|{
+                self.select_file(ui);
+                let session=self.archive.as_ref().unwrap_or(&self.live);
+                let weights=session.rows.iter().filter_map(Row::weight).collect::<Vec<_>>();
+                ui.strong(format!("Распознано   {} из {}",weights.len(),session.rows.len()));
+                ui.label(format!("Общий вес   {} г",weights.iter().sum::<usize>()));
+                if let Some(max)=weights.iter().max(){ui.label(format!("Крупнейшая   {max} г"));}
+            });
+            let session=self.archive.as_ref().unwrap_or(&self.live);
+            let query=norm(s(&v.user["filters"]["q"]).trim());
+            let mut shown=0;
+            for row in session.rows.iter().rev(){
+                if !query.is_empty() && !row.0.iter().any(|text|norm(text).contains(&query)){continue}
+                shown+=1;
+                let info=&v.user["newYear2027"]["caught"][row.id()];
+                let water=s(&info["water"]).to_owned();
+                let labels=arr(&info["labels"]).iter().map(s).collect::<Vec<_>>().join(", ");
+                let assigned=!water.is_empty();
+                let trusted=row.weight().is_some();
+                let when=row.field(1).get(11..19).unwrap_or("");
+                let mass=if row.field(3).is_empty(){String::new()}else{format!("{} г",row.field(3))};
+                card(ui).show(ui,|ui|{
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui|{
+                        ui.colored_label(c.muted,when);
+                        ui.label(RichText::new(row.field(2)).font(bold(ui,18.)));
+                        ui.colored_label(if trusted {c.accent}else{GOLD},&mass);
+                        if !trusted {ui.colored_label(GOLD,row.field(4));}
+                        for item in [v.db.name(&water),row.field(5),row.field(7)] {
+                            if !item.is_empty(){ui.label(item);}
+                        }
+                        if !labels.is_empty(){ui.colored_label(c.accent,&labels);}
+                    });
+                    ui.push_id(row.id(),|ui|{
+                        ui.collapsing("Подробности поимки",|ui|{
+                            for (label,value) in session.header.iter().zip(row.0.iter()).filter(|(_,v)| !v.is_empty()){
+                                ui.horizontal_wrapped(|ui|{ui.colored_label(c.muted,label);ui.label(value);});
+                            }
+                            if trusted && !assigned && !self.water.is_empty() &&
+                                ui.button(format!("Учесть на водоёме «{}»",v.db.name(&self.water))).clicked(){
+                                let added=quests::credit_catch(v.user,row,&self.water);
+                                v.dirty=true;
+                                v.action=Action::Toast(if added.is_empty(){"Новых совпадений нет".into()}else{added.join(", ")});
+                            }
+                        });
+                    });
+                });
+            }
+            if shown==0 {
+                ui.add_space(14.);
+                ui.colored_label(c.muted,if session.rows.is_empty(){"В этом сеансе пока нет поимок."}else{"По запросу ничего не найдено."});
+                ui.add_space(14.);
+            }
+            ui.separator();
+            if ui.add_enabled(self.check.is_none(),egui::Button::new("Диагностика журнала")).clicked(){form=true;}
+            ui.colored_label(c.muted,"Зачёт ведётся в FishPoint. Если данных о снасти или трофее недостаточно, отметьте выполнение вручную.");
+        });
+        if form {
+            match Module::launch(&self.dir, true, false) {
+                Ok(m) => self.check = Some(m),
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn catches_keep_their_own_water_after_travel() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut rec = Recorder::new(tmp.path().to_path_buf(), false);
+        let dir = tmp.path().join("Catch");
+        fs::create_dir_all(&dir).unwrap();
+        let name = "FishPoint-Catch_2026-12-23_06-30-20.csv";
+        let mut csv = csv::WriterBuilder::new()
+            .delimiter(b';')
+            .from_path(dir.join(name))
+            .unwrap();
+        let mut header = vec![""; 28];
+        header[2] = "Улов";
+        header[4] = "Статус";
+        header[27] = "Код водоёма";
+        csv.write_record(header).unwrap();
+        for (n, place) in [("1", "vyunok"), ("2", "belaya"), ("3", "")] {
+            let mut row = vec![""; 28];
+            row[..5].copy_from_slice(&[
+                n,
+                "2026-12-23 06:30:22.994",
+                "Окунь",
+                "1599",
+                "Распознано",
+            ]);
+            row[27] = place;
+            csv.write_record(row).unwrap();
+        }
+        csv.flush().unwrap();
+        let mut user = json!({});
+        let (tx, rx) = mpsc::channel();
+        rec.inbox = Some(rx);
+        let mut fields = vec![String::new(); 15];
+        fields[2] = name.into();
+        fields[8] = "3".into();
+        fields[9] = "kuori".into();
+        fields[10] = "auto".into();
+        tx.send(fields.clone()).unwrap();
+        let ctx = Context::default();
+        assert!(rec.poll(&mut user, &ctx));
+        assert_eq!(rec.water, "kuori");
+        let caught = &user["newYear2027"]["caught"];
+        assert_eq!(caught[rec.live.rows[0].id()]["water"], "vyunok");
+        assert_eq!(caught[rec.live.rows[1].id()]["water"], "belaya");
+        assert_eq!(caught[rec.live.rows[2].id()]["water"], "");
+        assert!(arr(&user["newYear2027"]["base"]).contains(&json!(15)));
+        rec.manual_water = true;
+        fields[9] = "donets".into();
+        tx.send(fields).unwrap();
+        assert!(!rec.poll(&mut user, &ctx));
+        assert_eq!(rec.water, "kuori");
+    }
+
+    #[test]
+    fn new_csv_rows_reach_quests_only_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut rec = Recorder::new(tmp.path().to_path_buf(), true);
+        let mut user = json!({});
+        let dir = tmp.path().join("Catch");
+        fs::create_dir_all(&dir).unwrap();
+        let name = "FishPoint-Catch_2026-12-23_06-30-20.csv";
+        fs::write(dir.join(name), "\u{feff}Номер;Местное время сигнала;Улов;Вес (г);Статус;Удилище по логу;Код удилища\r\n1;2026-12-23 06:30:22.994;Окунь;1599;Распознано;Спиннинг;spin_10003_S60L\r\n").unwrap();
+        rec.water = "belaya".into();
+        rec.status = vec![String::new(); 9];
+        rec.status[2] = name.into();
+        rec.status[8] = "1".into();
+        assert!(rec.sync_rows(&mut user));
+        assert!(arr(&user["newYear2027"]["base"]).contains(&json!(15)));
+        assert!(!rec.sync_rows(&mut user));
+    }
+}

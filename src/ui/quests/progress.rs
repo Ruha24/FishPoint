@@ -90,7 +90,7 @@ impl Book {
         }
         None
     }
-    fn set_entry(&self, user: &mut Value, q: &Quest, entry: Value) {
+    pub(super) fn set_entry(&self, user: &mut Value, q: &Quest, entry: Value) {
         let was_full = self.filled(user, q);
         let mut node = &mut *user;
         for key in [FIELD, "progress", &self.key] {

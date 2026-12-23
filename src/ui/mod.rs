@@ -2,6 +2,7 @@ mod appearance;
 use appearance::{bold, colors, gradient};
 mod builds;
 mod cafe;
+mod capture;
 mod data;
 mod gallery;
 mod images;
@@ -229,6 +230,7 @@ struct Model {
 }
 
 pub(super) struct App {
+    recorder: capture::Recorder,
     images: Images,
     model: Model,
     page: Page,
@@ -391,6 +393,7 @@ impl App {
             model.clock();
         }
         Ok(Self {
+            recorder: capture::Recorder::new(model.dir.clone(), model.user["waterLogOnly"] != false),
             model,
             images,
             page,
@@ -489,7 +492,9 @@ impl App {
                 next.screen = Screen::Fish(f, Some(si));
             }
             Action::Tab(t) => {
-                if (t == "journal") != (self.page.tab == "journal") {
+                if matches!(t, "journal" | "catch")
+                    || matches!(self.page.tab.as_str(), "journal" | "catch")
+                {
                     self.model.user["filters"]["q"] = json!("");
                 }
                 next.tab = t.into();
@@ -628,6 +633,14 @@ impl App {
 
     fn draw(&mut self, ctx: &Context) {
         ctx.request_repaint_after(Duration::from_secs(1));
+        if self.recorder.poll(&mut self.model.user, ctx) {
+            self.model.revision += 1;
+            self.model.pending = Some(Instant::now());
+            if !self.recorder.last.is_empty() {
+                let message = std::mem::take(&mut self.recorder.last);
+                self.notify(message);
+            }
+        }
         self.images.begin(ctx);
         let before = self.model.user["filters"].clone();
         if self
@@ -700,7 +713,7 @@ impl App {
             }
             egui::Frame::new().inner_margin(egui::Margin::symmetric(margin,margin.min(12))).show(ui,|ui|{
             if m.read_error{ui.colored_label(GOLD,"Не удалось прочитать user.json. Чтобы сохранить исходные данные, запись отключена.");}
-            if v.db.waters.is_empty() && !matches!(self.page.tab.as_str(),"journal"|"cafe"|"quests"){
+            if v.db.waters.is_empty() && !matches!(self.page.tab.as_str(),"journal"|"cafe"|"quests"|"catch"){
                 ui.vertical_centered(|ui|{
                     ui.add_space(ui.available_height()*0.32);
                     ui.heading("FishPoint");
@@ -717,6 +730,7 @@ impl App {
                 match &mut self.page.screen{
                     Screen::Root=>match self.page.tab.as_str(){
                         "journal"=>pages.journal.show(ui,&mut v, &m.dir),
+                        "catch"=>self.recorder.show(ui,&mut v),
                         "quests"=>pages.quests.show(ui,&mut v),
                         "cafe"=>cafe::show(ui,&mut v,orders),
                         "builds" if !v.water.is_empty()=>pages.builds.show(ui,&mut v),
@@ -750,6 +764,9 @@ impl App {
             self.navigate(action);
         }
         if dirty || before != self.model.user["filters"] {
+            if dirty && self.page.tab == "catch" {
+                self.model.revision += 1;
+            }
             self.model.pending = Some(Instant::now());
             ctx.request_repaint_after(Duration::from_millis(330));
         }
@@ -785,7 +802,7 @@ impl eframe::App for App {
         self.draw(ctx);
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        if self.model.pending.is_some() {
+        if self.recorder.finish(&mut self.model.user) || self.model.pending.is_some() {
             let _ = self.model.save();
         }
     }

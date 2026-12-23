@@ -1,0 +1,510 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+using FishPointCatch;
+
+class CatchTests
+{
+    static void Check(bool success,string msg) {
+        if(!success) throw new Exception(msg);
+    }
+    static string Block() {
+        string b="UsePodsak 00\r\nUnityEngine.DebugLogHandler:Log\r\nUnityEngine.Logger:Log\r\nUnityEngine.Debug:Log\r\nRF4.Client.FishingScene.Test:Check()\r\n" +
+            "RF4.Client.FishingScene.Fisher:Test()\r\nTest:Step()\r\nRF4.Client.Test:";
+        return b.PadRight(656,'x') + "\r\n\r\n";
+    }
+    static Bitmap Synthetic(string fish,string weight)
+    {
+        var bmp=new Bitmap(920,420);
+        using (var g=Graphics.FromImage(bmp))
+        using (var name=new Font("Segoe UI",25,FontStyle.Bold))
+        using (var mass=new Font("Segoe UI",16,FontStyle.Bold)) {
+            g.Clear(Color.FromArgb(30,40,44));
+            g.DrawString(fish,name,Brushes.White,265,80);
+            g.DrawString(weight,mass,Brushes.White,268,138);
+        }
+        return bmp;
+    }
+    static object Field(CatchForm f,string key) {
+        return typeof(CatchForm).GetField(key,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(f);
+    }
+
+    static List<Row> Lines(params string[] labels) {
+        return labels.Select((s,i)=>new Row(s,20,20+i*36,220,26)).ToList();
+    }
+
+    static Bitmap EquipmentCard() {
+        var image=new Bitmap(950,520);
+        using(var g=Graphics.FromImage(image))
+        using(var font=new Font("Segoe UI",18,FontStyle.Bold)) {
+            g.Clear(Color.FromArgb(30,40,44));
+            int y=24;
+            foreach(var text in new[]{"Kama Fantazia FD370","Оснастка","Простая донная","Разобрать",
+                "Zenith Etalon Mugga S1","Nature Червь навозный","Тип: Черви","Кол-во: 1 шт"}) {
+                g.DrawString(text,font,Brushes.White,60,y);
+                y+=54;
+            }
+        }
+        return image;
+    }
+
+    static void CheckGear(string tmp,Reader reader) {
+        var feeder=new Rod("Фидер FD370 №1","feeder_10126_FD370");
+        var other=new Rod("Фидер FD370 №2","feeder_10126_FD370");
+        var spin=new Rod("Спиннинг S60L №1","spin_10003_S60L");
+        var now=DateTime.Now;
+        var rows=Lines("Kama Fantazia FD370","Оснастка","Простая донная","Изменить...",
+            "Nature Мотыль О","Тип: Личинка","Nature Опарыш О","Тип: Личинка","Mad Mayers Клубника О",
+            "Zenith Etalon Mugga S1","Express Fishing Lacerti NG 4000","Solid Materials HiPower Braid 30LB MC 300m",
+            "Флюорокарбон 7,4 кг О");
+        var kit=GearReader.Read(rows,feeder,now);
+        Check(kit!=null && kit.Bait=="Мотыль + Опарыш" && kit.Dip=="Клубника" &&
+            kit.Rig=="Простая донная" && kit.Hook!="" && kit.Reel!="" && kit.Line!="" && kit.Leader!="","Bait, dip and equipment");
+        Check(GearReader.Read(rows,spin,now)==null && GearReader.Read(rows,Rod.Unknown,now)==null,"Model mismatch");
+        Check(GearReader.Read(Lines("Опарыш","Червь","Каша овсяная"),feeder,now)==null,"No bait from inventory");
+        var lure=GearReader.Read(Lines("Express Fishing Corona S60L","Оснастка","Разобрать",
+            "Искусственная приманка","YIin-Uistin 0rig Popper 4-F006 О","Тип: Топвотер"),spin,now);
+        Check(lure!=null && lure.Bait=="Orig Popper 4-F006","Spinning lure");
+        var color=GearReader.Read(Lines("Sputnik Alfa Caster CF70UL Red","Оснастка","Разобрать",
+            "Искусственная приманка","YIin-Uistin 0rig Popper 4-F006 О"),new Rod("test","cast_001_CF70UL"),now);
+        Check(color!=null && color.Bait==lure.Bait,"Color suffix");
+        var memory=new GearMemory();
+        Check(!memory.Observe(feeder,kit) && memory.Get(feeder)==null,"Require two frames");
+        Check(memory.Observe(feeder,kit) && memory.Get(other)==null,"Separate identical rods");
+        memory.Observe(spin,lure); memory.Observe(spin,lure);
+        Check(memory.Get(feeder).Bait==kit.Bait && memory.Get(spin).Bait==lure.Bait,"Switch back");
+        var changed=new Gear {Seen=now,Bait="Муха"};
+        memory.Observe(feeder,changed);
+        Check(memory.Get(feeder)==null,"Do not reuse bait during change");
+        memory.Observe(feeder,new Gear {Seen=now,Bait="Муха",Hook="S1"});
+        Check(memory.Get(feeder).Bait=="Муха" && memory.Get(feeder).Hook=="","Unstable secondary field");
+        var manual=new Gear {Manual=true,Seen=now,Bait="=Тест; \"ручной\""};
+        memory.Set(feeder,manual); memory.Observe(feeder,kit); memory.Observe(feeder,kit);
+        Check(memory.Get(feeder)==manual,"Manual override");
+        memory.ClearAutomatic();
+        Check(memory.Get(feeder)==manual && memory.Get(spin)==null,"Clear automatic only");
+        memory.Clear();
+        Check(memory.Get(feeder)==null,"No stale choice after reset");
+        var card=Reader.Parse(Lines("Окунь","489 г","Длина: 28,5 см","Наживка: Мотыль"));
+        Check(card!=null && card.Bait=="Мотыль" && card.LengthCm=="28,5","Catch details");
+        var votes=new Votes();
+        votes.Add(card);
+        Check(votes.Confirmed(x=>x.Bait)=="","One reading insufficient");
+        votes.Add(card);
+        string csvPath;
+        using(var journal=new Journal(tmp)) {
+            csvPath=journal.PathName;
+            journal.Save(1,now,votes,votes.Status,feeder,kit,"vyunok","Экран РР4 (OCR)");
+            journal.Save(2,now.AddSeconds(12),votes,votes.Status,other,manual);
+            journal.Save(3,now.AddSeconds(15),new Votes(),"Не распознано",Rod.Unknown,null);
+        }
+        {
+            var csv=File.ReadAllLines(csvPath);
+            Check(csv[0].Split(';').Length==28 && csv[1].Contains(";Мотыль;Карточка улова (OCR);28,5;Клубника;") &&
+                csv[1].EndsWith(";Вьюнок;Экран РР4 (OCR);vyunok"),"CSV details");
+            Check(csv[2].Contains("\"'=Тест; \"\"ручной\"\"\";Вручную") && csv[2].Contains(";12;2;12;") && csv[2].EndsWith(";12;;;"),"CSV escapes");
+            Check(csv[3].Contains(";;Не определено;;") && csv[3].Split(';').Length==28,"CSV unknown");
+        }
+        using(var image=EquipmentCard()) {
+            var words=reader.ReadRows(image);
+            Console.WriteLine("Rig OCR: "+string.Join(" | ",words.Select(r=>r.Text)));
+            var found=GearReader.Read(words,feeder,now);
+            Check(found!=null && found.Bait=="Червь навозный","OCR of a setup screen");
+        }
+    }
+
+    static void CheckQuickBait(Reader reader,string tmp)
+    {
+        var t=DateTime.Now;
+        var rod=new Rod("Фидер FD370 №1","feeder_10126_FD370");
+        var second=new Rod("Фидер FD370 №2","feeder_10126_FD370");
+        var mem=new GearMemory();
+        var state=new QuickBait();
+        var rig=new Gear {Bait="Червь",Dip="Клубника",Reel="Test",Seen=t.AddSeconds(-120)};
+        mem.Set(rod,rig);
+        var blank=new List<Row>();
+        var rows=Lines("Выбор наживки","Червь","Мотыль","Кузнечик");
+        var frame=new BaitFrame(rows,t);
+        Check(frame.Menu && frame.Hit(new Point(42,95))=="Мотыль" && frame.Hit(new Point(750,95))==null,"Menu hit");
+        state.Feed(frame,rod,mem);
+        state.Feed(new BaitFrame(blank,t.AddMilliseconds(200)),rod,mem);
+        Check(mem.Get(rod)==rig,"Opening and canceling menu does not change bait");
+        state.Click(new Point(42,95),t.AddMilliseconds(100));
+        state.Feed(frame,rod,mem);
+        Check(!state.Feed(new BaitFrame(blank,t.AddMilliseconds(200)),rod,mem),"Wait for menu closure");
+        Check(state.Feed(new BaitFrame(blank,t.AddMilliseconds(480)),rod,mem),"Quick menu selected");
+        var chosen=mem.Get(rod);
+        Check(chosen.Bait=="Мотыль" && chosen.Reel==rig.Reel && chosen.Dip=="" &&
+            chosen.Seen==rig.Seen && chosen.BaitSource==QuickBait.MenuSource && rig.Bait=="Червь" && mem.Get(second)==null,
+            "Bait update preserves equipment, old snapshot and separate rods");
+        var notice=Lines("Приманка: Orig Popper 4-F006");
+        Check(!state.Feed(new BaitFrame(notice,t.AddSeconds(1)),second,mem),"One caption insufficient");
+        Check(state.Feed(new BaitFrame(notice,t.AddSeconds(1.3)),second,mem) &&
+            mem.Get(second).Bait=="Orig Popper 4-F006","No rig previously seen");
+        Check(!state.Feed(new BaitFrame(Lines("Магазин","Наживка: Опарыш"),t.AddSeconds(2)),rod,mem),"Ignore shop");
+        Check(new BaitFrame(Lines("Наживка: Опарыш","Наживка: Червь"),t).Notice==null,"Ignore competing names");
+        Check(new BaitFrame(Lines("Наживка изменена на Мотыль"),t).Notice=="Мотыль","Change message");
+        state.Feed(new BaitFrame(rows,t.AddSeconds(3)),rod,mem);
+        state.Click(new Point(42,60),t.AddSeconds(3.1));
+        state.Feed(new BaitFrame(rows,t.AddSeconds(3.8)),rod,mem);
+        state.Feed(new BaitFrame(blank,t.AddSeconds(4)),rod,mem);
+        state.Feed(new BaitFrame(blank,t.AddSeconds(4.3)),rod,mem);
+        Check(mem.Get(rod)==chosen,"Click with no immediate closure ignored");
+        string path;
+        using(var file=new Journal(tmp)) {
+            path=file.PathName;
+            var votes=new Votes();
+            votes.Add(new Result{Name="Язь",Grams=246});
+            votes.Add(new Result{Name="Язь",Grams=246});
+            file.Save(1,t.AddSeconds(5.1),votes,votes.Status,rod,chosen);
+            file.Save(2,t.AddSeconds(6.3),votes,votes.Status,second,mem.Get(second));
+        }
+        var csv=File.ReadAllLines(path);
+        Check(csv[1].Contains(";Мотыль;Быстрое меню (по щелчку);") && csv[1].EndsWith(";5;;;") &&
+            csv[1].Contains(";125;2;") && csv[2].Split(';')[18]=="" && csv[2].Contains(";Orig Popper 4-F006;Подпись в игре (OCR);"),
+            "Independent bait source and age");
+        using(var screen=new Bitmap(920,500))
+        using(var g=Graphics.FromImage(screen))
+        using(var font=new Font("Segoe UI",22,FontStyle.Bold)) {
+            g.Clear(Color.FromArgb(30,40,44));
+            g.DrawString("Выбор наживки",font,Brushes.White,60,35);
+            g.DrawString("Червь",font,Brushes.White,60,220);
+            g.DrawString("Мотыль",font,Brushes.White,345,220);
+            g.DrawString("Опарыш",font,Brushes.White,630,220);
+            var recognized=reader.ReadRows(screen);
+            Console.WriteLine("Menu OCR: "+string.Join(" | ",recognized.Select(r=>r.Text)));
+            Check(new BaitFrame(recognized,t).Hit(new Point(409,155))=="Мотыль","OCR tile coordinates");
+            g.Clear(Color.FromArgb(30,40,44));
+            g.DrawString("Наживка: Опарыш",font,Brushes.White,60,220);
+            var toast=new BaitFrame(reader.ReadRows(screen),t.AddSeconds(6));
+            Check(toast.Notice=="Опарыш" && toast.VerifyNotice(screen,reader),"Short notification re-read");
+            Check(state.Feed(toast,rod,mem,true) && mem.Get(rod).Bait=="Опарыш","Short notification stored");
+        }
+    }
+
+    static void CheckWater(Reader reader,string tmp) {
+        var tracker=new WaterTracker();
+        tracker.Reset();
+        var t=DateTime.UtcNow;
+        Check(tracker.Slug=="" && tracker.Auto,"Unknown at startup");
+        foreach(string slug in "strafnoi_prud vyunok komarinoe losinoe belaya old_burg kuori bear volkhov donets sura ladoga amber archipelago ahtuba copper tunguska yama norway".Split(' ')) {
+            string name=WaterTracker.Name(slug);
+            Check(WaterTracker.Detect(Lines("Загрузка...",name),1920,1080,true)==slug,"Catalogue "+slug);
+        }
+        Check(WaterTracker.Detect(Lines("Чат","Река Вьюнок"),1920,1080,true)=="","Chat");
+        Check(WaterTracker.Detect(Lines("оз. Куори","р. Яма"),1920,1080,true)=="","Ambiguous");
+        Check(WaterTracker.Detect(Lines("Переехать","Ладожское озеро"),1920,1080,false)=="","Preview");
+        Check(WaterTracker.Detect(Lines("Михаил: р. Вьюнок","Куори 54:22","Яма"),1920,1080,false)=="","Free text");
+        Check(WaterTracker.Detect(Lines("Текущий водоём: оз. Медвежье"),1920,1080,false)=="bear","Current");
+        Check(WaterTracker.Detect(Lines("р. Северский Донец"),1920,1080,false)=="donets","Header");
+        foreach(string slug in new[]{"vyunok","old_burg","tunguska"}) {
+            using(var bmp=Synthetic(WaterTracker.Name(slug),"Загрузка...")) {
+                var rows=reader.ReadRows(bmp);
+                var choice=WaterTracker.Detect(rows,bmp.Width,bmp.Height,true);
+                Console.WriteLine("Water OCR: "+string.Join(" | ",rows.Select(x=>x.Text))+" => "+choice);
+                Check(choice==slug,"Water title OCR "+slug);
+                Check(!tracker.Observe(choice,t),"One frame");
+                Check(tracker.Observe(choice,t.AddSeconds(1)) && tracker.Slug==slug,"Confirmed");
+            }
+        }
+        tracker.Reset();
+        Check(tracker.Slug=="","No stale location after travel");
+        tracker.Choose("belaya");
+        tracker.Reset();
+        Check(!tracker.Observe("kuori",t) && !tracker.Observe("kuori",t.AddSeconds(1)) && tracker.Slug=="belaya","Manual");
+        tracker.Choose(null);
+        Check(tracker.Auto && tracker.Slug=="","Return to automatic");
+        string path=Path.Combine(tmp,"travel.log");
+        string marker="Unloading 5 Unused Serialized files (Serialized files now loaded: 0)\r\n";
+        File.WriteAllText(path,marker);
+        var tail=new LogTail(path,new RodTracker());
+        tail.Poll();
+        int start=tail.Scene;
+        File.AppendAllText(path,marker.Substring(0,20));
+        tail.Poll();
+        Check(tail.Scene==start,"Split travel marker");
+        File.AppendAllText(path,marker.Substring(20));
+        tail.Poll();
+        Check(tail.Scene==start+1,"One travel");
+    }
+
+    static void CheckLogWater(string log,string signature) {
+        const string move="Unloading 5 Unused Serialized files (Serialized files now loaded: 0)\r\n";
+        const string warning="BoxCollider does not support negative scale or size.\r\n";
+        const string scene=move+
+            "A scripted object (probably RF4.Client.Test.Benchmark?) has a different serialization layout when loading.\r\n"+
+            warning+warning+"Unloading 8 Unused Serialized files (Serialized files now loaded: 0)\r\n"+
+            "Unloading 216 unused Assets to reduce memory usage. Loaded Objects now: 72889.\r\n";
+        var water=new WaterTracker();
+        File.WriteAllText(log,scene+signature);
+        var tail=new LogTail(log,new RodTracker(),water);
+        Check(tail.Poll().Count==0 && water.Slug=="vyunok" && !water.ReadScreen,"Late start on Vyunok");
+        water.Choose("belaya");
+        Check(water.Slug=="belaya","Manual overrides log");
+        water.Choose(null);
+        Check(water.Slug=="vyunok","Restore log without waiting for travel");
+        File.AppendAllText(log,signature+move+signature);
+        var hits=tail.Poll();
+        Check(hits.Count==2 && hits[0].Water=="vyunok" && hits[0].Source.StartsWith("Player.log") &&
+            hits[1].Water=="" && water.Slug=="" && water.ReadScreen,"Per-signal location when traveling");
+        water.SetLogOnly(true);
+        Check(!water.ReadScreen && !water.Observe("kuori",DateTime.UtcNow),"No fallback in log-only mode");
+        foreach(string other in new[]{scene.Replace(warning,""),scene.Replace("72889","44466"),
+            scene.Replace("8 Unused","24 Unused"),scene.Replace("Benchmark","Other")}) {
+            File.AppendAllText(log,other);
+            tail.Poll();
+            Check(water.Slug=="","Reject partial match");
+        }
+        string second=scene.Replace("72889","73105");
+        File.AppendAllText(log,second.Substring(0,second.Length-4));
+        tail.Poll();
+        Check(water.Slug=="","Wait for completed location");
+        File.AppendAllText(log,second.Substring(second.Length-4));
+        tail.Poll();
+        Check(water.Slug=="vyunok","Revisit");
+        File.AppendAllText(log,"Game server disconnected: Close connection invocation\r\n");
+        tail.Poll();
+        Check(water.Slug=="","Clear on disconnect");
+        File.WriteAllText(log,scene);
+        tail.Poll();
+        Check(water.Slug=="vyunok","Read replacement log");
+        File.WriteAllText(log,"Product name: RussianFishing4\r\n");
+        tail.Poll();
+        Check(water.Slug=="","No stale water after rotation");
+    }
+
+    static void CheckLearning(string tmp,string signature) {
+        string folder=Path.Combine(tmp,"learn");
+        string log=Path.Combine(tmp,"learning.log");
+        const string move="Unloading 5 Unused Serialized files (Serialized files now loaded: 0)\r\n";
+        const string profile="BirdDomainManager Awake\r\n"+
+            "Unloading 24 Unused Serialized files (Serialized files now loaded: 0)\r\n"+
+            "Unloading 222 unused Assets to reduce memory usage. Loaded Objects now: 44466.\r\n";
+        File.WriteAllText(log,move+"Unloading 8387 unused Assets to reduce memory usage. Loaded Objects now: 8468.\r\n");
+        var w=new WaterTracker(folder);
+        w.SetLogOnly(true);
+        var t=new LogTail(log,new RodTracker(),w);
+        t.Poll();
+        Check(w.Ticket=="" && w.Learned=="" && !w.ReadScreen,"Do not train on transition");
+        File.AppendAllText(log,profile);
+        t.Poll();
+        string ticket=w.Ticket;
+        Check(ticket!="" && w.Slug=="","Ready for a new water");
+        w.Learn(ticket,"belaya");
+        Check(w.Auto && w.Slug=="belaya" && w.Learned=="belaya","First label without locking automatic mode");
+        w.Learn(ticket,"kuori");
+        Check(w.Learned=="kuori" && w.Slug=="kuori","Correct label before moving");
+        w.Learn(ticket,"kuori");
+        Check(File.ReadAllLines(Path.Combine(folder,"waters-v1.tsv")).Length==1,"Deduplicate");
+        File.AppendAllText(log,move+profile.Replace("44466","44601")+signature);
+        var hit=t.Poll().Single();
+        Check(hit.Water=="kuori" && hit.Source.StartsWith("Player.log"),"Learned water at signal");
+        w.Learn(ticket,"bear");
+        Check(w.Learned=="kuori" && w.Slug=="kuori","Reject stale selection after move");
+        w=new WaterTracker(folder);
+        w.SetLogOnly(true);
+        t=new LogTail(log,new RodTracker(),w);
+        Check(t.Poll().Count==0 && w.Slug=="kuori" && !w.ReadScreen,"Restart on learned water");
+        foreach(var different in new[]{profile.Replace("44466","56789"),profile.Replace("24 Unused","23 Unused"),
+            profile.Replace("BirdDomainManager Awake","")}) {
+            File.AppendAllText(log,move+different);
+            t.Poll();
+            Check(w.Slug=="","Reject unrelated scenes");
+        }
+        File.AppendAllText(log,move+profile.Replace("44466","44404"));
+        t.Poll();
+        w.Learn(w.Ticket,"sura");
+        Check(w.Slug=="sura" && w.Auto,"Current correction takes priority");
+        File.AppendAllText(log,move+profile);
+        t.Poll();
+        Check(w.Slug=="" && w.Notice.Contains("несколько"),"Do not guess on ambiguous visits");
+        w.Forget("sura");
+        Check(w.Slug=="kuori" && w.Learned=="kuori","Forget mistaken label");
+        w.Forget("kuori");
+        Check(w.Learned=="" && w.Slug=="" && new WaterTracker(folder).Learned=="","Persist removals");
+        File.AppendAllText(log,"Shutdown TerminateApp\r\n");
+        t.Poll();
+        Check(w.Ticket=="","No learning after shutdown");
+        File.WriteAllText(Path.Combine(folder,"waters-v1.tsv"),"damaged");
+        w=new WaterTracker(folder);
+        Check(w.Notice!="" && w.Learned=="","Unreadable memory handled safely");
+        Console.WriteLine("Water learning, restart, correction, travel and conflict tests passed");
+    }
+
+    static string SelectItem(int id,string model,bool success=true) {
+        return "Context:ItemToHands OUT: 00000000-0000-0000-0000-"+id.ToString("D12")+
+               "/"+model+"/"+success+"\r\n";
+    }
+
+    static void CheckRods(string log,string signature) {
+        var first=SelectItem(1,"feeder_10126_FD370");
+        var second=SelectItem(2,"feeder_10126_FD370");
+        var spin=SelectItem(3,"spin_10003_S60L");
+        var tracker=new RodTracker();
+        File.WriteAllText(log,first+signature+second.Substring(0,30));
+        var tail=new LogTail(log,tracker);
+        Check(tail.Poll().Count==0,"History is not a new catch");
+        File.AppendAllText(log,second.Substring(30)+SelectItem(3,"spin_10003_S60L",false)+signature+
+            spin+signature+first+signature+second);
+        var hits=tail.Poll();
+        Check(hits.Count==3 && hits[0].Rod.Caption=="Фидер FD370 №2" &&
+            hits[1].Rod.Caption=="Спиннинг S60L №1" && hits[2].Rod.Caption=="Фидер FD370 №1","Per-signal selection");
+        File.AppendAllText(log,signature+SelectItem(4,"camp_lamp")+signature+spin+
+            "2026.12.23 06:30:20.000+03:00 Game server disconnected: 1\r\n"+signature);
+        var next=tail.Poll();
+        Check(next.Count==3 && next[0].Rod==hits[0].Rod && next[1].Rod==Rod.Unknown && next[2].Rod==Rod.Unknown,
+            "Repeated selection, non-rod, disconnect");
+        File.AppendAllText(log,spin);
+        tail=new LogTail(log,tracker);
+        Check(tail.Poll().Count==0,"Reattach");
+        File.AppendAllText(log,signature);
+        Check(tail.Poll().Single().Rod==hits[1].Rod,"Restore rod after pause");
+        File.WriteAllText(log,"Product name: RussianFishing4\r\n");
+        Check(tail.Poll().Count==0,"Rotation");
+        File.AppendAllText(log,signature);
+        Check(tail.Poll().Single().Rod==Rod.Unknown,"Do not carry rod over to new log");
+    }
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var tmp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"FishPoint-Catch-Test-"+Guid.NewGuid().ToString("N"))).FullName;
+        try {
+            string log=Path.Combine(tmp,"Player.log");
+            string signature=Block();
+            if(args.Length>1 && File.Exists(args[1])) {
+                string raw=File.ReadAllText(args[1]);
+                var found=raw.Split(new[]{"\r\n\r\n"},StringSplitOptions.None)
+                    .First(v=>v.StartsWith("UsePodsak 00\r\n") && v.Length==656);
+                signature=found+"\r\n\r\n";
+                Console.WriteLine("Using an actual RF4 signal");
+            }
+            CheckLogWater(log,signature);
+            CheckLearning(tmp,signature);
+            CheckRods(log,signature);
+            File.WriteAllText(log,"Product name: RussianFishing4\r\n"+signature);
+            Check(LogTail.Valid(log),"Not a game log");
+            var logReader=new LogTail(log,new RodTracker());
+            Check(logReader.Poll().Count==0,"No history");
+            File.AppendAllText(log,signature.Substring(0,40));
+            Check(logReader.Poll().Count==0,"No partial");
+            File.AppendAllText(log,signature.Substring(40)+signature);
+            Check(logReader.Poll().Count==2 && logReader.Poll().Count==0,"Two new events");
+            File.WriteAllText(log,"Product name: RussianFishing4\r\n"+signature);
+            Check(logReader.Poll().Count==0,"No rotated file");
+            File.AppendAllText(log,signature.Replace("Fisher:", "OtherX:"));
+            Check(logReader.Poll().Count==0,"Incorrect trace");
+            Check(Reader.ParseGrams("1,264 кг")==1264 && Reader.ParseGrams("1.397 kg")==1397 &&
+                Reader.ParseGrams("47 г")==47 && Reader.ParseGrams("15 кг")==15000 &&
+                Reader.ParseGrams("878г")==878 && Reader.ParseGrams("123 см")==0,"Units");
+            var simple=new List<Row>{new Row("ОКУНЬ",50,120,190,50),new Row("489 г",70,182,70,25)};
+            Check(Reader.Parse(simple).Name=="Окунь" && Reader.Parse(simple).Grams==489,"Match");
+            simple.Add(new Row("123 г",72,215,75,25));
+            Check(Reader.Parse(simple)==null,"Reject multiple weights");
+            var votes=new Votes();
+            votes.Add(new Result{Name="Окунь",Grams=489});
+            Check(votes.Status=="Проверить","Do not trust one frame");
+            votes.Add(new Result{Name="Окунь",Grams=489});
+            Check(votes.Repeated && votes.Status=="Распознано","Repeat");
+            var engine=new Reader();
+            CheckWater(engine,tmp);
+            CheckQuickBait(engine,tmp);
+            CheckGear(tmp,engine);
+            using(var kg=Synthetic("Жерех","1,264 кг")) {
+                var r=engine.Recognize(kg,false);
+                Check(r!=null && r.Name=="Жерех" && r.Grams==1264,"Synthetic kg");
+            }
+            Bitmap sample=Synthetic("Окунь","489 г");
+            if(args.Length>0 && File.Exists(args[0])) {
+                using(var all=new Bitmap(args[0])) {
+                    Check(engine.Recognize(all,false)==null,"Multiple keepnet cards");
+                    int[] grams={23,117,73,47,489,60,29,878,96,28,1264,44,259,57,37,30,44,50,1397,80,40,75,36,27};
+                    const string gudgeon="Пескарь обыкновенный";
+                    string[] species={"Ёрш","Ёрш-носарь","Подуст","Дрейссена речная","Окунь",gudgeon,gudgeon,
+                        "Голавль","Дрейссена речная",gudgeon,"Жерех",gudgeon,"Подуст",gudgeon,gudgeon,gudgeon,
+                        gudgeon,gudgeon,"Жерех","Окунь",gudgeon,"Перловица",gudgeon,"Ёрш"};
+                    for(int i=0;i<24;i++) {
+                        using(var cropped=all.Clone(new Rectangle(40+(i%6)*246,23+(i/6)*200,222,177),PixelFormat.Format32bppArgb)) {
+                            var observed=new Votes();
+                            for(int pass=0;pass<6 && !observed.Repeated;pass++)
+                                observed.Add(engine.Recognize(cropped,pass%3!=0,pass%3==2));
+                            var r=observed.Winner;
+                            Console.WriteLine(i+" "+(r==null?"-":r.Caption)+" | "+observed.Status);
+                            Check(r!=null && r.Name==species[i] && r.Grams==grams[i] && observed.Repeated,"Card "+i);
+                            if(i==4) {
+                                sample.Dispose();
+                                sample=new Bitmap(cropped);
+                            }
+                        }
+                    }
+                }
+            }
+            int frames=0,n=0,gearFrames=0;
+            bool catching=false,menuOpen=false,clicked=false;
+            int menuFrames=0;
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using(var form=new CatchForm(delegate(RectangleF region) {
+                if(!catching) {
+                    if(!menuOpen) {gearFrames++;return EquipmentCard();}
+                    if(clicked) return new Bitmap(920,420);
+                    menuFrames++;
+                    return Synthetic("Выбор наживки","Мотыль");
+                }
+                if(++frames==1) File.AppendAllText(log,SelectItem(2,"spin_10003_S60L"));
+                return new Bitmap(sample);
+            })) {
+                form.Opacity=0;
+                form.ShowInTaskbar=false;
+                string csv="";
+                var timer=new System.Windows.Forms.Timer {Interval=300};
+                timer.Tick+=delegate {
+                    n++;
+                    if(n==1) {
+                        File.AppendAllText(log,SelectItem(1,"feeder_10126_FD370"));
+                        typeof(CatchForm).GetMethod("Attach",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(form,new object[]{log,true});
+                        csv=((Journal)Field(form,"output")).PathName;
+                    }
+                    if(!catching && n>1 && ((GearMemory)Field(form,"equipment")).Get(((RodTracker)Field(form,"rods")).Current)!=null) {
+                        Check(frames==0,"Capture happened before signal");
+                        menuOpen=true;
+                        if(menuFrames>=2 && !clicked) {
+                            ((QuickBait)Field(form,"quick")).Click(new Point(295,153),DateTime.Now);
+                            clicked=true;
+                        }
+                        var current=((GearMemory)Field(form,"equipment")).Get(((RodTracker)Field(form,"rods")).Current);
+                        if(current.Bait=="Мотыль") {
+                            catching=true;
+                            File.AppendAllText(log,signature);
+                        }
+                    }
+                    if((int)Field(form,"accepted")==1 || n>38) {
+                        timer.Stop();
+                        using(var b=new Bitmap(form.Width,form.Height)){
+                            form.DrawToBitmap(b,new Rectangle(Point.Empty,b.Size));
+                            b.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Catch-Test.png"));
+                        }
+                        form.Close();
+                    }
+                };
+                timer.Start();
+                Application.Run(form);
+                var rows=File.ReadAllLines(csv);
+                Console.WriteLine(string.Join("\n",rows)+"\nFrame count: "+frames);
+                Check(rows.Length==2 && rows[0].Contains(";Удилище по логу;Код удилища;") &&
+                    rows[1].Contains(";Окунь;489;Распознано;Фидер FD370 №1;feeder_10126_FD370;Мотыль;Быстрое меню (по щелчку);") &&
+                    rows[1].Contains(";Простая донная;") && frames>=2 && gearFrames>=2,
+                    "End to end, quick switch and switching rods during OCR");
+                File.Delete(csv);
+                sample.Dispose();
+            }
+            Console.WriteLine("FishPoint Catch tests passed");
+        } finally {Directory.Delete(tmp,true);}
+    }
+}

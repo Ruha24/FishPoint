@@ -32,8 +32,26 @@ fn chip(ui: &mut Ui, title: &str, active: bool) -> bool {
     ui.add(button).clicked()
 }
 
-fn brand(ui: &mut Ui) {
+fn brand(ui: &mut Ui, stacked: bool) {
     let c = colors(ui);
+    if stacked {
+        let (r, _) = ui.allocate_exact_size(vec2(82., 40.), egui::Sense::hover());
+        ui.painter().text(
+            r.center() - vec2(0., 9.),
+            Align2::CENTER_CENTER,
+            "FishPoint",
+            bold(ui, 18.),
+            c.text,
+        );
+        ui.painter().text(
+            r.center() + vec2(0., 11.),
+            Align2::CENTER_CENTER,
+            env!("CARGO_PKG_VERSION"),
+            FontId::monospace(13.),
+            c.accent,
+        );
+        return;
+    }
     let (r, _) = ui.allocate_exact_size(vec2(150., 40.), egui::Sense::hover());
     let p = ui.painter();
     let dot = r.left_center() + vec2(9., 0.);
@@ -55,18 +73,25 @@ fn brand(ui: &mut Ui) {
     );
 }
 
-const TABS_WIDTH: f32 = 410.;
+const TABS_WIDTH: f32 = 478.;
 fn tabs(ui: &mut Ui, v: &mut View, mode: &str, stretch: bool) {
     let width = if stretch {
         ui.available_width()
     } else {
         TABS_WIDTH
     };
-    let tabs = ["spots", "cafe", "builds", "journal", "quests"];
+    let tabs = ["spots", "cafe", "builds", "journal", "catch", "quests"];
     let selected = tabs.iter().position(|&tab| tab == mode);
     if let Some(i) = controls::sized_segments(
         ui,
-        &["Точки", "Кафе", "Сборки", "Журнал", "Новогодние задания"],
+        &[
+            "Точки",
+            "Кафе",
+            "Сборки",
+            "Журнал",
+            "Улов",
+            "Новогодние задания",
+        ],
         selected,
         width,
         92.,
@@ -164,6 +189,7 @@ fn search(ui: &mut Ui, filters: &mut Value, mode: &str, width: f32) {
     let mut q = s(&filters["q"]).to_owned();
     let hint = match mode {
         "journal" => "Рыба, водоём, снасть, заметка…",
+        "catch" => "Рыба, удилище, наживка…",
         "builds" => "Поиск снасти или рыбы…",
         "cafe" => "Рыба или водоём…",
         _ => "Рыба, наживка, координаты…",
@@ -382,6 +408,34 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     }
     ui.separator();
     ui.strong("Что нового");
+    ui.label(
+        RichText::new("1.9.11   Обучение по журналу РР4")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("В текущем сеансе «Улова» оставьте «Авто» включённым. Когда обучение доступно, выберите водоём в списке. FishPoint запомнит загрузку на этом компьютере и сверит с ней следующие поездки.");
+    ui.separator();
+    ui.label(
+        RichText::new("1.9.10   Вьюнок по журналу игры")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("FishPoint проверяет последнюю загрузку в Player.log даже при запуске посреди рыбалки. Во вкладке «Улов» включите «Только Player.log», чтобы отключить поиск водоёма на экране.");
+    ui.separator();
+    ui.label(
+        RichText::new("1.9.9   Автоопределение водоёма")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("При входе и переезде FishPoint ищет название в окне РР4 и сохраняет водоём вместе с поимкой. На вкладке «Улов» можно выбрать место вручную или снова включить «Авто».");
+    ui.separator();
+    ui.label(
+        RichText::new("1.9.8   Автозапись улова и зачёт в MMXXVII")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("Запись начинается при запуске. Укажите водоём во вкладке «Улов». Распознанные поимки сразу учитываются в подходящих заданиях. Без водоёма учитываются только задания без ограничения по месту. Прогресс хранится в FishPoint.");
+    ui.separator();
     ui.label(
         RichText::new("1.9.7   Один улов для нескольких заданий")
             .font(bold(ui, 16.))
@@ -622,7 +676,7 @@ impl Chrome {
     ) -> cafe::Orders<'a> {
         let width = ctx.screen_rect().width();
         let compact = width < 1210.;
-        let small = width < 1020.;
+        let small = width < 1090.;
         let root = matches!(page.screen, Screen::Root);
         let mode = page.tab.as_str();
         let waters = root && page.water.is_empty() && matches!(mode, "spots" | "builds");
@@ -652,7 +706,7 @@ impl Chrome {
                 ui.spacing_mut().interact_size.y = 44.;
                 let inner_width = ui.available_width();
                 ui.horizontal(|ui| {
-                    brand(ui);
+                    brand(ui, !small && width < 1610.);
                     if !small {
                         tabs(ui, v, mode, false);
                     }
@@ -740,7 +794,12 @@ impl Chrome {
                         }
                     });
                 }
-                if !waters && !section && !quests && navigation(ui, v, page, available) {
+                if !waters
+                    && !section
+                    && !quests
+                    && mode != "catch"
+                    && navigation(ui, v, page, available)
+                {
                     v.action = Action::Back;
                 }
                 let orders = if root && mode == "cafe" {

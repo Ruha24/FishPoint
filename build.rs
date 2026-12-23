@@ -1,6 +1,20 @@
 use std::{env, fs, path::Path};
 
 fn main() -> std::io::Result<()> {
+    println!("cargo:rerun-if-changed=tools");
+    for tool in ["FishPointCatch", "FishPointCheck"] {
+        let status = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", &format!(r"tools\{tool}\build.cmd")])
+            .status()?;
+        if !status.success() {
+            return Err(std::io::Error::other(format!("Не удалось собрать {tool}")));
+        }
+        let name = tool.replace("FishPoint", "FishPoint-") + ".exe";
+        fs::copy(
+            Path::new("dist").join(&name),
+            Path::new(&env::var_os("OUT_DIR").unwrap()).join(name),
+        )?;
+    }
     println!("cargo:rerun-if-changed=web");
     println!("cargo:rerun-if-changed=FishPoint.manifest");
     let mut files = Vec::new();

@@ -312,6 +312,24 @@ fn navigation_and_database_time_are_unambiguous() {
 }
 
 #[test]
+fn catch_tab_opens_with_unknown_location() {
+    let (_dir, mut app) = fixture();
+    for width in [1440., 500.] {
+        let w = Window::new(width, 800., 1.25);
+        w.click(&mut app, "Улов");
+        let labels = w.draw(&mut app, vec![]);
+        for label in ["Запись улова", "Водоём для заданий", "Не указан", "Только Player.log"]
+        {
+            assert!(labels.iter().any(|(t, _)| t == label), "{label} {labels:?}");
+        }
+        w.click(&mut app, "Только Player.log");
+        assert_eq!(app.model.user["waterLogOnly"], width != 1440.);
+        w.click(&mut app, "Новогодние задания");
+        assert_eq!(app.page.tab, "quests");
+    }
+}
+
+#[test]
 fn wide_headers_stay_compact_at_different_heights() {
     let (_dir, mut app) = fixture();
     app.model.cafe = json!({"groups":[
