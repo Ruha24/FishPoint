@@ -409,7 +409,7 @@ impl Recorder {
                     ui.strong("Водоём для заданий");
                     let mut auto=!self.manual_water;
                     if ui.checkbox(&mut auto,"Авто").on_hover_text("Сначала проверить признаки последней загрузки в Player.log").changed() {
-                        self.manual_water=!auto;
+                        self.manual_water = !auto;
                         self.set_water_mode();
                     }
                     let ticket=self.lesson_ticket().to_owned();

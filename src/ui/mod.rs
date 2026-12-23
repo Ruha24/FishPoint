@@ -44,6 +44,7 @@ enum Action {
     Filters,
     Refresh,
     Restart,
+    CheckUpdate,
     Export,
     Import,
     Gallery(usize),
@@ -325,6 +326,7 @@ impl Model {
             }
             if self.last_check.elapsed().as_secs() >= 900 {
                 self.sync.refresh();
+                self.update.start();
                 self.last_check = Instant::now();
             }
             if self.clock_check.elapsed().as_secs() >= 900 {
@@ -394,7 +396,10 @@ impl App {
             model.clock();
         }
         Ok(Self {
-            recorder: capture::Recorder::new(model.dir.clone(), model.user["waterLogOnly"] != false),
+            recorder: capture::Recorder::new(
+                model.dir.clone(),
+                model.user["waterLogOnly"] != false,
+            ),
             model,
             images,
             page,
@@ -517,6 +522,10 @@ impl App {
                 } else if crate::offline() {
                     self.notify("Приложение запущено без сети".into());
                 }
+                return;
+            }
+            Action::CheckUpdate => {
+                self.model.update.start();
                 return;
             }
             Action::Restart => {
@@ -698,7 +707,7 @@ impl App {
             let available = !self.history.is_empty() || !self.page.water.is_empty();
             pages
                 .chrome
-                .top(ctx, &mut v, &self.page, available, m.update.ready())
+                .top(ctx, &mut v, &self.page, available, &m.update.status())
         };
         let margin = if full {
             0

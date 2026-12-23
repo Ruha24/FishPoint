@@ -277,6 +277,95 @@ fn routes_and_compact_posts() {
 }
 
 #[test]
+fn release_banner_shows_the_version_before_and_after_download() {
+    use crate::update::Status;
+    let (_dir, mut app) = fixture();
+    for (width, dpi) in [
+        (500., 2.),
+        (768., 1.),
+        (1090., 1.25),
+        (1210., 1.),
+        (1440., 1.),
+        (1914., 1.),
+    ] {
+        let win = Window::new(width, 800., dpi);
+        for state in [
+            Status::Current,
+            Status::Downloading("1.10.13".into()),
+            Status::Error(Some("1.10.13".into())),
+            Status::Ready("1.10.13".into()),
+        ] {
+            app.model.update.set_status(state.clone());
+            let rows = win.draw(&mut app, vec![]);
+            let labels = |text: &str| rows.iter().any(|(t, _)| t == text);
+            if state == Status::Current {
+                assert!(labels(if width < 1090. {
+                    "Версия"
+                } else {
+                    "Обновления"
+                }));
+                assert!(!rows.iter().any(|(t, _)| t.contains("1.10.13")));
+                continue;
+            }
+            assert!(labels(if width < 1090. {
+                "↑ 1.10.13"
+            } else {
+                "Новая 1.10.13"
+            }));
+            let title = rows
+                .iter()
+                .find(|(t, _)| t.starts_with("Вышла") && t.ends_with("1.10.13"))
+                .unwrap_or_else(|| panic!("{width} {state:?} {rows:?}"))
+                .1;
+            let control = match state {
+                Status::Downloading(_) => "Загружаем обновление…",
+                Status::Ready(_) => "Установить и перезапустить",
+                _ => "Повторить загрузку",
+            };
+            let action = rows.iter().find(|(s, _)| s == control).unwrap().1;
+            assert!(
+                title.right() < action.left(),
+                "{width} {title:?} {action:?}"
+            );
+            assert_eq!(
+                labels("Установить и перезапустить"),
+                matches!(state, Status::Ready(_))
+            );
+            assert!(!app.model.restart.load(Ordering::Acquire));
+        }
+    }
+}
+
+#[test]
+fn hidden_release_stays_in_header_and_restart_requires_a_click() {
+    use crate::update::Status;
+    let (_dir, mut app) = fixture();
+    let win = Window::new(1440., 920., 1.);
+    app.model.update.set_status(Status::Ready("1.10.1".into()));
+    win.click(&mut app, "×");
+    win.click(&mut app, "Новогодние задания");
+    assert!(
+        !win.draw(&mut app, vec![])
+            .iter()
+            .any(|(t, _)| t.starts_with("Вышла"))
+    );
+    win.click(&mut app, "Новая 1.10.1");
+    assert!(!app.model.restart.load(Ordering::Acquire));
+    win.click(&mut app, "Установить и перезапустить");
+    assert!(app.model.restart.load(Ordering::Acquire));
+}
+
+#[test]
+fn ready_banner_can_install_directly() {
+    use crate::update::Status;
+    let (_dir, mut app) = fixture();
+    let win = Window::new(500., 680., 1.5);
+    app.model.update.set_status(Status::Ready("1.10.1".into()));
+    win.click(&mut app, "Установить и перезапустить");
+    assert!(app.model.restart.load(Ordering::Acquire));
+}
+
+#[test]
 fn navigation_and_database_time_are_unambiguous() {
     let (_dir, mut app) = fixture();
     let win = Window::new(1440., 800., 1.);
@@ -318,8 +407,12 @@ fn catch_tab_opens_with_unknown_location() {
         let w = Window::new(width, 800., 1.25);
         w.click(&mut app, "Улов");
         let labels = w.draw(&mut app, vec![]);
-        for label in ["Запись улова", "Водоём для заданий", "Не указан", "Только Player.log"]
-        {
+        for label in [
+            "Запись улова",
+            "Водоём для заданий",
+            "Не указан",
+            "Только Player.log",
+        ] {
             assert!(labels.iter().any(|(t, _)| t == label), "{label} {labels:?}");
         }
         w.click(&mut app, "Только Player.log");

@@ -1,4 +1,5 @@
 use super::*;
+use crate::update::Status as UpdateStatus;
 use egui::{Align2, Button, Frame, ScrollArea, Stroke, TextEdit};
 mod controls;
 mod waters;
@@ -20,6 +21,7 @@ pub(super) struct Chrome {
     draft: Option<Value>,
     stats: Value,
     checked: Option<Instant>,
+    hidden_release: Option<String>,
 }
 
 fn chip(ui: &mut Ui, title: &str, active: bool) -> bool {
@@ -52,7 +54,7 @@ fn brand(ui: &mut Ui, stacked: bool) {
         );
         return;
     }
-    let (r, _) = ui.allocate_exact_size(vec2(150., 40.), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(162., 40.), egui::Sense::hover());
     let p = ui.painter();
     let dot = r.left_center() + vec2(9., 0.);
     p.circle_filled(dot, 11., c.accent.gamma_multiply(0.18));
@@ -348,28 +350,60 @@ fn choice(ui: &mut Ui, list: &mut Value, key: &str, label: &str) {
     }
 }
 
+fn release_controls(ui: &mut Ui, v: &mut View, state: &UpdateStatus) {
+    match state {
+        UpdateStatus::Ready(_) => {
+            if primary(ui, "Установить и перезапустить").clicked() {
+                v.action = Action::Restart;
+            }
+        }
+        UpdateStatus::Error(_) => {
+            if ui.button("Повторить загрузку").clicked() {
+                v.action = Action::CheckUpdate;
+            }
+            if ui.available_width() > 185. {
+                ui.colored_label(GOLD, "Не удалось скачать");
+            }
+        }
+        _ => {
+            ui.spinner();
+            ui.label("Загружаем обновление…");
+        }
+    }
+}
+
 fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &Value) {
     let st = sync.status();
     let up = update.status();
     ui.label(
-        RichText::new(format!("FishPoint   {}   ·   Rust", s(&up["version"])))
-            .size(18.)
-            .color(colors(ui).accent),
+        RichText::new(format!(
+            "FishPoint   {}   ·   Rust",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .size(18.)
+        .color(colors(ui).accent),
     );
-    ui.label(match s(&up["state"]) {
-        "current" => "Установлена последняя версия",
-        "off" => "Автообновление отключено",
-        "downloading" => "Скачиваем обновление…",
-        "error" => "Не удалось проверить обновление приложения",
-        "ready" => "Можно установить новую версию",
-        _ => "Проверяем обновления…",
-    });
-    if update.ready()
-        && ui
-            .button(format!("Обновить до {}", s(&up["latest"])))
-            .clicked()
-    {
-        v.action = Action::Restart;
+    if let Some(version) = up.available() {
+        ui.colored_label(
+            colors(ui).accent,
+            format!("Вышла новая версия FishPoint {version}"),
+        );
+        if matches!(up, UpdateStatus::Ready(_)) {
+            ui.label("Обновление загружено. Установите его сейчас или при закрытии FishPoint.");
+        }
+        ui.horizontal(|ui| release_controls(ui, v, &up));
+    } else {
+        ui.label(match up {
+            UpdateStatus::Current => "Установлена последняя версия",
+            UpdateStatus::Off => "Автообновление отключено",
+            UpdateStatus::Error(_) => "Не удалось проверить обновление приложения",
+            _ => "Проверяем обновления…",
+        });
+        if matches!(up, UpdateStatus::Current | UpdateStatus::Error(_))
+            && ui.button("Проверить обновления FishPoint").clicked()
+        {
+            v.action = Action::CheckUpdate;
+        }
     }
     ui.separator();
     for (label, val) in [
@@ -408,6 +442,15 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     }
     ui.separator();
     ui.strong("Что нового");
+    ui.label(
+        RichText::new("1.9.13   Уведомления о новых версиях")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("FishPoint проверяет обновления при запуске и каждые 15 минут. Когда выходит новая версия, под шапкой появляется уведомление с её номером и статусом загрузки.");
+    ui.label("После загрузки нажмите «Установить и перезапустить» или продолжайте работу. Обновление установится при закрытии FishPoint.");
+    ui.label("Крестик скрывает уведомление. Выделенный номер справа вверху открывает окно обновлений. Там можно проверить наличие новой версии вручную и повторить загрузку после ошибки.");
+    ui.separator();
     ui.label(
         RichText::new("1.9.12   Общая база водоёмов")
             .font(bold(ui, 16.))
@@ -673,13 +716,58 @@ impl Chrome {
         self.draft = None;
         true
     }
+    fn release_banner(&mut self, ui: &mut Ui, v: &mut View, state: &UpdateStatus) {
+        let Some(version) = state.available() else {
+            return;
+        };
+        if self.hidden_release.as_deref() == Some(version) {
+            return;
+        }
+        let c = colors(ui);
+        let banner = Frame::new()
+            .fill(c.panel.lerp_to_gamma(c.accent, 0.10))
+            .stroke(Stroke::new(1_f32, c.accent.gamma_multiply(0.55)))
+            .corner_radius(9)
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().interact_size.y = 34.;
+                ui.horizontal(|ui| {
+                    let width = ui.available_width();
+                    let title = if width < 610. {
+                        format!("Вышла версия {version}")
+                    } else {
+                        format!("Вышла новая версия FishPoint {version}")
+                    };
+                    ui.label(RichText::new(title).font(bold(ui, 16.)).color(c.accent));
+                    if width >= 960. && matches!(state, UpdateStatus::Ready(_)) {
+                        ui.label("Обновление установится при закрытии приложения.");
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .button("×")
+                            .on_hover_text("Скрыть уведомление об этой версии")
+                            .clicked()
+                        {
+                            self.hidden_release = Some(version.to_owned());
+                        }
+                        release_controls(ui, v, state);
+                    });
+                });
+            });
+        // В первом проходе egui ограничивает шапку её высотой из прошлого кадра.
+        if banner.response.rect.bottom() > ui.clip_rect().bottom() + 1. {
+            ui.ctx().request_discard("Показать уведомление целиком");
+        }
+    }
+
     pub fn top<'a>(
         &mut self,
         ctx: &Context,
         v: &mut View<'a>,
         page: &Page,
         available: bool,
-        ready: bool,
+        update: &UpdateStatus,
     ) -> cafe::Orders<'a> {
         let width = ctx.screen_rect().width();
         let compact = width < 1210.;
@@ -720,20 +808,25 @@ impl Chrome {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().interact_size.y = 36.;
                         ui.spacing_mut().button_padding = vec2(if small { 7. } else { 11. }, 7.);
-                        let ghost = |title: &str| {
-                            Button::new(RichText::new(title).size(14.)).fill(Color32::TRANSPARENT)
-                        };
-                        if ui
-                            .add(ghost(if ready {
-                                "Обновить"
-                            } else if small {
+                        let button = if let Some(version) = update.available() {
+                            let text = if small {
+                                format!("↑ {version}")
+                            } else {
+                                format!("Новая {version}")
+                            };
+                            Button::new(RichText::new(text).font(bold(ui, 14.)).color(c.ink))
+                                .fill(c.accent)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(8)
+                        } else {
+                            let text = if small {
                                 "Версия"
                             } else {
                                 "Обновления"
-                            }))
-                            .on_hover_text("Обновления")
-                            .clicked()
-                        {
+                            };
+                            Button::new(RichText::new(text).size(14.)).fill(Color32::TRANSPARENT)
+                        };
+                        if ui.add(button).on_hover_text("Обновления").clicked() {
                             self.panel = Dialog::Updates;
                             self.stats = Value::Null;
                         }
@@ -814,6 +907,7 @@ impl Chrome {
                 } else {
                     cafe::Orders::default()
                 };
+                self.release_banner(ui, v, update);
                 // Переносы уже известны. Рисуем один фон по всей высоте шапки.
                 ui.painter().set(
                     background,

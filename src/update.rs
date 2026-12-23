@@ -2,7 +2,6 @@
 //! когда загрузка завершилась в предыдущем запуске FishPoint.
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
-use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -16,6 +15,37 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_EXE: u64 = 128 * 1024 * 1024;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum Status {
+    #[default]
+    Idle,
+    Off,
+    Checking(Option<String>),
+    Current,
+    Downloading(String),
+    Ready(String),
+    Error(Option<String>),
+}
+
+impl Status {
+    pub fn available(&self) -> Option<&str> {
+        match self {
+            Self::Ready(v) | Self::Downloading(v) => Some(v),
+            Self::Checking(v) | Self::Error(v) => v.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn begin(&mut self) -> bool {
+        if matches!(self, Self::Idle | Self::Current | Self::Error(_)) {
+            *self = Self::Checking(self.available().map(str::to_owned));
+            true
+        } else {
+            false
+        }
+    }
+}
 
 #[derive(Deserialize)]
 struct Release {
@@ -58,7 +88,7 @@ pub struct Update {
     new: PathBuf,
     old: PathBuf,
     meta: PathBuf,
-    status: Mutex<Value>,
+    status: Mutex<Status>,
 }
 
 impl Update {
@@ -68,44 +98,51 @@ impl Update {
             old: exe.with_extension("old.exe"),
             meta: exe.with_extension("new.json"),
             exe,
-            status: Mutex::new(
-                json!({"version":VERSION,"state":"idle","latest":null,"error":null}),
-            ),
+            status: Mutex::default(),
         }
     }
 
-    pub fn status(&self) -> Value {
+    pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
     }
+    #[cfg(test)]
+    pub fn set_status(&self, status: Status) {
+        *self.status.lock().unwrap() = status;
+    }
     pub fn ready(&self) -> bool {
-        self.status.lock().unwrap()["state"] == "ready"
+        matches!(*self.status.lock().unwrap(), Status::Ready(_))
     }
 
     pub fn start(self: &Arc<Self>) {
-        if crate::offline() {
-            self.status.lock().unwrap()["state"] = json!("off");
-            return;
-        }
+        let initial = {
+            let mut status = self.status.lock().unwrap();
+            let initial = *status == Status::Idle;
+            if !status.begin() {
+                return;
+            }
+            if crate::offline() {
+                *status = Status::Off;
+                return;
+            }
+            initial
+        };
         let app = self.clone();
         thread::spawn(move || {
-            thread::sleep(Duration::from_secs(3));
-            let _ = fs::remove_file(&app.old);
+            if initial {
+                thread::sleep(Duration::from_secs(3));
+                let _ = fs::remove_file(&app.old);
+            }
             let result = app.download();
             let mut status = app.status.lock().unwrap();
-            match result {
-                Ok(state) => status["state"] = json!(state),
-                Err(e) => {
-                    status["state"] = json!("error");
-                    status["error"] = json!(e.to_string());
-                }
-            }
+            *status =
+                result.unwrap_or_else(|_| Status::Error(status.available().map(str::to_owned)));
         });
     }
 
-    fn download(&self) -> Result<&'static str> {
-        let cfg: Value = serde_json::from_str(include_str!("../config.json"))?;
+    fn download(&self) -> Result<Status> {
+        let cfg: serde_json::Value = serde_json::from_str(include_str!("../config.json"))?;
         let Some(repo) = cfg["repo"].as_str().filter(|s| s.contains('/')) else {
-            return Ok("off");
+            return Ok(Status::Off);
         };
         let client = reqwest::blocking::Client::builder()
             .user_agent("FishPoint")
@@ -124,19 +161,17 @@ impl Update {
             ensure!(data.len() as u64 <= max, "Слишком большой файл обновления");
             Ok(data)
         };
-        self.status.lock().unwrap()["state"] = json!("checking");
         let meta = get("version.json", 65536, 30)?;
         let info: Release = serde_json::from_slice(&meta)?;
-        self.status.lock().unwrap()["latest"] = json!(info.version);
         if !info.newer()? {
-            return Ok("current");
+            return Ok(Status::Current);
         }
-        self.status.lock().unwrap()["state"] = json!("downloading");
+        *self.status.lock().unwrap() = Status::Downloading(info.version.clone());
         let bytes = get("FishPoint.exe", info.size, 600)?;
         info.verify(&bytes)?;
         crate::atomic_write(&self.new, &bytes)?;
         crate::atomic_write(&self.meta, &meta)?;
-        Ok("ready")
+        Ok(Status::Ready(info.version))
     }
 
     fn valid_pending(&self) -> Result<()> {
@@ -184,6 +219,27 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn checks_never_overlap_or_replace_a_ready_update() {
+        let mut state = Status::Idle;
+        assert!(state.begin());
+        assert!(!state.begin());
+        assert_eq!(state.available(), None);
+        assert!(Status::Current.begin());
+        assert!(!Status::Off.begin());
+        for mut status in [
+            Status::Downloading("2.0".into()),
+            Status::Ready("2.0".into()),
+        ] {
+            assert!(!status.begin());
+            assert_eq!(status.available(), Some("2.0"));
+        }
+        let mut failed = Status::Error(Some("2.0".into()));
+        assert!(failed.begin());
+        assert_eq!(failed.available(), Some("2.0"));
+    }
     #[test]
     fn pending_verified_again_before_swap() -> Result<()> {
         let dir = tempfile::tempdir()?;
