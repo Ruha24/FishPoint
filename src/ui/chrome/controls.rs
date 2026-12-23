@@ -265,16 +265,34 @@ pub(in crate::ui) fn segments(
     selected: Option<usize>,
     width: f32,
 ) -> Option<usize> {
+    sized_segments(ui, options, selected, width, 0.)
+}
+
+pub(super) fn sized_segments(
+    ui: &mut Ui,
+    options: &[&str],
+    selected: Option<usize>,
+    width: f32,
+    last_extra: f32,
+) -> Option<usize> {
     let c = colors(ui);
     let (r, group) = ui.allocate_exact_size(vec2(width, 38.), Sense::hover());
     ui.painter()
         .rect(r, 10, c.bg, Stroke::new(1_f32, c.line), StrokeKind::Inside);
-    let stride = (width - 6.) / options.len() as f32;
+    let stride = (width - 6. - last_extra) / options.len() as f32;
     let mut clicked = None;
     for (i, &label) in options.iter().enumerate() {
         let rect = Rect::from_min_size(
             r.min + vec2(4. + stride * i as f32, 4.),
-            vec2(stride - 2., 30.),
+            vec2(
+                stride - 2.
+                    + if i + 1 == options.len() {
+                        last_extra
+                    } else {
+                        0.
+                    },
+                30.,
+            ),
         );
         let resp = ui
             .interact(rect, group.id.with(i), Sense::click())

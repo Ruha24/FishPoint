@@ -55,12 +55,22 @@ fn brand(ui: &mut Ui) {
     );
 }
 
+const TABS_WIDTH: f32 = 410.;
 fn tabs(ui: &mut Ui, v: &mut View, mode: &str, stretch: bool) {
-    let width = if stretch { ui.available_width() } else { 308. };
-    let tabs = ["spots", "cafe", "builds", "journal"];
+    let width = if stretch {
+        ui.available_width()
+    } else {
+        TABS_WIDTH
+    };
+    let tabs = ["spots", "cafe", "builds", "journal", "quests"];
     let selected = tabs.iter().position(|&tab| tab == mode);
-    if let Some(i) = segments(ui, &["Точки", "Кафе", "Сборки", "Журнал"], selected, width)
-    {
+    if let Some(i) = controls::sized_segments(
+        ui,
+        &["Точки", "Кафе", "Сборки", "Журнал", "Новогодние задания"],
+        selected,
+        width,
+        92.,
+    ) {
         v.action = Action::Tab(tabs[i]);
     }
 }
@@ -373,6 +383,16 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.separator();
     ui.strong("Что нового");
     ui.label(
+        RichText::new("1.9.6   Новогодние задания и награды")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("На вкладке «Новогодние задания» собраны 29 обычных заданий и 42 задания «Экстра». Выберите водоём, отфильтруйте задания по очкам или пройдите предложенный маршрут до последней награды.");
+    ui.label("Нажмите «Где ловить», чтобы посмотреть условия, советы и актуальные точки. По умолчанию в подборке остаются виды, которых вы ещё не отметили.");
+    ui.label("В карточке можно отмечать пойманные виды и записывать общий вес улова. При достижении цели FishPoint засчитает задание и добавит очки. Выполненные задания выделены зелёным.");
+    ui.label("В «Наградах» обе ветки видны сразу. Нажмите на этап, чтобы рассмотреть подарки. Прогресс сохраняется в профиле FishPoint, а награды нужно забрать в игре.");
+    ui.separator();
+    ui.label(
         RichText::new("1.9.5   Снасти и фотографии в журнале")
             .font(bold(ui, 16.))
             .color(colors(ui).accent),
@@ -489,7 +509,7 @@ fn section_actions(ui: &mut Ui, v: &mut View, page: &Page) {
     }
 }
 
-const MIN_SEARCH: f32 = 132.;
+const MIN_SEARCH: f32 = 110.;
 
 fn section_search(ui: &mut Ui, v: &mut View, page: &Page) {
     section_actions(ui, v, page);
@@ -592,17 +612,20 @@ impl Chrome {
         ready: bool,
     ) -> cafe::Orders<'a> {
         let width = ctx.screen_rect().width();
-        let compact = width < 1050.;
-        let small = width < 960.;
+        let compact = width < 1210.;
+        let small = width < 1020.;
         let root = matches!(page.screen, Screen::Root);
         let mode = page.tab.as_str();
         let waters = root && page.water.is_empty() && matches!(mode, "spots" | "builds");
         let c = appearance::palette(s(&v.theme["panels"]));
-        let show_search = root || matches!(page.screen, Screen::Fish(..));
+        let quests = root && mode == "quests";
+        let show_search = (root && !quests) || matches!(page.screen, Screen::Fish(..));
         let section = root && matches!(mode, "cafe" | "journal");
         let wide = width >= if section { 1540. } else { 1400. };
-        let gap = if wide || (!section && width >= 1250.) {
+        let gap = if width >= 1540. {
             14.
+        } else if section && width >= 1280. {
+            5.
         } else {
             8.
         };
@@ -647,10 +670,9 @@ impl Chrome {
                         if theme_button(ui, wide) {
                             self.open_theme(&v.user["theme"]);
                         }
-                        if mode == "spots"
+                        if matches!(mode, "spots" | "quests")
                             && !small
-                            && controls::database(ui, &v.db.stamp, !compact && width < 1170.)
-                                .clicked()
+                            && controls::database(ui, &v.db.stamp, width < 1280.).clicked()
                         {
                             v.action = Action::Refresh;
                         }
@@ -659,7 +681,7 @@ impl Chrome {
                             let actions = actions_width(ui, v, page) + gap;
                             if small {
                                 pair_tabs = ui.available_width() >= MIN_SEARCH
-                                    && inner_width >= 308. + actions;
+                                    && inner_width >= TABS_WIDTH + actions;
                                 if pair_tabs {
                                     search(ui, &mut v.user["filters"], mode, ui.available_width());
                                 }
@@ -709,7 +731,7 @@ impl Chrome {
                         }
                     });
                 }
-                if !waters && !section && navigation(ui, v, page, available) {
+                if !waters && !section && !quests && navigation(ui, v, page, available) {
                     v.action = Action::Back;
                 }
                 let orders = if root && mode == "cafe" {

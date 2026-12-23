@@ -825,6 +825,251 @@ fn search_and_feed_copy_do_not_navigate() {
 }
 
 #[test]
+fn completed_quests_stay_green_when_selected_in_every_theme() {
+    for theme in ["classic", "graphite", "khaki"] {
+        let (_dir, mut app) = fixture();
+        app.navigate(Action::Tab("quests"));
+        let w = Window::new(1440., 920., 1.);
+        app.model.user["theme"]["panels"] = json!(theme);
+        let palette = appearance::palette(theme);
+        let borders = |app: &mut App| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, w.size)),
+                ..Default::default()
+            };
+            w.ctx
+                .run(input, |ctx| app.draw(ctx))
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Rect(r) if r.fill == Color32::from_rgb(15, 69, 45) => {
+                        Some(r.stroke.color)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(borders(&mut app).is_empty());
+        w.click(&mut app, "№1");
+        let selected = borders(&mut app);
+        assert_eq!(selected.len(), 2, "{theme}: список и подробности");
+        assert!(selected.contains(&palette.accent));
+        w.click(&mut app, "3 вида от 650 г каждый");
+        let inactive = borders(&mut app);
+        assert_eq!(inactive.len(), 1);
+        assert!(!inactive.contains(&palette.accent));
+        w.click(&mut app, "№1");
+        assert_eq!(app.model.user["newYear2027"]["extra"], json!([]));
+        assert!(borders(&mut app).is_empty());
+    }
+}
+
+#[test]
+fn new_year_tabs_checklist_post_and_return() {
+    let (dir, mut app) = fixture();
+    app.model.db = Db::from_json(json!({
+        "waterbodies":[{"slug":"vyunok","name":"Вьюнок"}],
+        "spots":[{"waterbody":"vyunok","waterbodyName":"Вьюнок","id":"v","coord":"95:104",
+          "posts":[{"id":"s","date":Utc::now().to_rfc3339(),"species":["Судак"],"values":{"bait":"Твистер"},"media":[]}]}]
+    })).unwrap();
+    let win = Window::new(1440., 920., 1.25);
+    win.click(&mut app, "Новогодние задания");
+    win.click(&mut app, "№1");
+    assert_eq!(app.model.user["newYear2027"]["extra"], json!([1]));
+    win.click(&mut app, "Обычные · 29");
+    win.click(&mut app, "№1");
+    win.click(&mut app, "Экстра · 42");
+    win.click(&mut app, "Выполнено");
+    assert_eq!(app.model.user["newYear2027"]["extra"], json!([]));
+    win.click(&mut app, "Последний пост");
+    assert!(matches!(app.page.screen, Screen::Post(0, 0, _)));
+    win.click(&mut app, "Назад");
+    assert_eq!(app.page.tab, "quests");
+    win.click(&mut app, "3 вида от 650 г каждый");
+    let labels = win.draw(&mut app, vec![]);
+    assert!(labels.iter().any(|(s, _)| s == "№2    +1"));
+    app.model.save().unwrap();
+    let profile = data::prepare_user(Profile::new(dir.path()).read().unwrap().unwrap());
+    assert_eq!(profile["newYear2027"]["base"], json!([1]));
+    assert_eq!(Page::root(&profile, 0).tab, "quests");
+}
+
+#[test]
+fn new_year_full_catalog_on_real_snapshot() {
+    let Some(path) = std::env::var_os("FISHPOINT_TEST_DB") else {
+        return;
+    };
+    let (_dir, mut app) = fixture();
+    app.model.db = Db::from_json(data::parse(&fs::read(path).unwrap()).unwrap()).unwrap();
+    app.navigate(Action::Tab("quests"));
+    for (width, height) in [(500., 600.), (960., 720.), (1440., 900.)] {
+        let w = Window::new(width, height, 1.25);
+        for (branch, count) in [("Экстра · 42", 42), ("Обычные · 29", 29)] {
+            w.click(&mut app, branch);
+            for n in 1..=count {
+                w.click(&mut app, "№, рыба или снасть…");
+                w.draw(&mut app, vec![Event::Text(n.to_string())]);
+                w.click(&mut app, "Где ловить");
+                let labels = w.draw(&mut app, vec![]);
+                assert!(
+                    labels
+                        .iter()
+                        .any(|(s, _)| s.starts_with(&format!("№{n}    +"))),
+                    "{branch} {n} {width}"
+                );
+                if width < 950. {
+                    w.click(&mut app, "К заданиям");
+                }
+                w.click(&mut app, "×");
+            }
+        }
+    }
+}
+
+#[test]
+fn new_year_catches_drive_points_and_survive_restart() {
+    let (dir, mut app) = fixture();
+    app.model.user["newYear2027"] = json!({"extra":[6],"base":[10,16],"progress":{"extra":{"3":["Налим","Дрейссена речная","Елец","Пескарь обыкновенный","Ёрш","Окунь","Язь"]}}});
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1550., 1060., 1.25);
+    w.click(&mut app, "8 видов на донку");
+    let first = w.draw(&mut app, vec![]);
+    assert!(first.iter().any(|(s, _)| s == "Виды  7 / 8"));
+    w.click(&mut app, "Отметить виды");
+    w.click(&mut app, "Белоглазка");
+    let full = w.draw(&mut app, vec![]);
+    assert!(full.iter().any(|(s, _)| s == "Цель достигнута"));
+    assert_eq!(app.model.user["newYear2027"]["extra"], json!([3, 6]));
+    assert!(full.iter().any(|(s, _)| s == "2 / 62 очк."));
+    w.click(&mut app, "Белоглазка");
+    assert_eq!(app.model.user["newYear2027"]["extra"], json!([6]));
+    w.click(&mut app, "Найти вид…");
+    w.draw(&mut app, vec![Event::Text("синец".into())]);
+    w.click(&mut app, "Синец");
+    app.model.save().unwrap();
+    let loaded = data::prepare_user(Profile::new(dir.path()).read().unwrap().unwrap());
+    assert_eq!(loaded["newYear2027"]["progress"]["extra"]["3"][7], "Синец");
+    assert_eq!(loaded["newYear2027"]["extra"], json!([3, 6]));
+    assert_eq!(loaded["newYear2027"]["base"], json!([10, 16]));
+}
+
+#[test]
+fn cumulative_weight_can_be_added_and_corrected() {
+    let (_dir, mut app) = fixture();
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1440., 920., 1.);
+    w.click(&mut app, "№, рыба или снасть…");
+    w.draw(&mut app, vec![Event::Text("27".into())]);
+    for (g, key, expected) in [
+        ("620", "Прибавить", 620),
+        ("400", "Прибавить", 1020),
+        ("950", "Задать итог", 950),
+    ] {
+        w.click(&mut app, "Вес, г");
+        w.draw(&mut app, vec![Event::Text(g.into())]);
+        w.click(&mut app, key);
+        let progress = &app.model.user["newYear2027"];
+        assert_eq!(progress["progress"]["extra"]["27"], expected);
+        assert_eq!(
+            arr(&progress["extra"]).contains(&json!(27)),
+            expected >= 1000
+        );
+    }
+}
+
+#[test]
+fn rewards_tab_shows_both_tracks_and_all_items_in_the_final_bundle() {
+    let (_dir, mut app) = fixture();
+    app.model.user["newYear2027"] = json!({"base":[10,16],"extra":[6]});
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1366., 768., 1.25);
+    w.click(&mut app, "Обычные · 29");
+    w.click(&mut app, "Награды");
+    let rows = w.draw(&mut app, vec![]);
+    assert!(!rows.iter().any(|(s, _)| s.contains("Можно пропустить")));
+    for label in [
+        "Обычные",
+        "Экстра",
+        "4 / 36 очк.",
+        "1 / 62 очк.",
+        "Открыто 1 из 7",
+        "Открыто 0 из 11",
+        "36 очк.",
+        "62 очк.",
+    ] {
+        assert!(rows.iter().any(|(s, _)| s == label), "{label}");
+    }
+    for (points, item) in [
+        ("36 очк.", "Новогодний приз MMXXVII"),
+        ("62 очк.", "Новогодний приз MMXXVII ЭКСТРА"),
+    ] {
+        w.click(&mut app, points);
+        w.draw(&mut app, vec![]);
+        let popup = w.draw(&mut app, vec![]);
+        assert!(popup.iter().any(|(s, _)| s == item), "{item}");
+        w.click(&mut app, "Закрыть");
+    }
+    app.back();
+    let rows = w.draw(&mut app, vec![]);
+    assert!(rows.iter().any(|(s, _)| s == "Выполнено 2 из 29"));
+    assert_eq!(
+        app.model.user["newYear2027"],
+        json!({"base":[10,16],"extra":[6]})
+    );
+}
+
+#[test]
+fn rewards_pagination_can_reach_both_final_gifts() {
+    let (_dir, mut app) = fixture();
+    let w = Window::new(760., 860., 1.);
+    app.navigate(Action::Tab("quests"));
+    w.click(&mut app, "Награды");
+    for (lane, label) in ["36 очк.", "62 очк."].into_iter().enumerate() {
+        let rows = w.draw(&mut app, vec![]);
+        let arrow = rows
+            .iter()
+            .filter(|(s, _)| s == "→")
+            .nth(lane)
+            .unwrap()
+            .1
+            .center();
+        w.click_at(&mut app, arrow);
+        assert!(w.draw(&mut app, vec![]).iter().any(|(s, _)| s == label));
+    }
+}
+
+#[test]
+fn new_year_small_window_and_missing_db() {
+    let (_dir, mut app) = fixture();
+    app.model.db = Db::default();
+    for (width, height) in [
+        (500., 480.),
+        (760., 600.),
+        (920., 680.),
+        (960., 720.),
+        (1024., 720.),
+        (1200., 720.),
+        (1440., 900.),
+    ] {
+        let w = Window::new(width, height, 1.25);
+        app.pages.quests = Default::default();
+        app.navigate(Action::Tab("quests"));
+        w.click(&mut app, "Где ловить");
+        let labels = w.draw(&mut app, vec![]);
+        assert!(
+            labels.iter().any(|(s, _)| s == "Выполнено"),
+            "{width} {labels:?}"
+        );
+        if width < 950. {
+            w.click(&mut app, "К заданиям");
+        }
+        w.click(&mut app, "Награды");
+        w.draw(&mut app, vec![]);
+        w.click(&mut app, "Экстра · 42");
+    }
+}
+
+#[test]
 fn journal_search_mount_and_dip_roundtrip() {
     let (_dir, mut app) = fixture();
     let w = Window::new(1360., 1100., 1.25);

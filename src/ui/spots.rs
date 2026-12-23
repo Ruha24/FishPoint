@@ -825,7 +825,7 @@ fn species(spot: &Value, indices: &[usize]) -> Vec<String> {
     sorted.sort_by_key(|r| Reverse(r.1));
     sorted.into_iter().map(|(f, _)| f.to_owned()).collect()
 }
-fn copy(ui: &mut Ui, v: &mut View, spot: &Value) {
+pub(super) fn copy(ui: &mut Ui, v: &mut View, spot: &Value) {
     if !s(&spot["coord"]).is_empty() && ui.button("Скопировать").clicked() {
         ui.ctx().copy_text(s(&spot["coord"]).to_owned());
         v.action = Action::Toast(format!("Скопировано   {}", position(spot)));

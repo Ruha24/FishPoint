@@ -8,6 +8,7 @@ mod images;
 mod journal;
 mod map;
 mod post;
+mod quests;
 mod spots;
 #[cfg(test)]
 mod tests;
@@ -195,6 +196,7 @@ impl Page {
 struct Pages {
     builds: builds::Builds,
     journal: journal::Journal,
+    quests: quests::Quests,
     map: map::Map,
     gallery: gallery::Gallery,
     spots: spots::Spots,
@@ -452,6 +454,10 @@ impl App {
                 next.screen = Screen::Spot(si);
             }
             Action::Post(si, pi, index) => {
+                if next.tab == "quests" {
+                    next.water = s(&self.model.db.spots[si]["waterbody"]).to_owned();
+                    next.tab = "spots".into();
+                }
                 next.screen = Screen::Post(
                     si,
                     pi,
@@ -565,6 +571,7 @@ impl App {
                     }
                 }
                 let n = journal::merge(&mut merged["journal"], &inc["journal"]);
+                quests::merge(&mut merged, &inc);
                 let old = std::mem::replace(&mut self.model.user, merged);
                 if let Err(e) = self.model.save() {
                     self.model.user = old;
@@ -604,6 +611,7 @@ impl App {
         let handled = match self.page.screen {
             Screen::Gallery(..) | Screen::JournalPhoto(..) => self.pages.gallery.back(),
             Screen::Root if self.page.tab == "journal" => self.pages.journal.back(),
+            Screen::Root if self.page.tab == "quests" => self.pages.quests.back(),
             Screen::Root if self.page.tab == "builds" => self.pages.builds.back(),
             Screen::Post(..) => self.pages.builds.close_calc(),
             _ => false,
@@ -691,7 +699,7 @@ impl App {
             }
             egui::Frame::new().inner_margin(egui::Margin::symmetric(margin,margin.min(12))).show(ui,|ui|{
             if m.read_error{ui.colored_label(GOLD,"Не удалось прочитать user.json. Чтобы сохранить исходные данные, запись отключена.");}
-            if v.db.waters.is_empty() && !matches!(self.page.tab.as_str(),"journal"|"cafe"){
+            if v.db.waters.is_empty() && !matches!(self.page.tab.as_str(),"journal"|"cafe"|"quests"){
                 ui.vertical_centered(|ui|{
                     ui.add_space(ui.available_height()*0.32);
                     ui.heading("FishPoint");
@@ -708,6 +716,7 @@ impl App {
                 match &mut self.page.screen{
                     Screen::Root=>match self.page.tab.as_str(){
                         "journal"=>pages.journal.show(ui,&mut v, &m.dir),
+                        "quests"=>pages.quests.show(ui,&mut v),
                         "cafe"=>cafe::show(ui,&mut v,orders),
                         "builds" if !v.water.is_empty()=>pages.builds.show(ui,&mut v),
                         _ if v.water.is_empty()=>pages.spots.waters(ui,&mut v,&mut pages.builds,self.page.tab=="builds"),
