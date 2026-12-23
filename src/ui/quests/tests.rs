@@ -1,6 +1,100 @@
 use super::*;
 
 #[test]
+fn legacy_catches_credit_both_rare_goals_once_and_retain_manual_marks() {
+    let mut profile = json!({"newYear2027":{
+        "extra":[3,6],
+        "progress":{"extra":{
+            "3":["Лещ","Судак","Густера","Окунь","Ёрш","Язь","Перловица","Ёрш-носарь"],
+            "11":["Угорь"], "30":["Угорь"]
+        },"base":{"12":["Угорь"]}}
+    }});
+    assert!(reconcile(&mut profile));
+    for id in ["11", "30"] {
+        assert_eq!(
+            profile[FIELD]["progress"]["extra"][id],
+            json!(["Угорь", "Ёрш-носарь"])
+        );
+        assert_eq!(
+            profile[FIELD]["auto"]["extra"][id]["species"]["Ёрш-носарь"],
+            "Экстра №3"
+        );
+    }
+    assert_eq!(profile[FIELD]["extra"], json!([3, 6]));
+    assert!(!reconcile(&mut profile));
+    let mut imported = json!({});
+    merge(&mut imported, &profile);
+    merge(&mut imported, &profile);
+    assert_eq!(imported, profile);
+    imported[FIELD]["progress"]["extra"]["3"] = json!([]);
+    reconcile(&mut imported);
+    assert_eq!(imported[FIELD]["progress"]["extra"]["11"], json!(["Угорь"]));
+    assert_eq!(imported[FIELD]["progress"]["extra"]["30"], json!(["Угорь"]));
+    assert!(BOOKS[0].done(&imported, &BOOKS[0].quests[5]));
+}
+
+#[test]
+fn only_proven_water_weight_and_gear_transfer() {
+    let mut user = json!({"newYear2027":{"progress":{
+        "extra":{"3":["Елец","Ёрш","Берш","Подуст"],"13":["Ёрш-носарь"],"2":["Краппи белый","Солнечник красноухий"]},
+        "base":{"9":["Окунь","Судак"],"23":["Сомик канальный"]}
+    }}});
+    reconcile(&mut user);
+    let data = &user[FIELD];
+    assert_eq!(data["extra"], json!([1]));
+    assert_eq!(data["base"], json!([3, 15]));
+    assert_eq!(data["progress"]["extra"]["30"], json!(["Ёрш-носарь"]));
+    assert!(data["progress"]["extra"]["11"].is_null());
+    assert!(data["progress"]["base"]["2"].is_null());
+    assert_eq!(
+        data["progress"]["extra"]["10"],
+        json!(["Краппи белый", "Солнечник красноухий", "Сомик канальный"])
+    );
+    assert!(!reconcile(&mut user));
+}
+
+#[test]
+fn overlapping_sources_do_not_create_circular_credit_or_exceed_the_goal() {
+    let mut user = json!({"newYear2027":{"progress":{
+        "extra":{"3":["Ёрш-носарь"],"11":["Линь золотистый","Амур чёрный"]},
+        "base":{"12":["Угорь","Сиг острожский"],"25":["Ёрш-носарь"]}
+    }}});
+    let data = &mut user[FIELD];
+    data["progress"]["extra"]["30"] = json!(["Белуга каспийская"]);
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["extra"], json!([11, 30]));
+    assert_eq!(arr(&user[FIELD]["progress"]["extra"]["30"]).len(), 5);
+    user[FIELD]["progress"]["extra"]["3"] = json!([]);
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["progress"]["extra"]["11"][2], "Угорь");
+    assert_eq!(user[FIELD]["extra"], json!([11, 30]));
+    user[FIELD]["progress"]["base"]["12"] = json!([]);
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["progress"]["extra"]["11"][2], "Ёрш-носарь");
+    assert_eq!(user[FIELD]["extra"], json!([11]));
+    user[FIELD]["progress"]["base"]["25"] = json!([]);
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["extra"], json!([]));
+    assert_eq!(
+        user[FIELD]["progress"]["extra"]["30"],
+        json!(["Белуга каспийская", "Линь золотистый", "Амур чёрный"])
+    );
+}
+
+#[test]
+fn a_single_confirmed_catch_can_finish_a_weight_goal_without_fabricating_grams() {
+    let mut user =
+        json!({"newYear2027":{"progress":{"base":{"27":["Сиг куорский"]},"extra":{"31":200}}}});
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["extra"], json!([31]));
+    assert_eq!(user[FIELD]["progress"]["extra"]["31"], 200);
+    user[FIELD]["progress"]["base"]["27"] = json!([]);
+    reconcile(&mut user);
+    assert_eq!(user[FIELD]["extra"], json!([]));
+    assert_eq!(user[FIELD]["progress"]["extra"]["31"], 200);
+}
+
+#[test]
 fn all_multi_step_goals_have_choices_and_merge_separately() {
     let mut species = 0;
     let mut weights = 0;
@@ -28,7 +122,8 @@ fn all_multi_step_goals_have_choices_and_merge_separately() {
     );
     assert_eq!(progress["extra"]["27"], 630);
     assert_eq!(BOOKS[1].progress(&user), (2, 1));
-    assert_eq!(BOOKS[0].progress(&user), (0, 0));
+    assert_eq!(user[FIELD]["extra"], json!([6]));
+    assert_eq!(BOOKS[0].progress(&user), (1, 1));
 }
 
 #[test]

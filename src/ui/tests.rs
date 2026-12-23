@@ -954,6 +954,53 @@ fn new_year_catches_drive_points_and_survive_restart() {
 }
 
 #[test]
+fn new_year_automatic_credit_survives_reload_and_can_be_undone_at_source() {
+    let (dir, mut app) = fixture();
+    app.model.user["newYear2027"] = json!({"progress":{"extra":{"11":["Угорь","Амур чёрный"]}}});
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1550., 1060., 1.);
+    w.click(&mut app, "8 видов на донку");
+    w.click(&mut app, "Отметить виды");
+    w.click(&mut app, "Ёрш-носарь");
+    let data = &app.model.user["newYear2027"];
+    assert_eq!(data["extra"], json!([11]));
+    assert_eq!(data["progress"]["extra"]["11"][2], "Ёрш-носарь");
+    assert_eq!(data["progress"]["extra"]["30"][0], "Ёрш-носарь");
+    assert!(
+        app.toast
+            .as_ref()
+            .unwrap()
+            .0
+            .contains("Экстра №11, Экстра №30")
+    );
+    app.model.save().unwrap();
+    let mut profile = Profile::new(dir.path()).read().unwrap().unwrap();
+    assert!(!quests::reconcile(&mut profile));
+    app.model.user = profile;
+    w.click(&mut app, "№, рыба или снасть…");
+    w.draw(&mut app, vec![Event::Text("11".into())]);
+    let rows = w.draw(&mut app, vec![]);
+    assert!(
+        rows.iter()
+            .any(|(s, _)| s.contains("Ёрш-носарь (из «Экстра №3»)"))
+    );
+    w.click(&mut app, "×");
+    w.click(&mut app, "8 видов на донку");
+    w.click(&mut app, "Отметить виды");
+    w.click(&mut app, "Ёрш-носарь");
+    let data = &app.model.user["newYear2027"];
+    assert_eq!(data["extra"], json!([]));
+    assert_eq!(
+        data["progress"]["extra"]["11"],
+        json!(["Угорь", "Амур чёрный"])
+    );
+    assert_eq!(
+        data["progress"]["extra"]["30"],
+        json!(["Угорь", "Амур чёрный"])
+    );
+}
+
+#[test]
 fn cumulative_weight_can_be_added_and_corrected() {
     let (_dir, mut app) = fixture();
     app.navigate(Action::Tab("quests"));

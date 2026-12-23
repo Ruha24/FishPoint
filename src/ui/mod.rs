@@ -352,7 +352,8 @@ impl App {
         let profile = Profile::new(&dir);
         let saved = profile.read();
         let read_error = saved.is_err();
-        let user = data::prepare_user(saved.unwrap_or_default().unwrap_or_default());
+        let mut user = data::prepare_user(saved.unwrap_or_default().unwrap_or_default());
+        let migrated = !read_error && quests::reconcile(&mut user);
         let sync = Arc::new(SyncData::new(&dir)?);
         let assets = Arc::new(Assets::new(&dir)?);
         let images = Images::new(photos.clone(), assets.clone(), &dir);
@@ -372,7 +373,7 @@ impl App {
             profile,
             loading: None,
             modified: None,
-            pending: None,
+            pending: migrated.then(Instant::now),
             read_error,
             load_error: String::new(),
             clock: Arc::default(),

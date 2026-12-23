@@ -3,6 +3,7 @@ use super::*;
 use egui::{ComboBox, ScrollArea};
 use serde::Deserialize;
 use std::sync::LazyLock;
+mod credit;
 mod matching;
 mod progress;
 mod rewards;
@@ -34,6 +35,10 @@ struct Quest {
     waters: Vec<String>,
     location: String,
     fish: Vec<String>,
+    #[serde(default)]
+    min_grams: usize,
+    #[serde(default)]
+    any_gear: bool,
     #[serde(default)]
     species_goal: usize,
     #[serde(default)]
@@ -95,14 +100,28 @@ impl Book {
     }
 }
 pub(super) fn merge(user: &mut Value, incoming: &Value) {
+    credit::strip(user);
+    let mut source = json!({(FIELD): incoming[FIELD]});
+    credit::strip(&mut source);
     for book in BOOKS.iter() {
         for q in &book.quests {
-            book.merge_progress(user, incoming, q);
-            if book.done(incoming, q) && !book.done(user, q) {
+            book.merge_progress(user, &source, q);
+            if book.done(&source, q) && !book.done(user, q) {
                 book.mark(user, q, true)
             }
         }
     }
+    credit::apply(user);
+}
+
+pub(super) fn reconcile(user: &mut Value) -> bool {
+    if !user[FIELD].is_object() {
+        return false;
+    }
+    let before = user[FIELD].clone();
+    credit::strip(user);
+    credit::apply(user);
+    user[FIELD] != before
 }
 
 #[derive(Default)]
@@ -414,8 +433,8 @@ impl Quests {
                             }
                             ui.colored_label(c.water, &q.location);
                             if changed {
-                                book.mark(v.user, q, done);
-                                v.dirty = true;
+                                credit::mark(v, book, q, done);
+                                self.cache = None;
                             }
                             changed
                         });
@@ -585,7 +604,7 @@ impl Quests {
                 });
         }
     }
-    fn summary(&self, ui: &mut Ui, v: &mut View, book: &Book, q: &Quest) {
+    fn summary(&mut self, ui: &mut Ui, v: &mut View, book: &Book, q: &Quest) {
         let c = colors(ui);
         let mut done = book.done(v.user, q);
         quest_frame(ui, done, false).show(ui, |ui| {
@@ -600,13 +619,18 @@ impl Quests {
                     ui.colored_label(c.muted, format!("Шаг {} маршрута", q.route));
                 }
                 if book.check(ui, v.user, q, &mut done, "Выполнено".into()) {
-                    book.mark(v.user, q, done);
-                    v.dirty = true;
+                    credit::mark(v, book, q, done);
+                    self.cache = None;
                 }
             });
             ui.heading(&q.title);
             ui.colored_label(c.water, &q.location);
             ui.label(&q.gear);
+            if let Some(source) = book.automatic(v.user, q)["done"].as_str()
+                && q.species_goal == 0
+            {
+                ui.colored_label(DONE_TEXT, format!("Зачтено автоматически из «{source}»"));
+            }
             ui.colored_label(c.muted, format!("Совет · декабрь 2026\n{}", q.tip));
         });
     }

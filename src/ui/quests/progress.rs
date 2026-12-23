@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, HashSet};
 
 // Справочник видов по водоёмам (ФармТроф, декабрь 2026).
 // Отсутствие свежих постов не должно мешать отметить вид в чек-листе.
+pub(super) static WATERS: LazyLock<BTreeMap<String, Vec<String>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("species.json")).expect("виды по водоёмам"));
+
 pub(super) fn fill_choices(books: &mut [Book]) {
-    let waters: BTreeMap<String, Vec<String>> =
-        serde_json::from_str(include_str!("species.json")).expect("виды по водоёмам");
     let all: BTreeMap<String, String> =
         serde_json::from_slice(crate::web("cafe-fish.json").unwrap()).unwrap();
     for q in books
@@ -27,14 +28,14 @@ pub(super) fn fill_choices(books: &mut [Book]) {
             }
         } else {
             for w in &q.waters {
-                waters[w].iter().for_each(&mut add);
+                WATERS[w].iter().for_each(&mut add);
             }
         }
     }
 }
 
 impl Book {
-    fn entry<'a>(&self, user: &'a Value, q: &Quest) -> &'a Value {
+    pub(super) fn entry<'a>(&self, user: &'a Value, q: &Quest) -> &'a Value {
         &user[FIELD]["progress"][&self.key][q.number.to_string()]
     }
     fn count(&self, user: &Value, q: &Quest) -> usize {
@@ -45,7 +46,7 @@ impl Book {
             entry.as_u64().unwrap_or_default() as usize
         }
     }
-    fn filled(&self, user: &Value, q: &Quest) -> bool {
+    pub(super) fn filled(&self, user: &Value, q: &Quest) -> bool {
         let goal = q.species_goal.max(q.grams_goal);
         goal > 0 && self.count(user, q) >= goal
     }
@@ -58,19 +59,25 @@ impl Book {
         label: String,
     ) -> bool {
         let full = self.filled(user, q);
-        let hint = if !full {
-            "Отметить выполнение"
+        let source = self.automatic(user, q)["done"].as_str();
+        let hint = if !full && let Some(source) = source {
+            format!("Зачтено автоматически. Измени улов в «{source}»")
+        } else if !full {
+            "Отметить выполнение".to_owned()
         } else if q.species_goal > 0 {
-            "Чтобы снять отметку, убери вид из улова"
+            "Чтобы снять отметку, убери вид из улова".to_owned()
         } else {
-            "Чтобы снять отметку, измени общий вес"
+            "Чтобы снять отметку, измени общий вес".to_owned()
         };
-        ui.add_enabled(!full, egui::Checkbox::new(done, label))
-            .on_disabled_hover_text(hint)
+        ui.add_enabled(!full && source.is_none(), egui::Checkbox::new(done, label))
+            .on_disabled_hover_text(&hint)
             .on_hover_text(hint)
             .changed()
     }
     pub(super) fn partial_label(&self, user: &Value, q: &Quest) -> Option<String> {
+        if q.grams_goal > 0 && self.automatic(user, q)["done"].is_string() {
+            return Some(format!("Вес не менее {} г", q.grams_goal));
+        }
         if q.species_goal > 0 || q.grams_goal > 0 {
             let n = self.count(user, q);
             if n > 0 {
@@ -98,7 +105,7 @@ impl Book {
             self.mark(user, q, full);
         }
     }
-    fn toggle(&self, user: &mut Value, q: &Quest, name: &str) {
+    pub(super) fn toggle(&self, user: &mut Value, q: &Quest, name: &str) {
         let mut items = arr(self.entry(user, q)).to_vec();
         let key = fish_key(name);
         let Some(canonical) = q.choices.get(&key) else {
@@ -172,6 +179,10 @@ impl Tracker {
         if goal == 0 {
             return false;
         }
+        if q.grams_goal > 0 && book.automatic(v.user, q)["done"].is_string() {
+            ui.colored_label(DONE_TEXT, format!("Цель достигнута · не менее {goal} г"));
+            return false;
+        }
         let count = book.count(v.user, q);
         let left = goal.saturating_sub(count);
         let c = colors(ui);
@@ -217,8 +228,20 @@ impl Tracker {
                 return;
             }
             let caught = arr(book.entry(v.user, q));
+            let auto = &book.automatic(v.user, q)["species"];
             if !caught.is_empty() {
-                let names = caught.iter().map(s).collect::<Vec<_>>().join(", ");
+                let names = caught
+                    .iter()
+                    .map(|name| {
+                        let name = s(name);
+                        if let Some(source) = auto[name].as_str() {
+                            format!("{name} (из «{source}»)")
+                        } else {
+                            name.to_owned()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 ui.colored_label(DONE_TEXT, format!("Пойманы · {names}"));
             }
             if left > 0 {
@@ -258,12 +281,11 @@ impl Tracker {
             }
             if self.editing {
                 ui.separator();
-                if let Some(name) = self.picker(ui, q, caught) {
-                    book.toggle(v.user, q, &name);
+                if let Some(name) = self.picker(ui, q, caught, auto) {
+                    credit::edit(v, |user| book.toggle(user, q, &name));
                     if book.filled(v.user, q) {
                         self.only_missing = false;
                     }
-                    v.dirty = true;
                     refresh = true;
                 }
             }
@@ -278,7 +300,7 @@ impl Tracker {
         refresh
     }
 
-    fn picker(&mut self, ui: &mut Ui, q: &Quest, caught: &[Value]) -> Option<String> {
+    fn picker(&mut self, ui: &mut Ui, q: &Quest, caught: &[Value], auto: &Value) -> Option<String> {
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.query)
@@ -317,13 +339,16 @@ impl Tracker {
                             } else {
                                 colors(col).text
                             });
-                            if col
-                                .add_enabled(
-                                    on || caught.len() < q.species_goal,
-                                    egui::Checkbox::new(&mut on, label),
-                                )
-                                .changed()
-                            {
+                            let source = auto[name.as_str()].as_str();
+                            let response = col.add_enabled(
+                                source.is_none() && (on || caught.len() < q.species_goal),
+                                egui::Checkbox::new(&mut on, label),
+                            );
+                            if let Some(source) = source {
+                                response.on_disabled_hover_text(format!(
+                                    "Зачтено из «{source}». Сними отметку там"
+                                ));
+                            } else if response.changed() {
                                 chosen = Some(name.to_string());
                             }
                         }
@@ -354,8 +379,7 @@ impl Tracker {
             if (add || set)
                 && let Some(n) = if add { sum } else { grams }
             {
-                book.set_entry(v.user, q, json!(n));
-                v.dirty = true;
+                credit::edit(v, |user| book.set_entry(user, q, json!(n)));
                 self.grams.clear();
                 ui.ctx().request_repaint();
             }
