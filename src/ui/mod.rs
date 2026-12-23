@@ -3,6 +3,7 @@ use appearance::{bold, colors, gradient};
 mod builds;
 mod cafe;
 mod capture;
+mod community;
 mod data;
 mod gallery;
 mod images;

@@ -29,36 +29,52 @@ namespace FishPointCatch
         sealed class Sample {
             public string Slug;
             public WaterSignature Scene;
+            public int Votes;
             public string Line { get { return Slug+"\t"+Scene.Shape+"\t"+Scene.Objects; } }
         }
         readonly string file;
         List<Sample> samples=new List<Sample>();
+        List<Sample> shared=new List<Sample>();
+        public int Votes { get; private set; }
+        public string Hint { get; private set; }
         public string Error { get; private set; }
         public string Slugs { get { return string.Join(",",samples.Select(s=>s.Slug).Distinct().OrderBy(s=>s)); } }
         public WaterMemory(string folder) {
             Error="";
             if(string.IsNullOrEmpty(folder)) return;
             file=Path.Combine(folder,"waters-v1.tsv");
+            RefreshShared();
             try { samples=Read(); }
             catch(IOException) { Error="Не удалось прочитать waters-v1.tsv. Обучение приостановлено."; }
             catch(UnauthorizedAccessException) { Error="Нет доступа к waters-v1.tsv."; }
         }
-        List<Sample> Read() {
+        public void RefreshShared() {
+            if(file==null) return;
+            try {
+                string path=Path.Combine(Path.GetDirectoryName(file),"waters-community.tsv");
+                shared=File.GetLastWriteTimeUtc(path)>DateTime.UtcNow.AddDays(-7) ? Read(path) : new List<Sample>();
+            } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        }
+        List<Sample> Read(string snapshot=null) {
             var result=new List<Sample>();
-            if(!File.Exists(file)) return result;
-            foreach(var line in File.ReadLines(file,Encoding.UTF8)) {
+            string path=snapshot??file;
+            if(!File.Exists(path)) return result;
+            foreach(var line in File.ReadLines(path,Encoding.UTF8)) {
                 var fields=line.Split('\t');
-                int count;
-                if(fields.Length!=3 || WaterTracker.Name(fields[0])=="" ||
+                int count,votes=0;
+                if(fields.Length!=(snapshot==null ? 3 : 4) || WaterTracker.Name(fields[0])=="" ||
+                   (snapshot!=null && (!int.TryParse(fields[3],out votes) || votes<1 || votes>2000)) ||
                    !Regex.IsMatch(fields[1],@"^[1-9]\d{0,4}:[01]:\d{1,3}:\d{1,3}:[01]$") ||
                    !int.TryParse(fields[2],out count) || count<10000 || count>10000000)
                     throw new IOException("Unrecognized water profile");
-                result.Add(new Sample{Slug=fields[0], Scene=new WaterSignature(fields[1],count)});
+                result.Add(new Sample{Slug=fields[0], Scene=new WaterSignature(fields[1],count),Votes=votes});
             }
             return result;
         }
         public string Identify(WaterSignature scene,out bool ambiguous) {
             ambiguous=false;
+            Hint="";
+            Votes=0;
             if(scene==null) return "";
             string answer=scene.Vyunok ? "vyunok" : "";
             foreach(var sample in samples) {
@@ -69,7 +85,21 @@ namespace FishPointCatch
                 }
                 answer=sample.Slug;
             }
-            return answer;
+            if(answer!="") return answer;
+            foreach(var sample in shared) {
+                if(!scene.Similar(sample.Scene)) continue;
+                if(answer!="" && answer!=sample.Slug) {
+                    ambiguous=true;
+                    Votes=0;
+                    return "";
+                }
+                answer=sample.Slug;
+                // Neighbouring groups can contain the same installation.
+                Votes=Math.Max(Votes,sample.Votes);
+            }
+            if(Votes>=3) return answer;
+            if(Votes>0) Hint="Общая база предполагает «"+WaterTracker.Name(answer)+"» ("+Votes+" из 3). Подтвердите водоём в списке.";
+            return "";
         }
         // A correction during the same visit replaces just the newly added example.
         // Labels from independent visits coexist so ambiguous matches stay unknown.

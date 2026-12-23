@@ -337,6 +337,43 @@ class CatchTests
         Console.WriteLine("Water learning, restart, correction, travel and conflict tests passed");
     }
 
+    static void CheckCommunity(string tmp) {
+        string folder=Directory.CreateDirectory(Path.Combine(tmp,"community")).FullName;
+        var w=new WaterTracker(folder);
+        w.SetLogOnly(true);
+        string file=Path.Combine(folder,"waters-community.tsv");
+        var scene=new WaterSignature("21:0:0:8:0",26400);
+        w.Reset(scene);
+        foreach(int votes in new[]{1,2,3}) {
+            File.WriteAllText(file,"kuori\t21:0:0:8:0\t26500\t"+votes+"\n");
+            w.RefreshShared();
+            if(votes<3) Check(w.Slug=="" && w.Notice.Contains("Куори"),"Suggest only, no automatic credit");
+            else Check(w.Slug=="kuori" && w.Source=="Общая база · 3","Three matching installations");
+        }
+        Check(new WaterTracker(folder).Learned=="","Never copy suggestions to local training");
+        File.AppendAllText(file,"sura\t21:0:0:8:0\t26370\t1\n");
+        w.RefreshShared();
+        Check(w.Slug=="" && w.Notice.Contains("несколько"),"Abstain on conflicting community labels");
+        w.Learn(w.Ticket,"belaya");
+        w.RefreshShared();
+        Check(w.Slug=="belaya" && w.Source=="Вручную","Manual selection overrides community");
+        w=new WaterTracker(folder);
+        w.Reset(scene);
+        Check(w.Slug=="belaya" && w.Source.StartsWith("Player.log"),"Local memory wins on next visit");
+        w.Forget("belaya");
+        File.WriteAllText(file,"kuori\t21:0:0:8:0\t26500\t3\n");
+        w.RefreshShared();
+        Check(w.Slug=="kuori","Re-evaluate current scene");
+        File.WriteAllText(file,"");
+        w.RefreshShared();
+        Check(w.Slug=="","Revocation applies without restart");
+        File.WriteAllText(file,"kuori\t21:0:0:8:0\t26500\t3\n");
+        File.SetLastWriteTimeUtc(file,DateTime.UtcNow.AddDays(-8));
+        w.RefreshShared();
+        Check(w.Slug=="","Stale snapshots are ignored");
+        Console.WriteLine("Shared waters: suggestions, quorum, conflicts, priority, withdrawal passed");
+    }
+
     static string SelectItem(int id,string model,bool success=true) {
         return "Context:ItemToHands OUT: 00000000-0000-0000-0000-"+id.ToString("D12")+
                "/"+model+"/"+success+"\r\n";
@@ -387,6 +424,7 @@ class CatchTests
             }
             CheckLogWater(log,signature);
             CheckLearning(tmp,signature);
+            CheckCommunity(tmp);
             CheckRods(log,signature);
             File.WriteAllText(log,"Product name: RussianFishing4\r\n"+signature);
             Check(LogTail.Valid(log),"Not a game log");

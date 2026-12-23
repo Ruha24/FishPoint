@@ -91,7 +91,7 @@ namespace FishPointCatch
         public bool Auto { get { return manual==null; } }
         public bool Arriving { get { return DateTime.UtcNow<until; } }
         public string Source { get { return Slug=="" ? "" : !Auto || confirmed!="" ? "Вручную" :
-            fromLog!="" ? "Player.log (по признакам)" : "Экран РР4 (OCR)"; } }
+            fromLog!="" ? (memory.Votes>=3 ? "Общая база · "+memory.Votes : "Player.log (по признакам)") : "Экран РР4 (OCR)"; } }
         void ClearScreen() {
             detected=candidate="";
             until=DateTime.UtcNow.AddSeconds(35);
@@ -100,10 +100,17 @@ namespace FishPointCatch
             visit++;
             current=scene;
             confirmed=added="";
+            Resolve();
+            ClearScreen();
+        }
+        void Resolve() {
             bool ambiguous;
             fromLog=memory.Identify(current,out ambiguous);
-            notice=ambiguous ? "По журналу подходят несколько водоёмов. Выберите текущий вручную." : "";
-            ClearScreen();
+            notice=ambiguous ? "По журналу подходят несколько водоёмов. Выберите текущий вручную." : memory.Hint;
+        }
+        public void RefreshShared() {
+            memory.RefreshShared();
+            if(confirmed=="") Resolve();
         }
         public void Learn(string ticket,string slug) {
             if(!Auto || Ticket=="" || Ticket!=ticket || WaterTracker.Name(slug)=="") {
@@ -125,9 +132,8 @@ namespace FishPointCatch
             try {
                 memory.Update(slug,null,"");
                 if(confirmed==slug) confirmed=added="";
-                bool ambiguous;
-                if(confirmed=="") fromLog=memory.Identify(current,out ambiguous);
-                notice="Удалены сохранённые примеры для «"+Name(slug)+"».";
+                if(confirmed=="") Resolve();
+                notice="Удалены сохранённые примеры для «"+Name(slug)+"». "+notice;
             } catch(IOException) { notice="Не удалось удалить примеры из waters-v1.tsv."; }
               catch(UnauthorizedAccessException) { notice="Нет доступа к waters-v1.tsv."; }
         }

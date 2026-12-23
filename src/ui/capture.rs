@@ -129,11 +129,13 @@ pub(super) struct Recorder {
     manual_water: bool,
     log_only: bool,
     forget_water: String,
+    community: community::Community,
     pub(super) last: String,
 }
 impl Recorder {
     pub fn new(dir: PathBuf, log_only: bool) -> Self {
         let mut this = Self {
+            community: community::Community::new(&dir),
             dir,
             log_only,
             ..Default::default()
@@ -302,6 +304,9 @@ impl Recorder {
         dirty
     }
     pub fn poll(&mut self, user: &mut Value, ctx: &Context) -> bool {
+        if self.community.poll(&self.dir, ctx) {
+            self.command("refresh-shared");
+        }
         self.repaint.get_or_init(|| ctx.clone());
         if let Some(inbox) = &self.inbox {
             for fields in inbox.try_iter() {
@@ -466,6 +471,7 @@ impl Recorder {
                     }
                 }
                 if running { self.memory_ui(ui,v); }
+                self.community.show(ui,&self.dir);
                 if self.water.is_empty() {
                     ui.colored_label(c.muted,"Пока засчитываются только задания без ограничения по водоёму.");
                 }

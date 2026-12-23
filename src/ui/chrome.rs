@@ -409,6 +409,13 @@ fn status(ui: &mut Ui, v: &mut View, update: &Update, sync: &SyncData, assets: &
     ui.separator();
     ui.strong("Что нового");
     ui.label(
+        RichText::new("1.9.12   Общая база водоёмов")
+            .font(bold(ui, 16.))
+            .color(colors(ui).accent),
+    );
+    ui.label("FishPoint получает подсказки от других игроков. Чтобы поделиться своими отметками, откройте «Улов» и разверните «Общая база водоёмов». Отправка по умолчанию выключена.");
+    ui.separator();
+    ui.label(
         RichText::new("1.9.11   Обучение по журналу РР4")
             .font(bold(ui, 16.))
             .color(colors(ui).accent),

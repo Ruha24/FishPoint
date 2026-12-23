@@ -50,6 +50,12 @@ namespace FishPointCatch
         void ControlFromParent(string command)
         {
             if(closing) return;
+            if(command=="refresh-shared") {
+                water.RefreshShared();
+                gearTicket++;
+                Publish();
+                return;
+            }
             if(command.StartsWith("learn:",StringComparison.Ordinal)) {
                 string[] parts=command.Split(':');
                 if(parts.Length!=3) return;
