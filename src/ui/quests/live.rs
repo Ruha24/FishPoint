@@ -3,7 +3,7 @@
 use super::*;
 use crate::ui::capture::Row;
 
-fn natural(name: &str) -> bool {
+pub(super) fn natural(name: &str) -> bool {
     matches!(
         name,
         "червь"

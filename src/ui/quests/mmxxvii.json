@@ -197,7 +197,7 @@
           "Щука обыкновенная",
           "Язь"
         ],
-        "method": "float"
+        "method": "pole_bolo"
       },
       {
         "number": 6,
@@ -358,7 +358,8 @@
         "location": "Северский Донец",
         "fish": [],
         "method": "spin",
-        "species_goal": 9
+        "species_goal": 9,
+        "power": "L|UL"
       },
       {
         "number": 14,
@@ -374,7 +375,8 @@
         "location": "Куори",
         "fish": [],
         "method": "pole",
-        "species_goal": 10
+        "species_goal": 10,
+        "line_limit": 3000
       },
       {
         "number": 15,
@@ -430,7 +432,8 @@
         "fish": [
           "Подуст"
         ],
-        "method": "pole"
+        "method": "pole",
+        "power": "UL"
       },
       {
         "number": 18,
@@ -475,7 +478,9 @@
           "Щука обыкновенная",
           "Язь"
         ],
-        "species_goal": 12
+        "species_goal": 12,
+        "line_limit": 5000,
+        "power": "L|UL"
       },
       {
         "number": 19,
@@ -526,7 +531,8 @@
           "Щука обыкновенная",
           "Язь"
         ],
-        "method": "spin"
+        "method": "spin",
+        "line_limit": 10000
       },
       {
         "number": 21,
@@ -541,7 +547,7 @@
         ],
         "location": "Янтарное",
         "fish": [],
-        "method": "bottom",
+        "method": "picker",
         "species_goal": 16
       },
       {
@@ -560,7 +566,7 @@
         "fish": [
           "Таймень"
         ],
-        "method": "spin"
+        "method": "cast"
       },
       {
         "number": 23,
@@ -578,7 +584,7 @@
         "fish": [
           "Сельдь черноморская"
         ],
-        "method": "float"
+        "method": "bolo"
       },
       {
         "number": 24,
@@ -596,7 +602,8 @@
         "fish": [
           "Лосось ладожский"
         ],
-        "method": "spin"
+        "method": "spinning",
+        "power": "UL"
       },
       {
         "number": 25,
@@ -615,8 +622,9 @@
           "Амур чёрный",
           "Амур белый"
         ],
-        "method": "bottom",
-        "grams_goal": 50000
+        "method": "feeder",
+        "grams_goal": 50000,
+        "reel_max": 3000
       },
       {
         "number": 26,
@@ -654,7 +662,7 @@
         "fish": [
           "Синец"
         ],
-        "method": "float",
+        "method": "pole_bolo",
         "grams_goal": 1000
       },
       {
@@ -673,7 +681,9 @@
         "fish": [
           "Окунь большеротый"
         ],
-        "method": "spin"
+        "method": "spin",
+        "reel_max": 2000,
+        "low_profile": true
       },
       {
         "number": 29,
@@ -692,7 +702,8 @@
           "Толстолобик белый",
           "Толстолобик пёстрый"
         ],
-        "method": "bottom"
+        "method": "bottom",
+        "reel_max": 4000
       },
       {
         "number": 30,
@@ -830,7 +841,8 @@
         "fish": [],
         "method": "pole",
         "small": true,
-        "species_goal": 14
+        "species_goal": 14,
+        "line_limit": 1500
       },
       {
         "number": 33,
@@ -869,7 +881,6 @@
         "fish": [
           "Ленок острорылый"
         ],
-        "method": "spin",
         "bait": "mouse|squirrel|мыш|белка|грызун"
       },
       {
@@ -920,9 +931,8 @@
         ],
         "location": "Ладожское озеро / Ладожский архипелаг",
         "fish": [],
-        "method": "spin",
-        "trophy": true,
-        "rig": "джерк"
+        "method": "jerk",
+        "trophy": true
       },
       {
         "number": 38,
@@ -939,7 +949,8 @@
         "fish": [],
         "method": "spin",
         "bait": "walker|popper|pencil|вокер|уокер|поппер|топвотер|topwater",
-        "species_goal": 9
+        "species_goal": 9,
+        "power": "L|UL"
       },
       {
         "number": 39,
@@ -1023,7 +1034,8 @@
         "fish": [
           "Линь Квольсдорфский"
         ],
-        "method": "bottom"
+        "method": "picker_feeder",
+        "reel_max": 2000
       },
       {
         "number": 42,
@@ -1466,7 +1478,8 @@
           "Амур белый",
           "Амур чёрный"
         ],
-        "grams_goal": 30000
+        "grams_goal": 30000,
+        "bait": "natural"
       },
       {
         "number": 18,
@@ -1482,8 +1495,9 @@
         "location": "Куори",
         "fish": [],
         "method": "spin",
-        "bait": "колебал|spoon|hunter|soturi|kiruuna|zeiman",
-        "species_goal": 7
+        "bait": "колебал|spoon|hunter|soturi|kiruuna",
+        "species_goal": 7,
+        "power": "L|UL"
       },
       {
         "number": 19,
@@ -1538,7 +1552,7 @@
           "Карп чешуйчатый",
           "Карп зеркальный"
         ],
-        "method": "bottom",
+        "method": "picker",
         "species_goal": 2
       },
       {
@@ -1555,7 +1569,7 @@
         ],
         "location": "Медвежье",
         "fish": [],
-        "method": "bottom",
+        "method": "picker_feeder",
         "bait": "опарыш|личинк|мотыл|короед|кастер|ручейник",
         "species_goal": 5
       },
@@ -1597,7 +1611,8 @@
           "Амур белый",
           "Амур чёрный"
         ],
-        "method": "bottom"
+        "method": "picker_feeder",
+        "power": "M"
       },
       {
         "number": 25,

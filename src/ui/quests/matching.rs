@@ -11,6 +11,7 @@ pub(super) struct Point {
     pub activity: Activity,
     pub count: usize,
     pub other_gear: bool,
+    pub missing: Vec<&'static str>,
 }
 
 #[derive(Default)]
@@ -20,68 +21,8 @@ pub(super) struct Matches {
     pub fresh: usize,
 }
 
-// Отсеиваем до сбора видов и рейтинга. Иначе чужая снасть попадает
-// в «Другие условия», а при пустом способе ловли — даже в основной список.
-fn float_report(p: &Value, pole_only: bool) -> bool {
-    let method = norm(value(p, "method"));
-    let rig = norm(value(p, "rig"));
-    let pole_method = matches!(method.as_str(), "мах" | "маховая ловля" | "маховое удилище");
-    if !pole_method && !matches!(method.as_str(), "" | "поплавочная ловля") {
-        return false;
-    }
-    // Упоминание маха в обсуждении точки с клипсой не подтверждает снасть автора.
-    if method.is_empty() && rig.is_empty() && !value(p, "clip").is_empty() {
-        return false;
-    }
-    let fixed = matches!(rig.as_str(), "глухая" | "глухая оснастка");
-    let pole_rig = matches!(rig.as_str(), "мах" | "мах, скользящий поплавок");
-    let sliding = rig == "скользящий поплавок";
-    let other_float = matches!(
-        rig.as_str(),
-        "матчевая" | "болонская" | "карповая волосяная" | "живцовая поплавочная"
-    ) || (rig == "живцовая" && method == "поплавочная ловля");
-    if !(rig.is_empty() || fixed || pole_rig || sliding || other_float)
-        || (pole_only && other_float)
-    {
-        return false;
-    }
-    let comment = norm(s(&p["comment"]));
-    let mut pole = pole_method || pole_rig;
-    for word in comment.split(|c: char| !c.is_alphabetic()) {
-        if [
-            "донк",
-            "донн",
-            "доноч",
-            "фидер",
-            "пикер",
-            "патерностер",
-            "спиннинг",
-        ]
-        .iter()
-        .any(|prefix| word.starts_with(prefix))
-            || (pole_only && (word.starts_with("болон") || word.starts_with("матч")))
-        {
-            return false;
-        }
-        pole |= matches!(word, "мах" | "маха" | "махом" | "махе" | "махи" | "махах")
-            || word.starts_with("махов");
-    }
-    pole || fixed || (!pole_only && (!method.is_empty() || sliding || other_float))
-}
-
-// В постах часто есть только вид и наживка. Не приписываем такому
-// сообщению подходящий вес, класс удилища или размер катушки.
-fn different_gear(q: &Quest, p: &Value) -> bool {
-    let method = value(p, "method");
-    if q.method == "shore"
-        && !matches!(
-            method,
-            "Доночная ловля" | "Донная ловля" | "Поплавочная ловля"
-        )
-        && !norm(s(&p["comment"])).contains("с берега")
-    {
-        return true;
-    }
+// Альтернативы допустимы только после строгой проверки снасти.
+fn other_conditions(q: &Quest, p: &Value) -> bool {
     if q.night {
         let hour = value(p, "gametime")
             .split_once(':')
@@ -93,38 +34,23 @@ fn different_gear(q: &Quest, p: &Value) -> bool {
             return true;
         }
     }
-    let other = match q.method.as_str() {
-        "spin" => !matches!(method, "" | "Спиннинговая ловля" | "Троллинг"),
-        "bottom" => !matches!(method, "" | "Донная ловля" | "Доночная ловля"),
-        _ => false,
-    };
-    let conflicts = |key: &str, rule: &str| {
-        if rule.is_empty() {
-            return false;
-        }
-        let field = norm(value(p, key));
-        !rule.split('|').any(|word| field.contains(word))
-    };
-    other
-        || conflicts("bait", &q.bait)
-        || conflicts("rig", &q.rig)
-        || (q.small
-            && !q.float_fishing()
-            && method.is_empty()
-            && !arr(&p["species"]).iter().any(|f| {
-                matches!(
-                    s(f),
-                    "Уклейка"
-                        | "Пескарь обыкновенный"
-                        | "Елец"
-                        | "Ёрш"
-                        | "Гольян"
-                        | "Гольян озёрный"
-                        | "Лягушка"
-                        | "Ротан"
-                        | "Доросома северная"
-                )
-            }))
+    q.small
+        && !q.gear_filter()
+        && value(p, "method").is_empty()
+        && !arr(&p["species"]).iter().any(|f| {
+            matches!(
+                s(f),
+                "Уклейка"
+                    | "Пескарь обыкновенный"
+                    | "Елец"
+                    | "Ёрш"
+                    | "Гольян"
+                    | "Гольян озёрный"
+                    | "Лягушка"
+                    | "Ротан"
+                    | "Доросома северная"
+            )
+        })
 }
 
 fn trophy(p: &Value) -> bool {
@@ -136,12 +62,14 @@ fn trophy(p: &Value) -> bool {
 pub(super) fn find(
     db: &Db,
     q: &Quest,
-    water: &str,
-    fish: &str,
+    filter: &PointFilter,
     now: i64,
     excluded: &[Value],
+    rigs: &Value,
 ) -> Matches {
     let mut result = Matches::default();
+    let water = filter.place.as_str();
+    let fish = filter.species.as_str();
     let targets: HashSet<_> = q.fish.iter().map(|name| fish_key(name)).collect();
     let caught: HashSet<_> = excluded.iter().map(|name| fish_key(s(name))).collect();
     let names: HashSet<_> = db
@@ -161,32 +89,36 @@ pub(super) fn find(
         }
         let mut ids = Vec::new();
         let mut fallback = Vec::new();
+        let mut first_missing = Vec::new();
         for (pi, p) in arr(&spot["posts"]).iter().enumerate() {
             let stamp = p["_ts"].as_i64().unwrap_or_default();
             if stamp <= 0 || stamp > now + 300_000 || (q.small && trophy(p)) {
                 continue;
             }
-            if q.method == "shore"
-                && matches!(value(p, "method"), "Морская ловля в отвес" | "Троллинг")
-            {
-                continue;
-            }
-            if q.float_fishing() && !float_report(p, q.method == "pole") {
-                continue;
-            }
-            let mut found = false;
-            for name in arr(&p["species"])
+            let mut candidates = arr(&p["species"])
                 .iter()
                 .map(s)
                 .filter(|n| names.contains(n))
-            {
+                .peekable();
+            if candidates.peek().is_none() {
+                continue;
+            }
+            let Some(missing) = filter.tackle.check(q, p, rigs) else {
+                continue;
+            };
+            let mut found = false;
+            for name in candidates {
                 result.species.insert(name.to_owned());
                 found |= fish.is_empty() || name == fish;
             }
             if !found {
                 continue;
             }
-            if different_gear(q, p) || (q.trophy && !trophy(p)) {
+            let other = other_conditions(q, p) || (q.trophy && !trophy(p));
+            if ids.is_empty() && (!other || fallback.is_empty()) {
+                first_missing = missing;
+            }
+            if other {
                 fallback.push(pi);
             } else {
                 ids.push(pi);
@@ -216,6 +148,7 @@ pub(super) fn find(
             activity,
             count: ids.len(),
             other_gear,
+            missing: first_missing,
         });
     }
     result.points.sort_by_key(|r| {

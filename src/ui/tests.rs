@@ -1038,6 +1038,38 @@ fn new_year_full_catalog_on_real_snapshot() {
 }
 
 #[test]
+fn new_year_tackle_dropdown_switches_between_bottom_and_pole() {
+    let (_dir, mut app) = fixture();
+    app.model.db=Db::from_json(json!({
+        "waterbodies":[{"slug":"vyunok","name":"Вьюнок"}],
+        "spots":[
+            {"id":"a","waterbody":"vyunok","coord":"12:34","posts":[{"id":"a","date":"2026-12-20T05:30:00Z","species":["Судак"],"values":{"rig":"Патерностер"}}]},
+            {"id":"b","waterbody":"vyunok","coord":"56:78","posts":[{"id":"b","date":"2026-12-20T05:30:00Z","species":["Судак"],"values":{"rig":"Глухая"}}]}
+        ]
+    })).unwrap();
+    app.navigate(Action::Tab("quests"));
+    let win = Window::new(1450., 1200., 1.25);
+    win.ctx.style_mut(|s| s.animation_time = 0.);
+    for (before, choice, bottom, pole) in [
+        ("Все подходящие", "Донка", true, false),
+        ("Донка", "Мах", false, true),
+        ("Мах", "Все подходящие", true, true),
+    ] {
+        win.click(&mut app, &format!("Снасть · {before}"));
+        win.click(&mut app, choice);
+        win.draw(&mut app, vec![]);
+        let labels = win.draw(&mut app, vec![]);
+        for (coordinate, visible) in [("12:34", bottom), ("56:78", pole)] {
+            assert_eq!(
+                labels.iter().any(|(s, _)| s == coordinate),
+                visible,
+                "{choice} {coordinate}"
+            );
+        }
+    }
+}
+
+#[test]
 fn new_year_catches_drive_points_and_survive_restart() {
     let (dir, mut app) = fixture();
     app.model.user["newYear2027"] = json!({"extra":[6],"base":[10,16],"progress":{"extra":{"3":["Налим","Дрейссена речная","Елец","Пескарь обыкновенный","Ёрш","Окунь","Язь"]}}});

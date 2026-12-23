@@ -2,6 +2,7 @@
 //! Изменять профиль и новогодние счётчики может только основной поток FishPoint.
 use super::*;
 mod line;
+pub(super) use line::grams as line_grams;
 mod poles;
 use anyhow::ensure;
 pub(super) use poles::PoleLines;

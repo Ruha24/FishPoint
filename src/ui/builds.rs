@@ -24,6 +24,10 @@ pub use rig::best_rig;
 use rig::{Part, Source};
 use shop::{SHOP, money};
 
+pub(super) fn rod_type(name: &str) -> &'static str {
+    shop::item(shop::lookup("rod", name)).map_or("", |item| item.rod_type.as_str())
+}
+
 pub(super) fn component_names() -> impl Iterator<Item = (&'static str, &'static str)> {
     SHOP.groups.iter().flat_map(|(kind, indices)| {
         indices

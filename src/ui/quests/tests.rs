@@ -1,5 +1,13 @@
 use super::*;
 
+fn filter(place: &str, species: &str) -> PointFilter {
+    PointFilter {
+        place: place.into(),
+        species: species.into(),
+        ..Default::default()
+    }
+}
+
 #[test]
 fn legacy_catches_credit_both_rare_goals_once_and_retain_manual_marks() {
     let mut profile = json!({"newYear2027":{
@@ -130,8 +138,8 @@ fn all_multi_step_goals_have_choices_and_merge_separately() {
 fn already_caught_species_are_excluded_from_mixed_posts() {
     let db = Db::from_json(json!({"waterbodies":[],"spots":[
         {"waterbody":"vyunok","coord":"1:2","posts":[
-            {"id":"a","date":"2026-12-23T09:00:00Z","species":["Пескарь","Ёрш"]},
-            {"id":"b","date":"2026-12-23T08:00:00Z","species":["Ёрш","Белоглазка"]}]}
+            {"id":"a","date":"2026-12-23T09:00:00Z","species":["Пескарь","Ёрш"],"values":{"method":"Донная ловля"}},
+            {"id":"b","date":"2026-12-23T08:00:00Z","species":["Ёрш","Белоглазка"],"values":{"rig":"Патерностер"}}]}
     ]}))
     .unwrap();
     let q = &BOOKS[0].quests[2];
@@ -141,10 +149,10 @@ fn already_caught_species_are_excluded_from_mixed_posts() {
     let result = matching::find(
         &db,
         q,
-        "",
-        "",
+        &filter("", ""),
         now,
         &[json!("Пескарь обыкновенный"), json!("Ёрш")],
+        &Value::Null,
     );
     assert_eq!(result.points[0].pi, 1);
     assert_eq!(result.points[0].fish, "Белоглазка");
@@ -235,8 +243,16 @@ fn only_relevant_posts_contribute_to_date_and_activity() {
           {"id":"g","date":"2026-12-23T10:00:00Z","species":["Елец"],"values":{"method":"Поплавочная ловля"}},
           {"id":"h","date":"2026-12-21T10:00:00Z","species":["Елец"],"values":{"method":"Доночная ловля"}}]}
     ]})).unwrap();
-    let find =
-        |n: usize, w: &str, f: &str| matching::find(&db, &BOOKS[0].quests[n - 1], w, f, now, &[]);
+    let find = |n: usize, w: &str, f: &str| {
+        matching::find(
+            &db,
+            &BOOKS[0].quests[n - 1],
+            &filter(w, f),
+            now,
+            &[],
+            &Value::Null,
+        )
+    };
     let r = find(1, "", "");
     assert_eq!(r.fresh, 1);
     assert_eq!(
@@ -273,7 +289,7 @@ fn pole_reports_exclude_bottom_even_from_alternatives_and_species() {
             {"id":"h","date":"2026-12-21T11:00:00Z","species":["Окунь"],"values":{"clip":"12"},"comment":"В чате ловят на мах"}]}
     ]})).unwrap();
     let q = &BOOKS[0].quests[31];
-    let r = matching::find(&db, q, "vyunok", "", ms, &[]);
+    let r = matching::find(&db, q, &filter("vyunok", ""), ms, &[], &Value::Null);
     assert_eq!(r.fresh, 1);
     assert_eq!(
         r.points
@@ -287,17 +303,32 @@ fn pole_reports_exclude_bottom_even_from_alternatives_and_species() {
         ["Густера", "Лягушка"]
     );
     assert!(
-        matching::find(&db, q, "vyunok", "Язь", ms, &[])
+        matching::find(&db, q, &filter("vyunok", "Язь"), ms, &[], &Value::Null)
             .points
             .is_empty()
     );
     assert!(
-        matching::find(&db, &BOOKS[1].quests[6], "vyunok", "", ms, &[])
-            .points
-            .is_empty()
+        matching::find(
+            &db,
+            &BOOKS[1].quests[6],
+            &filter("vyunok", ""),
+            ms,
+            &[],
+            &Value::Null
+        )
+        .points
+        .is_empty()
     );
     assert_eq!(
-        matching::find(&db, &BOOKS[0].quests[2], "vyunok", "Язь", ms, &[]).fresh,
+        matching::find(
+            &db,
+            &BOOKS[0].quests[2],
+            &filter("vyunok", "Язь"),
+            ms,
+            &[],
+            &Value::Null
+        )
+        .fresh,
         1
     );
 }
@@ -316,19 +347,313 @@ fn trophy_time_lure_and_recent_archive_are_distinct() {
             {"id":"d","date":"2026-12-23T09:00:00Z","species":["Ленок острорылый"],"values":{"bait":"Orig Popper 4-F006"}},
             {"id":"e","date":"2026-12-10T09:00:00Z","species":["Ленок острорылый"],"values":{"bait":"Mouse White 35"}}]}
     ]})).unwrap();
-    let night = matching::find(&db, &BOOKS[1].quests[27], "", "", ms, &[]);
+    let night = matching::find(
+        &db,
+        &BOOKS[1].quests[27],
+        &filter("", ""),
+        ms,
+        &[],
+        &Value::Null,
+    );
     assert_eq!(
         (night.fresh, night.points[0].pi, night.points[0].count),
         (1, 1, 1)
     );
-    let rodent = matching::find(&db, &BOOKS[0].quests[33], "", "", ms, &[]);
+    let rodent = matching::find(
+        &db,
+        &BOOKS[0].quests[33],
+        &filter("", ""),
+        ms,
+        &[],
+        &Value::Null,
+    );
     assert_eq!((rodent.fresh, rodent.points[0].pi), (0, 1));
-    let surface = matching::find(&db, &BOOKS[0].quests[37], "", "", ms, &[]);
+    let surface = matching::find(
+        &db,
+        &BOOKS[0].quests[37],
+        &filter("", ""),
+        ms,
+        &[],
+        &Value::Null,
+    );
     assert_eq!((surface.fresh, surface.points[0].pi), (1, 0));
     db.spots[0]["posts"][1]["values"]["gametime"] = json!("15:30");
-    let day = matching::find(&db, &BOOKS[1].quests[27], "", "", ms, &[]);
+    let day = matching::find(
+        &db,
+        &BOOKS[1].quests[27],
+        &filter("", ""),
+        ms,
+        &[],
+        &Value::Null,
+    );
     assert_eq!(day.fresh, 0);
     assert!(day.points[0].other_gear);
+}
+
+#[test]
+fn all_quest_gear_rules_accept_compatible_reports_and_reject_conflicts() {
+    let rod = |name: &str| json!({"rod":{"type":name}});
+    let values = |v: Value| json!({"values":v});
+    let bait = |b: &str| values(json!({"bait":b}));
+    let rig = |r: &str| values(json!({"rig":r}));
+    let bottom = rig("Патерностер");
+    let spin = rig("Джиговая");
+    let pole = rig("Глухая");
+    let picker = rod("Пикер");
+    let feeder = rod("Фидер");
+    let mut checked = std::collections::BTreeSet::new();
+    let mut verify = |branch: usize, numbers: &[usize], good: &Value, bad: &Value| {
+        for &n in numbers {
+            let q = &BOOKS[branch].quests[n - 1];
+            assert!(
+                gear::Choice::All.check(q, good, &Value::Null).is_some(),
+                "{} #{n} {}",
+                branch,
+                q.gear
+            );
+            assert!(
+                gear::Choice::All.check(q, bad, &Value::Null).is_none(),
+                "{} #{n} {}",
+                branch,
+                q.gear
+            );
+            assert!(
+                gear::Choice::All
+                    .check(q, &Value::Null, &Value::Null)
+                    .is_none()
+            );
+            checked.insert((branch, n));
+        }
+    };
+    verify(0, &[2, 5, 14, 17, 27, 32, 39, 42], &pole, &bottom);
+    verify(0, &[3, 29], &bottom, &spin);
+    verify(0, &[7, 12, 13, 20, 28, 35], &spin, &pole);
+    verify(0, &[18], &rod_with_class("UL"), &rod_with_class("ML"));
+    verify(0, &[21], &picker, &feeder);
+    verify(0, &[22], &rod("Кастинговое"), &rod("Спиннинг"));
+    verify(0, &[23], &rig("Болонская"), &pole);
+    verify(0, &[24], &rod("Спиннинг"), &rod("Кастинговое"));
+    verify(0, &[25], &feeder, &picker);
+    verify(0, &[34], &bait("Mouse White 35"), &bait("Orig Popper"));
+    verify(
+        0,
+        &[36],
+        &json!({"comment":"Ловил с берега"}),
+        &json!({"comment":"С лодки"}),
+    );
+    verify(0, &[37], &rod("Джерковое"), &rig("Оснастка с джеркбейтом"));
+    verify(0, &[38], &bait("Balsa Walker"), &bait("Balsa Crank"));
+    verify(0, &[41], &feeder, &rod("Карповое"));
+    verify(
+        1,
+        &[1],
+        &bait("Мотыль + Опарыш"),
+        &bait("Искусственный мотыль"),
+    );
+    verify(1, &[2, 16], &spin, &bottom);
+    verify(
+        1,
+        &[5],
+        &values(json!({"rig":"Матчевая","bait":"Ручейник"})),
+        &bait("Ручейник"),
+    );
+    verify(1, &[7, 11, 14, 29], &pole, &spin);
+    verify(1, &[17], &bait("Зерно кукурузы"), &bait("Лосось (бойл)"));
+    verify(1, &[18], &bait("Soturi 46g-010"), &bait("Zeiman Crank"));
+    verify(1, &[21], &picker, &bottom);
+    verify(
+        1,
+        &[22],
+        &values(json!({"rod":"Пикер","bait":"Личинка подёнки"})),
+        &values(json!({"rod":"Фидер","bait":"Бойл"})),
+    );
+    verify(1, &[23], &rig("Джиг с опушкой"), &spin);
+    verify(1, &[24], &feeder, &rod("Карповое"));
+    verify(1, &[27], &rig("Дропшот"), &rig("Искусственная приманка"));
+    for (branch, book) in BOOKS.iter().enumerate() {
+        for q in &book.quests {
+            assert_eq!(checked.contains(&(branch, q.number)), q.gear_filter());
+            if !q.gear_filter() {
+                assert!(q.gear.starts_with("Любая снасть"));
+                for post in [&spin, &bottom, &pole] {
+                    assert!(gear::Choice::All.check(q, post, &Value::Null).is_some());
+                }
+            }
+        }
+    }
+}
+
+fn rod_with_class(class: &str) -> Value {
+    json!({"rod":{"type":"Фидер","class":class}})
+}
+
+#[test]
+fn gear_uses_local_photos_catalog_classes_lines_and_reel_limits() {
+    let check =
+        |n: usize, p: Value| gear::Choice::All.check(&BOOKS[0].quests[n - 1], &p, &Value::Null);
+    let hash = "a".repeat(64);
+    let p = json!({"media":[format!("/image/{hash}.jpg")],"values":{"method":"Донная ловля"}});
+    let kits = json!({hash:{"name":"Kama Impuls P300"}});
+    assert!(
+        gear::Choice::All
+            .check(&BOOKS[0].quests[20], &p, &kits)
+            .is_some()
+    );
+    assert!(
+        gear::Choice::All
+            .check(&BOOKS[0].quests[24], &p, &kits)
+            .is_none()
+    );
+    let kit = |reel: &str| json!({"rod":{"name":"Kama Fantazia FD370","reel":reel}});
+    assert_eq!(check(25, kit("")).unwrap(), ["катушку"]);
+    assert!(
+        check(25, kit("Beluga Tagara II 3000 SHS"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(check(25, kit("Beluga Tagara II 4000 SHS")).is_none());
+    assert!(check(29, kit("3500")).is_none());
+    assert!(check(29, kit("4000")).is_some());
+    assert!(check(41, kit("3000")).is_none());
+    let cast = |reel: &str| json!({"rod":{"name":"Segun Ultima CST-M60UL","reel":reel}});
+    assert!(
+        check(28, cast("Низкопрофильная байткастовая"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(check(28, cast("Классическая байткастовая")).is_none());
+    assert!(check(13, cast("")).unwrap().is_empty());
+    assert!(check(13, json!({"rod":{"name":"Segun Ultima CST-M68ML"}})).is_none());
+    assert!(
+        check(
+            32,
+            json!({"rod":{"type":"Маховое","line":"1,6 кг","leader":"1 кг"}})
+        )
+        .is_none()
+    );
+    assert!(check(20,json!({"rod":{"name":"Express Fishing Corona S60L","line":"Simmons ExtraSilk - 22LB HK"}})).is_none());
+    assert!(check(18, json!({"comment":"Класс L, леска 5,1 кг"})).is_none());
+    assert!(
+        check(18, json!({"comment":"Класс L, леска 5 кг"}))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(check(25, json!({"comment":"Фидер, катушка 5000"})).is_none());
+    assert!(check(5, json!({"rod":{"type":"Матчевое","rig":"Глухая"}})).is_none());
+    assert!(
+        check(
+            3,
+            json!({"values":{"method":"Доночная ловля","rig":"Джиговая"}})
+        )
+        .is_none()
+    );
+    assert!(
+        check(
+            3,
+            json!({"values":{"method":"Доночная ловля"},"comment":"Поймал на мах"})
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn tackle_picker_only_offers_permitted_choices() {
+    use gear::Choice::*;
+    let options = |n: usize| gear::Choice::options(&BOOKS[0].quests[n - 1]);
+    assert!(options(1).contains(&Bottom) && options(1).contains(&Pole));
+    assert_eq!(options(2), [All, Pole, Bolo, Match]);
+    assert_eq!(options(3), [All, Picker, Feeder, Carp]);
+    assert_eq!(options(5), [All, Pole, Bolo]);
+    assert_eq!(options(7), [All, Spin, Cast]);
+    assert_eq!(options(41), [All, Picker, Feeder]);
+    assert!(options(32).is_empty() && options(22).is_empty());
+    assert!(
+        Pole.check(
+            &BOOKS[0].quests[2],
+            &json!({"values":{"rig":"Глухая"}}),
+            &Value::Null
+        )
+        .is_none()
+    );
+    let mut quests = Quests::default();
+    quests.select(1);
+    quests.points.tackle = Bottom;
+    quests.select(2);
+    assert_eq!(quests.points.tackle, All);
+}
+
+#[test]
+fn tackle_picker_filters_posts_before_species_aggregation() {
+    use gear::Choice::*;
+    let ms = chrono::DateTime::parse_from_rfc3339("2026-12-23T12:00:00Z")
+        .unwrap()
+        .timestamp_millis();
+    let db=Db::from_json(json!({"waterbodies":[],"spots":[
+        {"waterbody":"losinoe","coord":"12:34","posts":[
+            {"id":"a","date":"2026-12-22T11:00:00Z","species":["Ёрш"],"values":{"rig":"Патерностер"}},
+            {"id":"b","date":"2026-12-21T11:00:00Z","species":["Плотва обыкновенная"],"rod":{"type":"Фидер"}},
+            {"id":"c","date":"2026-12-01T11:00:00Z","species":["Елец"],"values":{"rig":"Глухая"}}]},
+        {"waterbody":"losinoe","coord":"12:35","posts":[
+            {"id":"d","date":"2026-12-22T11:00:00Z","species":["Окунь"]}]}
+    ]})).unwrap();
+    let query = |tackle| {
+        matching::find(
+            &db,
+            &BOOKS[0].quests[9],
+            &PointFilter {
+                tackle,
+                ..filter("losinoe", "")
+            },
+            ms,
+            &[],
+            &Value::Null,
+        )
+    };
+    let bottom = query(Bottom);
+    assert_eq!((bottom.points.len(), bottom.fresh), (1, 1));
+    assert_eq!((bottom.points[0].pi, bottom.points[0].count), (0, 2));
+    assert_eq!(bottom.species.len(), 2);
+    let pole = query(Pole);
+    assert_eq!(
+        (
+            pole.points[0].pi,
+            pole.points[0].count,
+            pole.points[0].activity.recent
+        ),
+        (2, 1, 0)
+    );
+    assert_eq!(pole.species.into_iter().collect::<Vec<_>>(), ["Елец"]);
+    assert_eq!(query(Feeder).points[0].pi, 1);
+    assert!(query(Picker).points.is_empty());
+    assert_eq!(query(All).points.len(), 2);
+}
+
+#[test]
+fn feeder_filter_excludes_incompatible_gear_before_choosing_latest() {
+    let ms = chrono::DateTime::parse_from_rfc3339("2026-12-23T12:00:00Z")
+        .unwrap()
+        .timestamp_millis();
+    let db=Db::from_json(json!({"waterbodies":[],"spots":[
+        {"waterbody":"old_burg","coord":"21:67","posts":[
+            {"id":"a","date":"2026-12-22T11:00:00Z","species":["Амур белый"],"rod":{"type":"Фидер","reel":"6000"}},
+            {"id":"b","date":"2026-12-01T11:00:00Z","species":["Карп чешуйчатый"],"rod":{"type":"Фидер","reel":"2000"}}]},
+        {"waterbody":"old_burg","coord":"12:34","posts":[
+            {"id":"c","date":"2026-12-21T11:00:00Z","species":["Амур чёрный"],"rod":{"type":"Пикер","reel":"2000"}}]}
+    ]})).unwrap();
+    let r = matching::find(
+        &db,
+        &BOOKS[0].quests[24],
+        &filter("old_burg", ""),
+        ms,
+        &[],
+        &Value::Null,
+    );
+    assert_eq!((r.fresh, r.points.len()), (0, 1));
+    assert_eq!((r.points[0].pi, r.points[0].count), (1, 1));
+    assert_eq!(
+        r.species.into_iter().collect::<Vec<_>>(),
+        ["Карп чешуйчатый"]
+    );
 }
 
 #[test]
@@ -340,7 +665,14 @@ fn catalog_matches_snapshot_when_available() {
     for b in BOOKS.iter() {
         for q in &b.quests {
             assert!(q.waters.iter().all(|w| !db.name(w).is_empty()));
-            let matches = matching::find(&db, q, "", "", Utc::now().timestamp_millis(), &[]);
+            let matches = matching::find(
+                &db,
+                q,
+                &filter("", ""),
+                Utc::now().timestamp_millis(),
+                &[],
+                &Value::Null,
+            );
             eprintln!(
                 "{} #{} {} / {} points",
                 b.key,

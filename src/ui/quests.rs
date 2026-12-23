@@ -4,6 +4,7 @@ use egui::{ComboBox, ScrollArea};
 use serde::Deserialize;
 use std::sync::LazyLock;
 mod credit;
+mod gear;
 mod live;
 pub(super) use live::{credit_catch, credit_pole};
 mod matching;
@@ -50,6 +51,14 @@ struct Quest {
     #[serde(default)]
     method: String,
     #[serde(default)]
+    power: String,
+    #[serde(default)]
+    line_limit: u32,
+    #[serde(default)]
+    reel_max: u32,
+    #[serde(default)]
+    low_profile: bool,
+    #[serde(default)]
     bait: String,
     #[serde(default)]
     rig: String,
@@ -61,8 +70,11 @@ struct Quest {
     night: bool,
 }
 impl Quest {
-    fn float_fishing(&self) -> bool {
-        matches!(self.method.as_str(), "pole" | "float")
+    fn gear_filter(&self) -> bool {
+        !self.method.is_empty()
+            || !self.bait.is_empty()
+            || !self.rig.is_empty()
+            || !self.power.is_empty()
     }
     fn allows(&self, slug: &str) -> bool {
         self.waters.is_empty() || self.waters.iter().any(|w| w == slug)
@@ -136,6 +148,13 @@ pub(super) fn reconcile(user: &mut Value) -> bool {
     user[FIELD] != before
 }
 
+#[derive(Default, Clone, PartialEq, Eq, Hash)]
+struct PointFilter {
+    place: String,
+    species: String,
+    tackle: gear::Choice,
+}
+
 #[derive(Default)]
 pub(super) struct Quests {
     branch: usize,
@@ -149,12 +168,11 @@ pub(super) struct Quests {
     detail: bool,
     rewards: Option<rewards::Pass>,
     tracker: progress::Tracker,
-    species: String,
-    place: String,
+    points: PointFilter,
     weekly: bool,
     limit: usize,
     fallback_limit: usize,
-    cache: Option<(u64, i64, usize, usize, String, String)>,
+    cache: Option<(u64, i64, usize, usize, PointFilter)>,
     matches: matching::Matches,
 }
 const STAGES: [&str; 6] = [
@@ -239,8 +257,10 @@ impl Quests {
             self.tracker = Default::default();
             self.limit = 0;
             self.fallback_limit = 0;
-            self.species.clear();
-            self.place = self.water.clone();
+            self.points = PointFilter {
+                place: self.water.clone(),
+                ..Default::default()
+            };
         }
     }
     fn header(&mut self, ui: &mut Ui, v: &mut View) {
@@ -334,8 +354,8 @@ impl Quests {
             let old = self.water.clone();
             water_picker(ui, "quest_water", v.db, &mut self.water, None);
             if old != self.water {
-                self.place = self.water.clone();
-                self.species.clear()
+                self.points.place = self.water.clone();
+                self.points.species.clear()
             }
             if !split {
                 self.options(ui, false)
@@ -523,27 +543,29 @@ impl Quests {
         let q = &book.quests[self.selected - 1];
         let c = colors(ui);
         let id = (self.branch, q.number);
-        if !self.place.is_empty() && v.db.name(&self.place).is_empty() {
-            self.place.clear()
+        if !self.points.place.is_empty() && v.db.name(&self.points.place).is_empty() {
+            self.points.place.clear()
         }
-        let stamp = (
+        let mut stamp = (
             v.revision,
             v.now / 60_000,
             self.branch,
             q.number,
-            self.place.clone(),
-            self.species.clone(),
+            self.points.clone(),
         );
         if self.cache.as_ref() != Some(&stamp) {
             let skip = self.tracker.excluded(book, v.user, q);
-            self.matches = matching::find(v.db, q, &self.place, &self.species, v.now, skip);
-            if !self.species.is_empty() && !self.matches.species.contains(&self.species) {
-                self.species.clear();
-                self.matches = matching::find(v.db, q, &self.place, "", v.now, skip);
+            self.matches = matching::find(v.db, q, &self.points, v.now, skip, v.rigs);
+            if !self.points.species.is_empty()
+                && !self.matches.species.contains(&self.points.species)
+            {
+                self.points.species.clear();
+                stamp.4.species.clear();
+                self.matches = matching::find(v.db, q, &self.points, v.now, skip, v.rigs);
             }
             self.cache = Some(stamp);
         }
-        let salt = egui::Id::new(("quest_detail", id, &self.place, &self.species, self.weekly));
+        let salt = egui::Id::new(("quest_detail", id, &self.points, self.weekly));
         ScrollArea::vertical()
             .id_salt(salt)
             .auto_shrink([false, false])
@@ -589,8 +611,12 @@ impl Quests {
         let id = (self.branch, q.number);
         let text = if q.method == "pole" {
             "Показаны отчёты с указанием маха или глухой оснастки. Удилище, леску и вес рыбы проверь в посте."
+        } else if q.method == "shore" {
+            "Показаны отчёты о ловле с берега. Проверь место ловли в посте."
+        } else if q.gear_filter() {
+            "Точки отобраны по снасти из отчёта. Вес рыбы и дополнительные условия проверь в посте."
         } else {
-            "Вес, время и снасти проверь в посте. В отчётах игроков могут быть указаны не все условия задания."
+            "Вес и время проверь в посте. В отчётах игроков могут быть указаны не все условия задания."
         };
         ui.label(RichText::new(text).small().color(colors(ui).muted));
         let list = &self.matches.points;
@@ -610,6 +636,10 @@ impl Quests {
                 GOLD,
                 if self.weekly {
                     "За неделю подходящих отчётов нет."
+                } else if self.points.tackle != gear::Choice::All && other.is_empty() {
+                    "По выбранной снасти отчётов нет. Выбери другую снасть или «Все подходящие»."
+                } else if q.gear_filter() && other.is_empty() {
+                    "Нет отчётов с подходящей снастью. Посты без данных о нужном способе ловли, оснастке или наживке скрыты."
                 } else {
                     "Нет точек по заданным условиям."
                 },
@@ -618,9 +648,9 @@ impl Quests {
         points(ui, v, shown, &mut self.limit);
         if !other.is_empty() {
             let title = format!("Другие условия или мало данных · {}", other.len());
-            let note = "Здесь ловили нужные виды. Способ ловли, время или другие требования отличаются либо не указаны.";
+            let note = "Здесь ловили нужные виды. Время, вес или трофейность могут отличаться от условий задания.";
             egui::CollapsingHeader::new(title)
-                .id_salt(("other", id, self.weekly, &self.species, &self.place))
+                .id_salt(("other", id, self.weekly, &self.points))
                 .default_open(shown.is_empty())
                 .show(ui, |ui| {
                     ui.colored_label(colors(ui).muted, note);
@@ -660,33 +690,47 @@ impl Quests {
     }
     fn point_filters(&mut self, ui: &mut Ui, v: &View, q: &Quest) -> bool {
         let mut changed = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if q.waters.len() != 1 {
-                let old = self.place.clone();
-                water_picker(ui, "quest_place", v.db, &mut self.place, Some(q));
-                if old != self.place {
-                    self.species.clear();
+                let old = self.points.place.clone();
+                water_picker(ui, "quest_place", v.db, &mut self.points.place, Some(q));
+                if old != self.points.place {
+                    self.points.species.clear();
                     changed = true;
                 }
             }
+            let choices = gear::Choice::options(q);
+            if !choices.is_empty() {
+                let old = self.points.tackle;
+                ComboBox::from_id_salt("quest_tackle")
+                    .width(221.)
+                    .truncate()
+                    .selected_text(format!("Снасть · {}", old.label()))
+                    .show_ui(ui, |ui| {
+                        for &choice in choices {
+                            ui.selectable_value(&mut self.points.tackle, choice, choice.label());
+                        }
+                    });
+                changed |= old != self.points.tackle;
+            }
             if self.matches.species.len() > 1 {
-                let old = self.species.clone();
-                let label = if self.species.is_empty() {
+                let old = self.points.species.clone();
+                let label = if self.points.species.is_empty() {
                     "Все виды"
                 } else {
-                    &self.species
+                    &self.points.species
                 };
                 ComboBox::from_id_salt("quest_species")
                     .width(222.)
                     .truncate()
                     .selected_text(label)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.species, String::new(), "Все виды");
+                        ui.selectable_value(&mut self.points.species, String::new(), "Все виды");
                         for f in &self.matches.species {
-                            ui.selectable_value(&mut self.species, f.clone(), f);
+                            ui.selectable_value(&mut self.points.species, f.clone(), f);
                         }
                     });
-                changed |= old != self.species;
+                changed |= old != self.points.species;
             }
         });
         changed
@@ -735,6 +779,7 @@ fn point(ui: &mut Ui, v: &mut View, r: &matching::Point) {
                 }
             });
             ui.colored_label(c.water, &r.fish);
+            let kit = builds::best_rig(post, v.rigs).unwrap_or(Value::Null);
             let line = [
                 ("bait", "Наживка"),
                 ("lureset", "Приманка"),
@@ -744,16 +789,28 @@ fn point(ui: &mut Ui, v: &mut View, r: &matching::Point) {
                 ("gametime", "Игровое время"),
                 ("method", "Способ"),
                 ("rig", "Оснастка"),
+                ("rod", "Удилище"),
+                ("class", "Класс"),
+                ("reel", "Катушка"),
+                ("line", "Леска"),
             ]
             .into_iter()
             .filter_map(|(k, label)| {
-                let x = data::value(post, k);
+                let part = match k {
+                    "rod" => "name",
+                    "lureset" => "lure",
+                    _ => k,
+                };
+                let x = gear::field(post, &kit, k, part);
                 (!x.is_empty()).then(|| format!("{label}  {x}"))
             })
             .collect::<Vec<_>>()
             .join("   ·   ");
             if !line.is_empty() {
                 ui.label(line);
+            }
+            if !r.missing.is_empty() {
+                ui.colored_label(GOLD, format!("Проверь в посте · {}", r.missing.join(", ")));
             }
             ui.colored_label(
                 c.muted,

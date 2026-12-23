@@ -42,7 +42,7 @@ static CATALOG: LazyLock<HashMap<String, u32>> = LazyLock::new(|| {
     map
 });
 
-fn grams(text: &str) -> Option<u32> {
+pub(in crate::ui) fn grams(text: &str) -> Option<u32> {
     if text.is_empty() {
         return None;
     }

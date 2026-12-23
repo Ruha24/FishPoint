@@ -250,13 +250,6 @@ impl Tracker {
                     if point.other_gear {
                         break;
                     }
-                    let post = &v.db.spots[point.si]["posts"][point.pi];
-                    if !q.method.is_empty()
-                        && !q.float_fishing()
-                        && data::value(post, "method").is_empty()
-                    {
-                        continue;
-                    }
                     for name in point.fish.split(", ") {
                         if let Some(f) = q.choices.get(&fish_key(name))
                             && !caught.iter().any(|v| v == f)
