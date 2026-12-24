@@ -18,7 +18,8 @@ class HourlyCollectionTest(unittest.TestCase):
         for key in ("EMAIL", "PASSWORD"):
             self.assertIn("FARMTROF_" + key + ": ${{ secrets.FARMTROF_BACKUP_" + key + " }}", src)
             self.assertNotIn("secrets.FARMTROF_" + key, src)
-        self.assertIn("cron: '0 * * * *'", src)
+        self.assertIn("cron: '50 * * * *'", src)
+        self.assertIn("FAILED_LOGIN_RUN: ${{ inputs.failed_login_run }}", src)
         self.assertEqual(src.count("cron:"), 1)
         self.assertNotIn("workflow_run:", src)
         self.assertIn("name: Собрать кафе и точки ФармТрофа", src)
@@ -40,6 +41,37 @@ class HourlyCollectionTest(unittest.TestCase):
                 conclusion="skipped" if skipped else "failure")]}]}
         self.assertEqual(cafe_watch.next_attempt(api, now, 3), now + 15 * 60)
         self.assertIn("Собрать заказы кафе", cafe_watch.COLLECT_STEPS)
+
+    def test_password_change_only_excludes_the_specified_failed_run_without_orders(self):
+        now = datetime.fromisoformat("2026-12-24T14:50:00Z").timestamp()
+        run = dict(id=42, status="completed", conclusion="failure", run_attempt=1,
+                   updated_at="2026-12-24T14:46:00Z")
+        orders = dict(name="Обновить список заказов", conclusion="skipped")
+        job = dict(conclusion="failure", steps=[
+            dict(name="Собрать кафе и точки ФармТрофа", started_at="2026-12-24T14:36:01Z",
+                 conclusion="success"), orders])
+
+        def api(path):
+            return {"workflow_runs": [run]} if "workflows" in path else {"jobs": [job]}
+
+        self.assertLess(cafe_watch.next_attempt(api, now, 45, "42"), now)
+        for selected in ("", "43"):
+            self.assertGreater(cafe_watch.next_attempt(api, now, 45, selected), now)
+        for target, key, value in ((run, "run_attempt", 2), (run, "conclusion", "success"),
+                                   (orders, "conclusion", "success"), (orders, "conclusion", "failure"),
+                                   (job, "conclusion", "success")):
+            with self.subTest(key=key, value=value), patch.dict(target, {key: value}):
+                self.assertGreater(cafe_watch.next_attempt(api, now, 45, "42"), now)
+
+    def test_schedule_does_not_apply_manual_password_change(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(
+                os.environ, GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="45", FAILED_LOGIN_RUN="42",
+                GITHUB_OUTPUT=str(Path(folder) / "output")), patch.object(
+                cafe_watch, "next_attempt", return_value=0) as check:
+            for event, expected in (("schedule", ""), ("workflow_dispatch", "42")):
+                os.environ["GITHUB_EVENT_NAME"] = event
+                cafe_watch.check_interval()
+                self.assertEqual(check.call_args.args[2:], (45, expected))
 
     def test_retry_cannot_hide_a_recent_attempt(self):
         now = datetime.fromisoformat("2026-12-17T19:50:00+00:00").timestamp()

@@ -23,7 +23,7 @@ def due(assets, now):
     return True
 
 
-def next_attempt(api, now, current_id):
+def next_attempt(api, now, current_id, failed_login_run=""):
     """Учитываем фактический старт сбора, включая неудачи и внешние запуски."""
     runs = api("actions/workflows/cafe.yml/runs?branch=main&per_page=100")["workflow_runs"]
     last = 0
@@ -34,6 +34,13 @@ def next_attempt(api, now, current_id):
             continue
         # Повторный запуск может пропустить вход, хотя первая попытка уже его выполнила.
         for job in api(f"actions/runs/{run['id']}/jobs?filter=all&per_page=100")["jobs"]:
+            # После смены пароля оператор может исключить одну неудачную попытку.
+            # Если заказы публиковались или запуск повторяли, интервал сохраняется.
+            if (str(run["id"]) == failed_login_run and run.get("run_attempt") == 1
+                    and run.get("conclusion") == "failure" and job.get("conclusion") == "failure"
+                    and any(s["name"] == "Обновить список заказов" and s["conclusion"] == "skipped"
+                            for s in job.get("steps", []))):
+                continue
             for step in job.get("steps", []):
                 if step["name"] in COLLECT_STEPS and step["conclusion"] != "skipped" and step["started_at"]:
                     last = max(last, datetime.fromisoformat(step["started_at"]).timestamp())
@@ -48,7 +55,10 @@ def check_interval():
     if int(os.environ["GITHUB_RUN_ATTEMPT"]) > 1:
         print("Для повторного сбора запустите новое задание.")
         return
-    deadline = next_attempt(api, time.time(), int(os.environ["GITHUB_RUN_ID"]))
+    failed = ""
+    if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        failed = os.environ.get("FAILED_LOGIN_RUN", "").strip()
+    deadline = next_attempt(api, time.time(), int(os.environ["GITHUB_RUN_ID"]), failed)
     wait = deadline - time.time()
     # GitHub запускает задания с разной задержкой. Если до конца часа
     # осталось несколько минут, дождёмся его без обращений к ФармТрофу.

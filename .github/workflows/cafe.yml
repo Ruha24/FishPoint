@@ -2,13 +2,17 @@ name: FishPoint — кафе и точки
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '50 * * * *'
   workflow_dispatch:
     inputs:
       force:
         description: Совместимость со старым планировщиком (часовой интервал сохраняется)
         type: boolean
         default: false
+      failed_login_run:
+        description: После смены пароля укажите ID неудачного запуска без публикации кафе
+        type: string
+        required: false
 
 concurrency:
   group: fishpoint-cafe
@@ -53,6 +57,7 @@ jobs:
         id: interval
         env:
           GH_TOKEN: ${{ github.token }}
+          FAILED_LOGIN_RUN: ${{ inputs.failed_login_run }}
         run: python cafe_watch.py --interval
       - name: Проверить сбор без обращения к сайту
         run: python -m unittest discover -s tests -p 'test_cloud_collect.py'
