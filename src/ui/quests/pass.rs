@@ -78,7 +78,152 @@ impl Recovery {
     }
 }
 
+// Очки РР4 и локальные отметки могут относиться к одним и тем же
+// заданиям. Никогда не складываем их и не угадываем задания по сумме.
+fn read_overview(user: &mut Value, fields: &[String]) -> Option<String> {
+    let [_, branch, score, maximum, gifts, total, rows @ ..] = fields else {
+        return None;
+    };
+    let book = BOOKS.iter().find(|b| b.key == *branch)?;
+    let score = score.parse::<usize>().ok()?;
+    let maximum = maximum.parse::<usize>().ok()?;
+    if maximum != book.maximum()
+        || score > maximum
+        || total.parse::<usize>().ok()? != book.gifts.len()
+        || gifts.parse::<usize>().ok()? != book.gifts.partition_point(|g| g.points <= score)
+        || rows.len() > book.quests.len()
+    {
+        return None;
+    }
+
+    let mut updated = json!({(FIELD):user[FIELD]});
+    if !updated[FIELD].is_object() {
+        updated[FIELD] = json!({});
+    }
+    if !updated[FIELD]["gamePoints"].is_object() {
+        updated[FIELD]["gamePoints"] = json!({});
+    }
+    updated[FIELD]["gamePoints"][branch] = json!(score);
+    // Не пересчитываем отметки и связи между заданиями при чтении
+    // только заголовка. В нём нет сведений о конкретных поимках.
+    let mut visible_points = 0;
+    let mut previous = 0;
+    if !rows.is_empty() {
+        credit::strip(&mut updated);
+    }
+    for row in rows {
+        let mut parts = row.split('|');
+        let id = parts.next()?.parse::<usize>().ok()?;
+        let cost = parts.next()?.parse::<usize>().ok()?;
+        let arc = parts.next()?.parse::<usize>().ok()?;
+        let q = book.quests.get(id.checked_sub(1)?)?;
+        if id <= previous
+            || id != q.number
+            || cost != q.points
+            || arc > 180
+            || parts.next().is_some()
+        {
+            return None;
+        }
+        previous = id;
+        if arc == 180 {
+            visible_points += cost;
+            if visible_points > score {
+                return None;
+            }
+            book.mark(&mut updated, q, true);
+            if q.species_goal > 0 {
+                updated[FIELD]["passCount"][branch][id.to_string()] = json!(q.species_goal);
+            }
+        } else if q.species_goal > 1 && !book.done(&updated, q) {
+            // Дуга измерена по 180 отсчётам. У границы двух значений
+            // ждём карточку с точным числом. Виды и вес не достраиваем.
+            let scaled = arc * q.species_goal;
+            let n = (scaled + 90) / 180;
+            let old = updated[FIELD]["passCount"][branch][id.to_string()]
+                .as_u64()
+                .unwrap_or(0);
+            if n > 0 && n < q.species_goal && scaled.abs_diff(180 * n) <= 54 && n as u64 > old {
+                updated[FIELD]["passCount"][branch][id.to_string()] = json!(n);
+            }
+        }
+    }
+    if !rows.is_empty() {
+        credit::apply(&mut updated);
+    }
+    if updated[FIELD] == user[FIELD] {
+        return None;
+    }
+    user[FIELD] = updated[FIELD].take();
+    let name = if branch == "extra" {
+        "Экстра"
+    } else {
+        "Обычные"
+    };
+    Some(format!("Пасс РР4 · {name} · {score}/{maximum} очк."))
+}
+
+fn card_fish(q: &Quest, row: &str) -> Option<(String, Value)> {
+    let mut cells = row.split('|');
+    let key = fish_key(cells.next()?);
+    let name = if q.species_goal > 0 {
+        q.choices.get(&key)?
+    } else if !q.fish.is_empty() {
+        q.fish.iter().find(|f| fish_key(f) == key)?
+    } else {
+        static NAMES: LazyLock<std::collections::BTreeMap<String, String>> = LazyLock::new(|| {
+            let all: std::collections::BTreeMap<String, String> =
+                serde_json::from_slice(crate::web("cafe-fish.json").unwrap()).unwrap();
+            all.into_keys()
+                .filter(|n| n.chars().any(char::is_lowercase))
+                .map(|n| (fish_key(&n), n))
+                .collect()
+        });
+        NAMES.get(&key)?
+    };
+    let grams = cells.next()?.parse::<usize>().ok()?;
+    let water = cells.next()?;
+    let rig = cells.next()?;
+    let bait = cells.next()?;
+    let cm = cells.next()?;
+    if cells.next().is_some()
+        || !(1..=5_000_000).contains(&grams)
+        || grams < q.min_grams
+        || q.small && grams > 100
+        || !water.is_empty() && !q.allows(water)
+        || rig.len() > 180
+        || bait.len() > 240
+        || cm.len() > 8
+    {
+        return None;
+    }
+    let lake = if water.is_empty() && q.waters.len() == 1 {
+        &q.waters[0]
+    } else {
+        water
+    };
+    Some((
+        name.clone(),
+        json!({"grams":grams,"water":lake,"rig":rig,"bait":bait,"cm":cm}),
+    ))
+}
+
+fn merge_fish(stored: &mut Value, detail: Value) {
+    if stored.is_null() || stored["grams"] != detail["grams"] {
+        *stored = detail;
+    } else {
+        for key in ["water", "rig", "bait", "cm"] {
+            if s(&stored[key]).is_empty() && !s(&detail[key]).is_empty() {
+                stored[key] = detail[key].clone();
+            }
+        }
+    }
+}
+
 pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<String> {
+    if fields.first().is_some_and(|tag| tag == "season") {
+        return read_overview(user, fields);
+    }
     let [tag, branch, id, unit, n, total, rows @ ..] = fields else {
         return None;
     };
@@ -105,42 +250,9 @@ pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<St
         _ => return None,
     };
     let limit = if complete { q.species_goal } else { count };
-    let mut details = Vec::new();
-    if q.species_goal > 0 {
-        for row in rows {
-            let mut cells = row.split('|');
-            let key = fish_key(cells.next()?);
-            let name = q.choices.get(&key)?;
-            let grams = cells.next()?.parse::<usize>().ok()?;
-            let water = cells.next()?;
-            let rig = cells.next()?;
-            let bait = cells.next()?;
-            let cm = cells.next()?;
-            if cells.next().is_some()
-                || !(1..=5_000_000).contains(&grams)
-                || grams < q.min_grams
-                || q.small && grams > 100
-                || !water.is_empty() && !q.allows(water)
-                || rig.len() > 180
-                || bait.len() > 240
-                || cm.len() > 8
-                || details.iter().any(|(n, _)| n == name)
-            {
-                return None;
-            }
-            let lake = if water.is_empty() && q.waters.len() == 1 {
-                &q.waters[0]
-            } else {
-                water
-            };
-            details.push((
-                name.clone(),
-                json!({"grams":grams,"water":lake,"rig":rig,"bait":bait,"cm":cm}),
-            ));
-        }
-        if details.len() > limit {
-            return None;
-        }
+    let details: Vec<_> = rows.iter().filter_map(|row| card_fish(q, row)).collect();
+    if !rows.is_empty() && details.is_empty() {
+        return None;
     }
     let label = book.label(q);
     let mut updated = json!({(FIELD):user[FIELD]});
@@ -149,21 +261,13 @@ pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<St
         let mut names = arr(book.entry(&updated, q)).to_vec();
         for (name, detail) in details {
             if !names.iter().any(|n| fish_key(s(n)) == fish_key(&name)) {
+                if names.len() >= limit {
+                    continue;
+                }
                 names.push(json!(name));
             }
             let stored = &mut updated[FIELD]["passFish"][branch][id][&name];
-            if stored.is_null() || stored["grams"] != detail["grams"] {
-                *stored = detail;
-            } else {
-                for key in ["water", "rig", "bait", "cm"] {
-                    if s(&stored[key]).is_empty() && !s(&detail[key]).is_empty() {
-                        stored[key] = detail[key].clone();
-                    }
-                }
-            }
-        }
-        if names.len() > limit {
-            return None;
+            merge_fish(stored, detail);
         }
         // Остальные виды могут быть за пределами видимой страницы. Не добавляем
         // фиктивных рыб и не складываем счётчик игры с локальными поимками.
@@ -179,9 +283,34 @@ pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<St
         if !names.is_empty() {
             book.set_entry(&mut updated, q, Value::Array(names));
         }
-    } else if unit == "grams" && count as u64 > book.entry(&updated, q).as_u64().unwrap_or_default()
-    {
-        book.set_entry(&mut updated, q, json!(count));
+    } else {
+        // Список поимок не суммируем. В зачёт веса идёт только число из РР4.
+        if !details.is_empty() {
+            let stored = &mut updated[FIELD]["passRows"][branch][id];
+            let mut records = arr(stored).to_vec();
+            let mut occurrences = std::collections::BTreeMap::new();
+            for (name, mut detail) in details {
+                detail["name"] = json!(name);
+                let ordinal = occurrences
+                    .entry((name.clone(), detail["grams"].as_u64()))
+                    .or_insert(0);
+                let position = *ordinal;
+                *ordinal += 1;
+                if let Some(record) = records
+                    .iter_mut()
+                    .filter(|r| r["name"] == name && r["grams"] == detail["grams"])
+                    .nth(position)
+                {
+                    merge_fish(record, detail);
+                } else if q.grams_goal > 0 || records.is_empty() {
+                    records.push(detail);
+                }
+            }
+            *stored = Value::Array(records);
+        }
+        if unit == "grams" && count as u64 > book.entry(&updated, q).as_u64().unwrap_or_default() {
+            book.set_entry(&mut updated, q, json!(count));
+        }
     }
     if complete {
         book.mark(&mut updated, q, true);
@@ -196,7 +325,7 @@ pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<St
     } else if q.species_goal > 0 {
         let seen = arr(book.entry(user, q)).len();
         if seen < count {
-            format!("видов {seen} из {count} в игре · прокрути список")
+            format!("распознано видов {seen} из {count} в игре")
         } else {
             format!("{seen}/{goal} видов")
         }

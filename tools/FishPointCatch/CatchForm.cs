@@ -364,7 +364,7 @@ namespace FishPointCatch
 
         async void CheckGear()
         {
-            if(scanningGear || busy || !Enabled) return;
+            if(passScan!=null || scanningGear || busy || !Enabled) return;
             var now=DateTime.UtcNow;
             var rod=rods.Current;
             var known=equipment.Get(rod);
@@ -390,9 +390,10 @@ namespace FishPointCatch
                     bool passOpen=false;
                     var result=await Task.Run(()=>{
                         var rows=gearReader.ReadRows(bmp);
-                        passOpen=PassCard.Visible(rows);
+                        if(scanPass) passMessage=PassOverview.Read(rows,bmp,gearReader);
+                        passOpen=passMessage!=null || PassCard.Visible(rows);
                         if(passOpen) {
-                            if(scanPass) passMessage=PassCard.Read(rows,bmp,gearReader);
+                            if(scanPass && passMessage==null) passMessage=PassCard.Read(rows,bmp,gearReader);
                             return Tuple.Create<Gear,BaitFrame,bool,string>(null,null,false,"");
                         }
                         if(recover && (passMessage=Keepnet.Read(rows,bmp,gearReader))!=null) {
@@ -452,6 +453,7 @@ namespace FishPointCatch
 
         void Poll()
         {
+            if(passScan!=null) CheckPassScan();
             if(DateTime.UtcNow>=nextPrune) {
                 nextPrune=DateTime.UtcNow.AddMinutes(1);
                 equipment.Expire(DateTime.Now);

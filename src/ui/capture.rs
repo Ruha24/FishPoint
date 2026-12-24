@@ -118,7 +118,14 @@ impl Drop for Module {
 }
 
 #[derive(Default)]
+pub(super) struct PassScan {
+    pub running: bool,
+    pub message: String,
+}
+
+#[derive(Default)]
 pub(super) struct Recorder {
+    pub(super) scan: PassScan,
     dir: PathBuf,
     poles: PoleLines,
     module: Option<Module>,
@@ -170,7 +177,10 @@ impl Recorder {
                     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                         let fields: Vec<_> = line.split('\t').map(str::to_owned).collect();
                         if fields.len() != 26
-                            && !matches!(fields[0].as_str(), "pass" | "history" | "keepnet")
+                            && !matches!(
+                                fields[0].as_str(),
+                                "pass" | "season" | "history" | "keepnet" | "scan"
+                            )
                         {
                             continue;
                         }
@@ -246,6 +256,32 @@ impl Recorder {
             self.command("water:auto");
         }
     }
+    pub(super) fn toggle_pass_scan(&mut self) {
+        if self.module.is_none() && !cfg!(test) {
+            self.start();
+        }
+        let start = !self.scan.running;
+        let command = if start {
+            quests::scan_command()
+        } else {
+            "cancel-scan".into()
+        };
+        if let Some(pipe) = self.module.as_mut().and_then(|m| m.process.stdin.as_mut())
+            && writeln!(pipe, "{command}").is_ok()
+        {
+            self.scan.running = start;
+            self.scan.message = if start {
+                "Перейди в РР4 и открой новогодние задания. Не двигай мышь. Esc — остановить."
+            } else {
+                "Остановка сканирования…"
+            }
+            .into();
+        } else {
+            self.scan.running = false;
+            self.scan.message = "Модуль чтения недоступен. Проверь вкладку «Улов».".into();
+        }
+    }
+
     fn command(&mut self, cmd: &str) {
         if let Some(pipe) = self.module.as_mut().and_then(|m| m.process.stdin.as_mut())
             && writeln!(pipe, "{cmd}").is_err()
@@ -377,10 +413,17 @@ impl Recorder {
         let mut dirty = false;
         if let Some(inbox) = &self.inbox {
             for fields in inbox.try_iter() {
+                if fields.first().is_some_and(|s| s == "scan") {
+                    if let [_, state, note] = fields.as_slice() {
+                        self.scan.running = state == "running";
+                        self.scan.message.clone_from(note);
+                    }
+                    continue;
+                }
                 if self.recovery.receive(&fields) {
                     continue;
                 }
-                if fields.first().is_some_and(|tag| tag == "pass") {
+                if matches!(fields.first().map(String::as_str), Some("pass" | "season")) {
                     if let Some(note) = quests::read_card(user, &fields) {
                         self.last_pass.clone_from(&note);
                         self.last = note;
@@ -404,6 +447,7 @@ impl Recorder {
         let dirty = self.receive(user);
         if self.module.as_mut().is_some_and(Module::finished) {
             self.module = None;
+            self.scan = PassScan::default();
             self.error = "Запись прервана. Проверьте русский компонент OCR в Windows.".into();
         }
         if self.check.as_mut().is_some_and(Module::finished) {
@@ -417,6 +461,7 @@ impl Recorder {
         self.inbox = None;
         let dirty = self.sync_rows(user) || received;
         self.status.clear();
+        self.scan = PassScan::default();
         dirty
     }
 
@@ -570,7 +615,7 @@ impl Recorder {
                     ui.horizontal_wrapped(|ui|{
                         let mut auto=self.field(6)=="1";
                         if ui.checkbox(&mut auto,"Авточтение снасти и пасса")
-                            .on_hover_text("При позднем запуске также читает вид и вес из открытого садка для подтверждения в «Экстра» №32.").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
+                            .on_hover_text("Читает очки и видимые задания открытого пасса РР4. Прокручивай список с паузами по 3–4 секунды. Из садка берёт подсказки для «Экстра» №32.").changed(){self.command(if auto{"auto-on"}else{"auto-off"})}
                         if !self.field(3).is_empty() {ui.strong(self.field(3));}
                         if !self.field(4).is_empty() {
                             ui.colored_label(c.accent,self.field(4));
@@ -794,11 +839,14 @@ mod tests {
             tx.send(text.split('\t').map(str::to_owned).collect())
                 .unwrap()
         };
+        send("season\tbase\t12\t55\t3\t7");
+        send("season\textra\t13\t90\t3\t11");
         send(msg);
         assert!(rec.receive(&mut user));
         assert_eq!(rec.water, "vyunok");
         let names = json!(["Доросома северная", "Солнечник синежаберный"]);
         let event = &user["newYear2027"];
+        assert_eq!(event["gamePoints"], json!({"base":12,"extra":13}));
         assert_eq!(event["progress"]["extra"]["10"], names);
         assert_eq!(event["progress"]["extra"]["2"], names);
         assert_eq!(event["progress"]["extra"]["32"], json!(["Елец"]));

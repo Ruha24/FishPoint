@@ -279,7 +279,233 @@ class CatchTests
         Check(tail.Scene==start+1,"One travel");
     }
 
+    static PassScan.Page ListPage(int branch,int first,int last) {
+        var page=new PassScan.Page { Branch=branch, Scroll=new Point(1200,650),Back=new Point(64,196),
+            Message=branch==1?"season\textra\t1\t90\t0\t11":"season\tbase\t1\t55\t0\t7", Score=1 };
+        for(int i=first;i<=last;i++) page.Rows.Add(i,i==6?180:0);
+        return page;
+    }
+
+    static void CheckCardScroll() {
+        string command="scan-pass\tbase,"+string.Join(",",Enumerable.Range(1,29).Select(i=>i==12?"12":"1"))+
+            "\textra,"+string.Join(",",Enumerable.Range(1,42).Select(i=>i==32?"14":i==27?"g1000":"1"));
+        var scan=new PassScan(command);
+        var list=ListPage(2,1,12);
+        list.Rows[12]=105;
+        list.Links[12]=new Point(1249,850);
+        var card=new PassScan.Page {Branch=2,Card=12,Close=new Point(1559,157),Scroll=new Point(960,731),
+            Thumb=113,Message="pass\tbase\t12\tsteps\t7\t12"};
+        Func<int,int,string[]> rows=(n,k)=>Enumerable.Range(n,k).Select(i=>"Fish"+i+"|45||||").ToArray();
+        card.Fish=rows(1,6);
+        Check(scan.Advance(list).Target==list.Links[12],"Open 7/12");
+        var move=scan.Advance(card);
+        Check(move.Target==card.Scroll && move.Wheel<0 && scan.Confirmed.Split('\t').Length==12,"Scroll inside 7/12");
+        card.Message=null;
+        card.Thumb=279;
+        card.Fish=rows(4,4);
+        Check(scan.Advance(card).Target==card.Close && scan.Confirmed.Split('\t').Length==13 &&
+            scan.Confirmed.Contains("Fish7|45"),"Seventh fish below the fold");
+        Check(scan.Advance(list).Wheel<0,"Continue past 7/12");
+        scan=new PassScan(command);
+        list=ListPage(1,1,32);
+        list.Rows[32]=180;
+        list.Links[32]=new Point(1222,620);
+        card.Branch=1;
+        card.Card=32;
+        card.Thumb=137;
+        card.Message="pass\textra\t32\tdone\t1\t1";
+        card.Fish=rows(1,5);
+        Check(scan.Advance(list).Target==list.Links[32] && scan.Advance(card).Wheel<0,"Open completed 14/14");
+        card.Thumb=300;
+        card.Message=null;
+        card.Fish=rows(5,5);
+        Check(scan.Advance(card).Wheel<0,"Second page");
+        card.Thumb=488;
+        card.Bottom=true;
+        card.Fish=rows(11,4);
+        Check(scan.Advance(card).Wheel>0,"Backtrack after skipped fish");
+        card.Thumb=420;
+        card.Bottom=false;
+        card.Fish=rows(8,5);
+        Check(scan.Advance(card).Target==card.Close && scan.Confirmed.Split('\t').Length==20,"Completed 14/14");
+        scan=new PassScan(command);
+        scan.Advance(list);
+        Check(scan.Advance(card).Wheel>0,"Reopen scrolled card at top");
+        card.Message="pass\textra\t32\tdone\t1\t1";
+        card.Thumb=137;
+        Check(scan.Advance(card).Wheel<0 && scan.Advance(card).Wheel<0 && scan.Advance(card).Target==card.Close,
+            "Stuck inner scrollbar must not stop the rest of the scan");
+        scan=new PassScan(command);
+        scan.Advance(list);
+        scan.Advance(card);
+        card.Card=31;
+        Check(scan.Advance(card)==null && scan.Ended && scan.Confirmed==null,"Never mix two tasks");
+        scan=new PassScan(command);
+        list.Rows[27]=0;
+        list.Links[27]=new Point(1222,320);
+        card.Card=27;
+        card.Message="pass\textra\t27\tgrams\t950\t1000";
+        card.Fish=new[]{"Синец|300||||","Синец|350||||","Синец|300||||"};
+        card.FishY.AddRange(new double[]{400,494,588});
+        card.ThumbHeight=304;
+        Check(scan.Advance(list).Target==list.Links[27],"Check even a tiny weight with no visible arc");
+        Check(scan.Advance(card).Wheel<0 && scan.Status.Contains("рыб 3"),"Separate identical weights");
+        card.Bottom=true;
+        card.Thumb=231;
+        card.Message=null;
+        card.FishY.Clear();
+        card.FishY.AddRange(new double[]{212,306,400});
+        Check(scan.Advance(card).Target==card.Close && scan.Confirmed.Contains("950\t1000") &&
+            scan.Confirmed.Split('\t').Length==9,"Weight from game and no repeated rows");
+    }
+
+    static void CheckPassCleanup(CatchForm form) {
+        const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+        var buffer=typeof(Reader).GetField("spare",flags);
+        var reader=new Reader();
+        using(var frame=Synthetic("Новогодние задания","MMXXVII"))
+            reader.ReadRows(frame);
+        var pixels=(byte[])buffer.GetValue(reader);
+        Check(pixels!=null && pixels.All(b=>b==0),"OCR zeroes the frame after reading");
+        using(var sink=new StreamWriter(Stream.Null)) {
+            typeof(CatchForm).GetField("channel",flags).SetValue(form,sink);
+            typeof(CatchForm).GetField("gearReader",flags).SetValue(form,reader);
+            typeof(CatchForm).GetField("passScan",flags).SetValue(form,new PassScan());
+            typeof(CatchForm).GetField("scanKey",flags).SetValue(form,"previous card");
+            typeof(CatchForm).GetMethod("EndPassScan",flags).Invoke(form,new object[]{"test"});
+            Check(buffer.GetValue(reader)==null && Field(form,"passScan")==null &&
+                Field(form,"scanKey")==null,"Do not retain a frame buffer or card after a scan");
+            typeof(CatchForm).GetField("channel",flags).SetValue(form,null);
+        }
+    }
+
+    static void CheckPassScan() {
+        CheckCardScroll();
+        var menu=new PassScan.Page {Base=new Point(580,600),Extra=new Point(1340,600)};
+        var scan=new PassScan();
+        Check(scan.Advance(menu).Target==menu.Base,"Choose base first");
+        Check(scan.Advance(ListPage(2,10,17)).Wheel>0,"Scroll to first task");
+        Check(scan.Advance(ListPage(2,1,9)).Wheel<0,"Start reading from first task");
+        Check(scan.Confirmed.StartsWith("season\tbase"),"Import verified page");
+        for(int n=8;n<22;n+=7) scan.Advance(ListPage(2,n,n+8));
+        Check(scan.Advance(ListPage(2,22,29)).Target==new Point(64,196),"Back to calendars");
+        Check(scan.Advance(menu).Target==menu.Extra,"Switch to extra");
+        for(int n=1;n<35;n+=7) scan.Advance(ListPage(1,n,n+8));
+        var last=ListPage(1,35,42);
+        last.Exit=new Point(1880,40);
+        var exit=scan.Advance(last);
+        Check(exit.Target==last.Exit && exit.Wheel==0 && !scan.Ended && scan.Count==71 &&
+              scan.Confirmed==last.Message,"Exit only after both tracks and keep the last result");
+        Check(scan.Advance(new PassScan.Page {Outside=true})==null && scan.Ended &&
+              scan.Status.Contains("пасс закрыт") && scan.Confirmed==null,"Confirm exit");
+        Check(scan.Advance(menu)==null,"No more input after exit");
+        scan=new PassScan();
+        scan.Advance(ListPage(1,1,42));
+        scan.Advance(menu);
+        var finalBase=ListPage(2,1,29);
+        finalBase.Exit=last.Exit;
+        finalBase.Score=2;
+        Check(scan.Advance(finalBase).Target==last.Exit && scan.Advance(finalBase)==null &&
+            scan.Status.Contains("расхождение") && !scan.Status.Contains("пасс закрыт"),
+            "Reverse order, preserve warnings, never click again on a stalled screen");
+        scan=new PassScan();
+        scan.Advance(ListPage(2,1,29));
+        scan.Advance(menu);
+        Check(scan.Advance(ListPage(1,1,42))==null && scan.Status.Contains("кнопка выхода не найдена"),
+            "No blind click without a verified cross");
+        using(var image=new Bitmap(1920,1080)) {
+            using(var g=Graphics.FromImage(image)) using(var pen=new Pen(Color.Black,6)) {
+                g.Clear(Color.FromArgb(21,105,80));
+                Check(PassScan.Page.FindExit(image,1).IsEmpty,"Header alone is insufficient");
+                g.DrawLine(pen,1871,31,1889,49);
+                Check(PassScan.Page.FindExit(image,1).IsEmpty,"Single diagonal is insufficient");
+                g.DrawLine(pen,1871,49,1889,31);
+                Check(PassScan.Page.FindExit(image,1)==last.Exit,"Pass exit icon");
+                g.Clear(Color.Black);
+                Check(PassScan.Page.FindExit(image,1).IsEmpty,"No exit on a dark overlay");
+            }
+        }
+        scan=new PassScan();
+        scan.Advance(ListPage(1,1,9));
+        scan.Advance(ListPage(1,1,9));
+        Check(scan.Advance(ListPage(1,1,9))==null && scan.Ended && scan.Count==9,"Stalled wheel");
+        scan=new PassScan();
+        scan.Advance(menu);
+        Check(scan.Advance(ListPage(1,1,9))==null && scan.Ended,"Wrong calendar");
+        scan=new PassScan();
+        scan.Advance(ListPage(1,1,8));
+        Check(scan.Advance(ListPage(1,10,42)).Wheel>0,"Missing number triggers second pass");
+        Check(scan.Advance(ListPage(1,1,9)).Wheel==-1,"Retry with shorter steps");
+        scan.Stop("Esc");
+        Check(scan.Advance(menu)==null && scan.Confirmed==null,"Stop is final");
+        scan=new PassScan();
+        var partial=ListPage(1,1,9);
+        partial.Rows[3]=45;
+        partial.Links[3]=new Point(1249,570);
+        Check(scan.Advance(partial).Target==partial.Links[3],"Open partial goal");
+        var card=new PassScan.Page {Branch=1,Card=3,Close=new Point(1559,157),
+            Message="pass\textra\t3\tsteps\t2\t8"};
+        Check(scan.Advance(card).Target==card.Close && scan.Confirmed==card.Message,"Import details");
+        Check(scan.Advance(partial).Wheel<0,"Do not reopen the same card");
+
+        // Первая частично выполненная карточка в обычной ветке. При
+        // наведении знак закрытия темнеет, но номер задания не меняется.
+        scan=new PassScan();
+        scan.Advance(ListPage(2,1,9));
+        var next=ListPage(2,4,12);
+        next.Rows[12]=90;
+        next.Links[12]=new Point(1249,1026);
+        Check(scan.Advance(next).Target==next.Links[12] && scan.Count==12,"Reach 12/71");
+        var detail=new PassScan.Page {Branch=2,Card=12,Close=new Point(1559,157),
+            Bar=new Rectangle(128,177,929,125),Message="pass\tbase\t12\tsteps\t6\t12"};
+        var close=scan.Advance(detail);
+        Check(close.Target==detail.Close && scan.Step=="закрытие №12","Close task 12");
+        using(var cold=new Bitmap(1920,1080)) {
+            using(var g=Graphics.FromImage(cold)) {
+                g.Clear(Color.FromArgb(8,41,61));
+                g.DrawString("MMXXVII / Задание 12",SystemFonts.DefaultFont,Brushes.White,400,183);
+                g.DrawString("Поймать двенадцать видов рыбы",SystemFonts.DefaultFont,Brushes.White,400,204);
+                g.DrawLine(Pens.White,1553,151,1565,163);
+                g.DrawLine(Pens.White,1553,163,1565,151);
+            }
+            using(var hot=new Bitmap(cold)) {
+                using(var g=Graphics.FromImage(hot)) {
+                    g.FillEllipse(Brushes.White,1537,135,44,44);
+                    g.DrawLine(Pens.Black,1553,151,1565,163);
+                    g.DrawLine(Pens.Black,1553,163,1565,151);
+                }
+                Check(detail.Matches(cold,close.Target,false) && !detail.Matches(hot,close.Target,false),"Icon changed");
+                Check(detail.AfterHover(cold,hot,close.Target,false),"Same task after hover");
+                Check(!detail.AfterHover(cold,hot,new Point(100,50),false),"Wrong target");
+                using(var g=Graphics.FromImage(hot)) g.FillRectangle(Brushes.Black,380,174,550,51);
+                Check(!detail.AfterHover(cold,hot,close.Target,false),"Missing task header");
+            }
+        }
+        Check(scan.Advance(next).Wheel<0 && scan.Count==12,"Continue after first detail");
+        Check(scan.Advance(ListPage(2,7,15)).Wheel<0 && scan.Count==15,"Pass former stop at 12/71");
+    }
+
     static void CheckPassCard() {
+        CheckPassScan();
+        Check(PassCard.Read(Lines("MMXXVII / Задание 17","Состояние","Поймано рыбы общей массой 3,5 кг"))==
+            "pass\tbase\t17\tgrams\t3500\t30000","Weight from opened pass card");
+        using(var frame=new Bitmap(1000,250)) {
+            var ocr=new Reader();
+            var rows=new List<Row>{new Row("+ 12/55 а 3/7",772,56,162,18)};
+            Check(PassOverview.Read(rows,frame,ocr)==null,"No pass banner");
+            using(var g=Graphics.FromImage(frame))
+            using(var b=new SolidBrush(Color.FromArgb(35,87,125))) g.FillRectangle(b,32,35,930,125);
+            Check(PassOverview.Read(rows,frame,ocr)=="season\tbase\t12\t55\t3\t7","Normal score");
+            using(var g=Graphics.FromImage(frame))
+            using(var b=new SolidBrush(Color.FromArgb(159,54,54))) g.FillRectangle(b,32,35,930,125);
+            Check(PassOverview.Read(rows,frame,ocr)==null,"Reject mixed tracks");
+            rows=new List<Row>{new Row("+ 13/90",769,61,78,17),new Row("а 3/11",871,60,67,19)};
+            Check(PassOverview.Read(rows,frame,ocr)=="season\textra\t13\t90\t3\t11","Extra score");
+        }
+        Check(PassCard.Read(Lines("ММХХШ: ЭКСТРА Заданиеб / Лёгкое / 1 очко","Состояние","Задание выполнено"))==
+            "pass\textra\t6\tdone\t1\t1","Small extra title");
+        Check(PassCard.Read(Lines("MMXXVII ЭКСТРА / Задание 1 1 / Средней сложности 2 очка","Состояние","Выполнено 1 из З шагов"))==
+            "pass\textra\t11\tsteps\t1\t3","Spaced quest number");
         var partial=Lines("MMXXVII ЭКСТРА / Задание 32","Состояние","Выполнено 10 из 14 шагов");
         Check(PassCard.Read(partial)=="pass\textra\t32\tsteps\t10\t14","Progress before scrolling to the catch");
         var net=new List<Row>{new Row("Садок",10,10,90,20),
@@ -599,6 +825,7 @@ class CatchTests
                 if(++frames==1) File.AppendAllText(log,SelectItem(2,"spin_10003_S60L"));
                 return new Bitmap(sample);
             },log)) {
+                CheckPassCleanup(form);
                 form.Opacity=0;
                 form.ShowInTaskbar=false;
                 string csv="";

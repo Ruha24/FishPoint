@@ -1141,7 +1141,7 @@ fn new_year_catches_drive_points_and_survive_restart() {
     let full = w.draw(&mut app, vec![]);
     assert!(full.iter().any(|(s, _)| s == "Цель достигнута"));
     assert_eq!(app.model.user["newYear2027"]["extra"], json!([3, 6]));
-    assert!(full.iter().any(|(s, _)| s == "2 / 62 очк."));
+    assert!(full.iter().any(|(s, _)| s == "2 / 90 очк."));
     w.click(&mut app, "Белоглазка");
     assert_eq!(app.model.user["newYear2027"]["extra"], json!([6]));
     w.click(&mut app, "Найти вид…");
@@ -1262,6 +1262,74 @@ fn cumulative_weight_can_be_added_and_corrected() {
 }
 
 #[test]
+fn scan_control_is_available_on_quests_and_rewards() {
+    for width in [500., 920., 1440.] {
+        let (_dir, mut app) = fixture();
+        let w = Window::new(width, 860., 1.);
+        app.navigate(Action::Tab("quests"));
+        w.click(&mut app, "Сканировать пасс");
+        assert!(app.recorder.scan.message.contains("недоступен"));
+        app.recorder.scan.running = true;
+        app.recorder.scan.message = "Экстра · 20/42 заданий".into();
+        w.click(&mut app, "Награды");
+        let rows = w.draw(&mut app, vec![]);
+        assert!(rows.iter().any(|(s, _)| s == "Остановить"));
+        assert!(rows.iter().any(|(s, _)| s == "Экстра · 20/42 заданий"));
+    }
+}
+
+#[test]
+fn pass_game_scores_survive_restart_and_do_not_leak_into_clean_profile() {
+    let (dir, mut app) = fixture();
+    app.model.user["newYear2027"] = json!({"base":[2,6,10,16,26],"extra":[1,3,6,11,15,30,32]});
+    for line in ["season\tbase\t12\t55\t3\t7", "season\textra\t13\t90\t3\t11"] {
+        let fields = line.split('\t').map(str::to_owned).collect::<Vec<_>>();
+        assert!(quests::read_card(&mut app.model.user, &fields).is_some());
+    }
+    app.model.save().unwrap();
+    app.model.user = data::prepare_user(Profile::new(dir.path()).read().unwrap().unwrap());
+    assert_eq!(
+        app.model.user["newYear2027"]["base"],
+        json!([2, 6, 10, 16, 26])
+    );
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1434., 759., 1.);
+    assert!(
+        w.draw(&mut app, vec![])
+            .iter()
+            .any(|(s, _)| s == "13 / 90 очк.")
+    );
+    w.click(&mut app, "Обычные · 29");
+    assert!(
+        w.draw(&mut app, vec![])
+            .iter()
+            .any(|(s, _)| s == "12 / 55 очк.")
+    );
+    w.click(&mut app, "Награды");
+    let labels = w.draw(&mut app, vec![]);
+    for text in [
+        "12 / 55 очк.",
+        "13 / 90 очк.",
+        "Открыто 3 из 7",
+        "Открыто 3 из 11",
+        "До следующей награды  ·  4 очк.",
+        "До следующей награды  ·  1 очк.",
+    ] {
+        assert!(labels.iter().any(|(s, _)| s == text), "{text}");
+    }
+    w.click(&mut app, "11 очк.");
+    w.draw(&mut app, vec![]);
+    assert!(
+        !w.draw(&mut app, vec![])
+            .iter()
+            .any(|(s, _)| s == "Осталось набрать 2 очк.")
+    );
+    let (_other_dir, other) = fixture();
+    assert!(other.model.user["newYear2027"]["gamePoints"].is_null());
+    assert!(arr(&other.model.user["newYear2027"]["base"]).is_empty());
+}
+
+#[test]
 fn rewards_tab_shows_both_tracks_and_all_items_in_the_final_bundle() {
     let (_dir, mut app) = fixture();
     app.model.user["newYear2027"] = json!({"base":[10,16],"extra":[6]});
@@ -1274,8 +1342,8 @@ fn rewards_tab_shows_both_tracks_and_all_items_in_the_final_bundle() {
     for label in [
         "Обычные",
         "Экстра",
-        "4 / 36 очк.",
-        "1 / 62 очк.",
+        "4 / 55 очк.",
+        "1 / 90 очк.",
         "Открыто 1 из 7",
         "Открыто 0 из 11",
         "36 очк.",

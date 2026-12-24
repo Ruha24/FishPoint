@@ -43,6 +43,7 @@ enum Action {
     Mode(&'static str),
     Filters,
     Refresh,
+    ScanPass,
     Restart,
     CheckUpdate,
     Export,
@@ -518,6 +519,10 @@ impl App {
                 self.pages.chrome.open_filters();
                 return;
             }
+            Action::ScanPass => {
+                self.recorder.toggle_pass_scan();
+                return;
+            }
             Action::Refresh => {
                 if self.model.sync.refresh() {
                     self.notify("Проверяю обновления базы…".into());
@@ -743,7 +748,7 @@ impl App {
                     Screen::Root=>match self.page.tab.as_str(){
                         "journal"=>pages.journal.show(ui,&mut v, &m.dir),
                         "catch"=>self.recorder.show(ui,&mut v),
-                        "quests"=>pages.quests.show(ui,&mut v,&self.recorder.recovery),
+                        "quests"=>pages.quests.show(ui,&mut v,&self.recorder.recovery,&self.recorder.scan),
                         "cafe"=>cafe::show(ui,&mut v,orders),
                         "builds" if !v.water.is_empty()=>pages.builds.show(ui,&mut v),
                         _ if v.water.is_empty()=>pages.spots.waters(ui,&mut v,&mut pages.builds,self.page.tab=="builds"),

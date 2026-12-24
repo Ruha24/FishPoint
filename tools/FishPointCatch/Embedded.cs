@@ -50,6 +50,11 @@ namespace FishPointCatch
         void ControlFromParent(string command)
         {
             if(closing) return;
+            if(command=="scan-pass" || command.StartsWith("scan-pass\t",StringComparison.Ordinal) || command=="cancel-scan") {
+                if(command=="cancel-scan") EndPassScan("Остановлено");
+                else BeginPassScan(command);
+                return;
+            }
             if(command=="refresh-shared") {
                 water.RefreshShared();
                 gearTicket++;

@@ -89,6 +89,26 @@ static BOOKS: LazyLock<[Book; 2]> = LazyLock::new(|| {
     books
 });
 const FIELD: &str = "newYear2027";
+
+// В выполненной карточке РР4 вместо чисел может остаться только «Выполнено».
+// Передаём цели в порядке номеров из того же каталога, что использует зачёт.
+pub(super) fn scan_command() -> String {
+    let mut command = String::from("scan-pass");
+    for book in BOOKS.iter() {
+        command.push('\t');
+        command.push_str(&book.key);
+        for quest in &book.quests {
+            command.push(',');
+            if quest.grams_goal > 0 {
+                command.push('g');
+                command.push_str(&quest.grams_goal.to_string());
+            } else {
+                command.push_str(&quest.species_goal.max(1).to_string());
+            }
+        }
+    }
+    command
+}
 // У Лосиного отдельный набор видов. Не распространяем правило на другие
 // водоёмы: их справочники неполны и часто пересекаются.
 pub(super) fn losinoe_fish(name: &str) -> bool {
@@ -98,6 +118,15 @@ pub(super) fn losinoe_fish(name: &str) -> bool {
         .any(|n| fish_key(n) == key)
 }
 impl Book {
+    fn maximum(&self) -> usize {
+        self.quests.iter().map(|q| q.points).sum()
+    }
+
+    fn game_points(&self, user: &Value) -> Option<usize> {
+        let score = user[FIELD]["gamePoints"][&self.key].as_u64()?;
+        (score <= self.maximum() as u64).then_some(score as usize)
+    }
+
     fn done(&self, user: &Value, q: &Quest) -> bool {
         arr(&user[FIELD][&self.key]).iter().any(|n| *n == q.number)
     }
@@ -273,7 +302,7 @@ impl Quests {
             };
         }
     }
-    fn header(&mut self, ui: &mut Ui, v: &mut View) {
+    fn header(&mut self, ui: &mut Ui, v: &mut View, scan: &capture::PassScan) {
         let c = colors(ui);
         ui.horizontal_wrapped(|ui| {
             if let Some(i) = chrome::segments(
@@ -297,6 +326,12 @@ impl Quests {
                     };
                 }
             }
+            let label = if scan.running { "Остановить" } else { "Сканировать пасс" };
+            if ui.button(label)
+                .on_hover_text("Открой новогодние задания в РР4. FishPoint с помощью мыши проверит обе ветки, прокрутит списки рыб и закроет пасс. Esc или смена окна остановят сканирование.")
+                .clicked() {
+                v.action = Action::ScanPass;
+            }
             if self.rewards.is_none()
                 && ui.ctx().screen_rect().width() < 1020.
                 && ui.button("Обновить базу").clicked()
@@ -304,14 +339,19 @@ impl Quests {
                 v.action = Action::Refresh
             }
         });
+        if !scan.message.is_empty() {
+            ui.colored_label(if scan.running { GOLD } else { c.muted }, &scan.message);
+        }
         if self.rewards.is_some() {
             return;
         }
         let book = &BOOKS[self.branch];
-        let (points, count) = book.progress(v.user);
-        let target = book.gifts.last().unwrap().points;
+        let (local, count) = book.progress(v.user);
+        let game = book.game_points(v.user);
+        let points = game.unwrap_or(local);
+        let target = book.maximum();
         let short = ui.available_width() < 700.;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(format!("{points} / {target} очк."))
                     .color(c.accent)
@@ -328,7 +368,12 @@ impl Quests {
             }
             ui.colored_label(
                 c.muted,
-                if short {
+                if game.is_some() {
+                    format!(
+                        "Очки РР4 · в FishPoint отмечено {count} из {}",
+                        book.quests.len()
+                    )
+                } else if short {
                     format!("{count} из {}", book.quests.len())
                 } else {
                     format!("Выполнено {count} из {}", book.quests.len())
@@ -348,6 +393,14 @@ impl Quests {
                 ui.colored_label(GOLD, "Все награды открыты");
             }
         });
+        if game.is_none() {
+            ui.colored_label(c.muted, "Нажми «Сканировать пасс» и открой в РР4 новогодние задания. FishPoint проверит обе ветки, прокрутит списки рыб и закроет пасс.");
+        } else if local != points {
+            ui.colored_label(
+                c.muted,
+                format!("По отметкам {local} очк. · Нажми «Сканировать пасс» для сверки с РР4."),
+            );
+        }
     }
     fn toolbar(&mut self, ui: &mut Ui, v: &View) {
         let split = ui.available_width() < 1020.;
@@ -491,12 +544,18 @@ impl Quests {
                 }
             });
     }
-    pub fn show(&mut self, ui: &mut Ui, v: &mut View, recovery: &Recovery) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        v: &mut View,
+        recovery: &Recovery,
+        scan: &capture::PassScan,
+    ) {
         let wide = ui.available_width() >= 910.;
         if wide {
             self.detail = false
         }
-        self.header(ui, v);
+        self.header(ui, v, scan);
         let book = &BOOKS[self.branch];
         if let Some(pass) = &mut self.rewards {
             pass.show(ui, v.user);

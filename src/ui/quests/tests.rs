@@ -1,10 +1,95 @@
 use super::*;
 
+#[test]
+fn pass_scan_merges_overlapping_pages_and_reads_completed_and_weight_cards() {
+    let command = scan_command();
+    let goals = |branch: &str| {
+        command
+            .split('\t')
+            .find(|s| s.starts_with(branch))
+            .unwrap()
+            .split(',')
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(goals("base")[12], "12");
+    assert_eq!(goals("extra")[32], "14");
+    assert_eq!(goals("extra")[27], "g1000");
+    let mut user = json!({});
+    let read = |user: &mut Value, message: &str| {
+        pass::read_card(
+            user,
+            &message.split('\t').map(String::from).collect::<Vec<_>>(),
+        )
+    };
+    let first = "pass\tbase\t12\tsteps\t7\t12\tЁрш|44||||\tГолавль|400||||\tЛещ|900||||\tЛинь|500||||\tОкунь|320||||\tНалим|3227||||";
+    let next = "pass\tbase\t12\tsteps\t7\t12\tНалим|3227|old_burg|Простая донная|Кусочки рыбы|63\tРотан|60||||";
+    assert!(read(&mut user, first).is_some());
+    assert!(read(&mut user, next).is_some());
+    assert!(read(&mut user, next).is_none());
+    assert_eq!(arr(&user[FIELD]["progress"]["base"]["12"]).len(), 7);
+    assert_eq!(user[FIELD]["passFish"]["base"]["12"]["Налим"]["cm"], "63");
+    let single = "pass\textra\t6\tdone\t1\t1\tДрейссена речная|59|vyunok|Простая донная||9";
+    assert!(read(&mut user, single).is_some());
+    assert!(read(&mut user, single).is_none());
+    let weight = "pass\textra\t27\tgrams\t650\t1000\tСинец|300|vyunok|||\tСинец|350|vyunok|||";
+    assert!(read(&mut user, weight).is_some());
+    assert!(read(&mut user, weight).is_none());
+    assert_eq!(user[FIELD]["progress"]["extra"]["27"], 650);
+    assert_eq!(arr(&user[FIELD]["passRows"]["extra"]["27"]).len(), 2);
+    let third = format!("{weight}\tСинец|300|vyunok|||").replace("650", "950");
+    assert!(read(&mut user, &third).is_some());
+    assert!(read(&mut user, &third).is_none());
+    assert_eq!(arr(&user[FIELD]["passRows"]["extra"]["27"]).len(), 3);
+    assert_eq!(user[FIELD]["progress"]["extra"]["27"], 950);
+    assert_eq!(user[FIELD]["passRows"]["extra"]["6"][0]["grams"], 59);
+    assert!(user[FIELD]["caught"].is_null());
+}
+
 fn filter(place: &str, species: &str) -> PointFilter {
     PointFilter {
         place: place.into(),
         species: species.into(),
         ..Default::default()
+    }
+}
+
+#[test]
+fn overview_keeps_game_points_separate_and_only_imports_visible_tasks() {
+    let read = |profile: &mut Value, line: &str| {
+        read_card(
+            profile,
+            &line.split('\t').map(str::to_owned).collect::<Vec<_>>(),
+        )
+    };
+    let mut profile = json!({});
+    let page = "season\textra\t1\t90\t0\t11\t3|1|43\t6|1|180";
+    assert!(read(&mut profile, page).is_some());
+    assert_eq!(profile[FIELD]["extra"], json!([6]));
+    assert_eq!(profile[FIELD]["passCount"]["extra"]["3"], 2);
+    assert!(profile[FIELD]["progress"]["extra"]["3"].is_null());
+    assert!(profile[FIELD]["caught"].is_null());
+    assert!(read(&mut profile, page).is_none());
+    assert!(read(&mut profile, "season\tbase\t12\t55\t3\t7").is_some());
+    assert_eq!(BOOKS[1].game_points(&profile), Some(12));
+    assert_eq!(BOOKS[1].progress(&profile), (0, 0));
+    assert_eq!(BOOKS[0].game_points(&profile), Some(1));
+    assert!(read(&mut profile, "season\textra\t13\t90\t3\t11\t32|3|180").is_some());
+    assert_eq!(profile[FIELD]["extra"], json!([6, 32]));
+    assert_eq!(profile[FIELD]["passCount"]["extra"]["32"], 14);
+    assert_eq!(BOOKS[0].progress(&profile), (4, 2));
+    assert_eq!(BOOKS[0].game_points(&profile), Some(13));
+    let saved = profile.clone();
+    for bad in [
+        "season\textra\t13\t55\t3\t7",
+        "season\tbase\t12\t55\t2\t7",
+        "season\tbase\t56\t55\t7\t7",
+        "season\tbase\t12\t55\t3\t7\t30|3|180",
+        "season\textra\t0\t90\t0\t11\t1|1|180",
+        "season\textra\t1\t90\t0\t11\t1|2|180",
+        "season\textra\t1\t90\t0\t11\t1|1|181",
+    ] {
+        assert!(read(&mut profile, bad).is_none());
+        assert_eq!(profile, saved);
     }
 }
 

@@ -1,4 +1,4 @@
-//! Обе дорожки используют отметки тех же заданий, что и основной список.
+//! Пороги подарков и сумма очков всех заданий у каждой ветки различаются.
 use super::*;
 use egui::{Align2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, pos2};
 
@@ -188,7 +188,7 @@ impl Lane<'_> {
     fn draw(&self, ui: &mut Ui, branch: usize, start: &mut Option<usize>) -> Option<usize> {
         let c = colors(ui);
         let count = self.book.gifts.len();
-        let target = self.book.gifts[count - 1].points;
+        let target = self.book.maximum();
         let width = ui.available_width();
         let visible = (((width + GAP) / 109.).floor() as usize).clamp(1, count);
         let pos = start.get_or_insert_with(|| self.unlocked.saturating_sub(1));
@@ -289,7 +289,7 @@ impl Lane<'_> {
 impl Pass {
     pub fn show(&mut self, ui: &mut Ui, user: &Value) {
         let atlas = texture(ui.ctx());
-        let hint = "Нажми на этап, чтобы посмотреть состав награды. Прогресс считается по отмеченным заданиям.";
+        let hint = "Нажми «Сканировать пасс» и перейди в новогодние задания РР4. FishPoint проверит обе ветки, прокрутит списки рыб и закроет пасс. Esc — остановить.";
         ScrollArea::vertical()
             .id_salt("pass-2027")
             .auto_shrink([false, false])
@@ -297,7 +297,9 @@ impl Pass {
                 ui.set_width(ui.available_width() - 6.);
                 for branch in [1, 0] {
                     let book = &BOOKS[branch];
-                    let points = book.progress(user).0;
+                    let local = book.progress(user).0;
+                    let game = book.game_points(user);
+                    let points = game.unwrap_or(local);
                     let lane = Lane {
                         book,
                         atlas: &atlas,
@@ -311,6 +313,15 @@ impl Pass {
                             if let Some(index) = lane.draw(ui, branch, &mut self.start[branch]) {
                                 self.open = Some((branch, index));
                             }
+                            let note = match game {
+                                Some(n) if n != local => format!(
+                                    "По последнему чтению РР4 · по отметкам FishPoint {local} очк."
+                                ),
+                                Some(_) => "По последнему чтению РР4".into(),
+                                None => "По отметкам FishPoint · открой эту ветку в РР4 для сверки"
+                                    .into(),
+                            };
+                            ui.colored_label(colors(ui).muted, note);
                         });
                     });
                 }
@@ -319,7 +330,9 @@ impl Pass {
         if let Some((branch, index)) = self.open {
             let book = &BOOKS[branch];
             let gift = &book.gifts[index];
-            let points = book.progress(user).0;
+            let points = book
+                .game_points(user)
+                .unwrap_or_else(|| book.progress(user).0);
             let modal = egui::Modal::new("reward-items".into())
                 .frame(card(ui))
                 .show(ui.ctx(), |ui| {

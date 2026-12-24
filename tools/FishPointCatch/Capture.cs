@@ -8,6 +8,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Windows.Forms;
 using FishPointCheck;
 
 namespace FishPointCatch
@@ -154,6 +155,43 @@ namespace FishPointCatch
         }
         [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo data);
         static IntPtr lastGame;
+        internal static IntPtr ActiveGame {
+            get { return lastGame!=IntPtr.Zero && GetForegroundWindow()==lastGame ? lastGame : IntPtr.Zero; }
+        }
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint x,uint y,int data,UIntPtr info);
+
+        internal static bool ScanInterrupted(IntPtr game) {
+            return game!=IntPtr.Zero && (GetForegroundWindow()!=game ||
+                (GetAsyncKeyState(0x1B)&0x8000)!=0 || Control.MouseButtons!=MouseButtons.None);
+        }
+
+        // Только для явно запрошенного обхода. Не активируем окно игры
+        // и не продолжаем ввод после ухода курсора или смены фокуса.
+        internal static string PassInput(IntPtr game,Point target,int wheel,bool position) {
+            if(game==IntPtr.Zero || game!=ActiveGame || !IsGame(game)) return "РР4 потеряла фокус";
+            if(ScanInterrupted(game)) return "Ввод прерван";
+            Point screen=target;
+            if(!ClientToScreen(game,ref screen)) return "Не удалось определить положение окна";
+            if(WindowFromPoint(screen)!=game) return "Элемент игры перекрыт";
+            if(position) return SetCursorPos(screen.X,screen.Y) ? null : "Не удалось навести курсор";
+            // Смена значка курсора в Unity не означает его перемещение.
+            // Проверяем фактическую позицию независимо от видимости значка.
+            Point current;
+            if(!GetCursorPos(out current)) return "Не удалось проверить курсор";
+            if(current!=screen) return "Курсор сдвинулся с элемента";
+            if(ScanInterrupted(game)) return "Ввод прерван";
+            if(wheel!=0) mouse_event(0x0800,0,0,120*wheel,UIntPtr.Zero);
+            else {
+                mouse_event(0x0002,0,0,0,UIntPtr.Zero);
+                try { System.Threading.Thread.Sleep(60); }
+                finally { mouse_event(0x0004,0,0,0,UIntPtr.Zero); }
+            }
+            return null;
+        }
         // Only sample a visible pointer over the active, already verified RF4 client.
         public static bool Pointer(out Point p)
         {

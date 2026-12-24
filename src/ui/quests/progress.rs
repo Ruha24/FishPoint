@@ -91,7 +91,7 @@ impl Book {
             .changed()
     }
     pub(super) fn partial_label(&self, user: &Value, q: &Quest) -> Option<String> {
-        if q.grams_goal > 0 && self.automatic(user, q)["done"].is_string() {
+        if q.grams_goal > 0 && self.done(user, q) && !self.filled(user, q) {
             return Some(format!("Вес не менее {} г", q.grams_goal));
         }
         if q.species_goal > 0 || q.grams_goal > 0 {
@@ -190,6 +190,26 @@ pub(super) struct Tracker {
     grams: String,
 }
 
+fn show_fish(ui: &mut Ui, v: &View, name: &str, record: &Value) {
+    if let Some(g) = record["grams"].as_u64() {
+        let mut parts = vec![format!("{name} · {g} г")];
+        let cm = s(&record["cm"]);
+        if !cm.is_empty() {
+            parts.push(format!("{cm} см"));
+        }
+        for part in [
+            v.db.name(s(&record["water"])),
+            s(&record["rig"]),
+            s(&record["bait"]),
+        ] {
+            if !part.is_empty() {
+                parts.push(part.to_owned());
+            }
+        }
+        ui.label(parts.join(" · "));
+    }
+}
+
 impl Tracker {
     pub(super) fn excluded<'a>(&self, book: &Book, user: &'a Value, q: &Quest) -> &'a [Value] {
         if self.show_caught || q.species_goal == 0 {
@@ -208,10 +228,20 @@ impl Tracker {
         matches: &matching::Matches,
     ) -> bool {
         let goal = q.species_goal.max(q.grams_goal);
+        if q.species_goal == 0 {
+            let fish = arr(&v.user[FIELD]["passRows"][&book.key][q.number.to_string()]);
+            if !fish.is_empty() {
+                ui.collapsing("Поимки из пасса РР4", |ui| {
+                    for record in fish {
+                        show_fish(ui, v, s(&record["name"]), record);
+                    }
+                });
+            }
+        }
         if goal == 0 {
             return false;
         }
-        if q.grams_goal > 0 && book.automatic(v.user, q)["done"].is_string() {
+        if q.grams_goal > 0 && book.done(v.user, q) && !book.filled(v.user, q) {
             ui.colored_label(DONE_TEXT, format!("Цель достигнута · не менее {goal} г"));
             return false;
         }
@@ -261,7 +291,7 @@ impl Tracker {
             }
             let caught = arr(book.entry(v.user, q));
             if count > caught.len() {
-                ui.colored_label(c.muted, format!("По пассу РР4 · {count}. Известно названий · {}. Прокрути список в игре, чтобы добавить остальные.", caught.len()));
+                ui.colored_label(c.muted, format!("По пассу РР4 · {count}. Известно названий · {}. Чтобы дочитать названия, нажми «Сканировать пасс».", caught.len()));
             }
             let auto = &book.automatic(v.user, q)["species"];
             if !caught.is_empty() {
@@ -289,23 +319,7 @@ impl Tracker {
                         for item in caught {
                             let name = s(item);
                             let record = &info[name];
-                            if let Some(g) = record["grams"].as_u64() {
-                                let mut parts = vec![format!("{name} · {g} г")];
-                                let cm = s(&record["cm"]);
-                                if !cm.is_empty() {
-                                    parts.push(format!("{cm} см"));
-                                }
-                                for part in [
-                                    v.db.name(s(&record["water"])),
-                                    s(&record["rig"]),
-                                    s(&record["bait"]),
-                                ] {
-                                    if !part.is_empty() {
-                                        parts.push(part.to_owned());
-                                    }
-                                }
-                                ui.label(parts.join(" · "));
-                            }
+                            show_fish(ui,v,name,record);
                         }
                     });
                 }
