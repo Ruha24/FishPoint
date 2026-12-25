@@ -24,6 +24,24 @@ fn offline() -> bool {
     env::var_os("FISHPOINT_OFFLINE").is_some()
 }
 
+// Повторное чтение сохранённой карточки без открытия игры.
+fn pass_card_file() -> Option<String> {
+    let mut args = env::args_os().skip(1);
+    if args.next()? != "--pass-card" {
+        return None;
+    }
+    let path = args.next()?.into_string().ok()?;
+    if args.next().is_some()
+        || path.contains(['\r', '\n', '\t'])
+        || path.starts_with(['/', '\\'])
+        || !path.to_ascii_lowercase().ends_with(".png")
+    {
+        return None;
+    }
+    let file = fs::metadata(&path).ok()?;
+    (file.is_file() && file.len() <= 32 * 1024 * 1024).then_some(path)
+}
+
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().context("Нет родительской папки")?;
     fs::create_dir_all(dir)?;
@@ -45,8 +63,10 @@ fn run() -> Result<()> {
     fs::create_dir_all(&dir)?;
     let icon = eframe::icon_data::from_png_bytes(web("icon.ico").unwrap())?;
     let title = format!("FishPoint   ·   {}", env!("CARGO_PKG_VERSION"));
+    let pass_card = pass_card_file();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_active(pass_card.is_none())
             .with_icon(icon)
             .with_inner_size([1440., 920.])
             .with_min_inner_size([500., 480.])
@@ -58,7 +78,10 @@ fn run() -> Result<()> {
     };
     let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let photos = Arc::new(photos::Photos::new(&dir)?);
-    let native = ui::App::new(dir, photos.clone(), update.clone(), restart.clone(), launch)?;
+    let mut native = ui::App::new(dir, photos.clone(), update.clone(), restart.clone(), launch)?;
+    if let Some(path) = pass_card {
+        native.read_pass_card(&path);
+    }
     eframe::run_native(
         &title,
         options,

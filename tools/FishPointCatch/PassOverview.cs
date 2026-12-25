@@ -96,8 +96,8 @@ namespace FishPointCatch
 
         // Зелёная галочка подтверждает выполнение. Длину дуги передаём
         // только для частичного счётчика видов. Вес по ней не определяем.
-        static int Progress(Bitmap image,int x,int y,double scale) {
-            int arc=0,check=0;
+        internal static int Progress(Bitmap image,int x,int y,double scale) {
+            int arc=0,check=0,offArc=0;
             for(int i=0;i<180;i++) {
                 double a=(i+0.5)*Math.PI/90;
                 if(Green(image.GetPixel(x+(int)Math.Round(22*scale*Math.Sin(a)),
@@ -105,8 +105,13 @@ namespace FishPointCatch
             }
             for(int i=10;i<=20;i+=2)
                 for(int j=10;j<=20;j+=2)
-                    if(Green(image.GetPixel(x+(int)Math.Round(i*scale),y+(int)Math.Round(j*scale)))) check++;
-            if(arc>=150 && check>=10) return 180;
+                    if(Green(image.GetPixel(x+(int)Math.Round(i*scale),y+(int)Math.Round(j*scale)))) {
+                        check++;
+                        // Сама дуга радиуса 22 проходит через область галочки.
+                        int radius2=i*i+j*j;
+                        if(radius2<=18*18 || radius2>=26*26) offArc++;
+                    }
+            if(arc>=150 && check>=10 && (arc>=175 || offArc>=2)) return 180;
             return arc>=6 && arc<175 ? arc : 0;
         }
 

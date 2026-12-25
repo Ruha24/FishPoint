@@ -307,6 +307,18 @@ class CatchTests
             scan.Confirmed.Contains("Fish7|45"),"Seventh fish below the fold");
         Check(scan.Advance(list).Wheel<0,"Continue past 7/12");
         scan=new PassScan(command);
+        list.Rows[12]=180;
+        list.Message="season\tbase\t1\t55\t0\t7\t6|1|180\t12|2|180";
+        Check(scan.Advance(list).Target==list.Links[12],"Verify apparent completion");
+        card.Message="pass\tbase\t12\tsteps\t11\t12";
+        card.Fish=rows(1,11);
+        Check(scan.Advance(card).Target==card.Close,"Read exact count");
+        scan.Advance(list);
+        scan.Advance(ListPage(2,10,29));
+        scan.Advance(new PassScan.Page {Extra=new Point(1340,600)});
+        scan.Advance(ListPage(1,1,42));
+        Check(scan.Ended && !scan.Status.Contains("расхождение"),"Partial card overrides repeated false check");
+        scan=new PassScan(command);
         list=ListPage(1,1,32);
         list.Rows[32]=180;
         list.Links[32]=new Point(1222,620);
@@ -487,6 +499,15 @@ class CatchTests
 
     static void CheckPassCard() {
         CheckPassScan();
+        using(var badge=new Bitmap(64,64))
+        using(var g=Graphics.FromImage(badge))
+        using(var pen=new Pen(Color.Lime,5)) {
+            g.DrawArc(pen,10,10,44,44,-90,330);
+            int arc=PassOverview.Progress(badge,32,32,1);
+            Check(arc>=161 && arc<=169,"11/12 arc overlaps check area but is not a check");
+            g.FillEllipse(Brushes.Lime,42,42,14,14);
+            Check(PassOverview.Progress(badge,32,32,1)==180,"Completion badge inside the ring");
+        }
         Check(PassCard.Read(Lines("MMXXVII / Задание 17","Состояние","Поймано рыбы общей массой 3,5 кг"))==
             "pass\tbase\t17\tgrams\t3500\t30000","Weight from opened pass card");
         using(var frame=new Bitmap(1000,250)) {
@@ -506,6 +527,9 @@ class CatchTests
             "pass\textra\t6\tdone\t1\t1","Small extra title");
         Check(PassCard.Read(Lines("MMXXVII ЭКСТРА / Задание 1 1 / Средней сложности 2 очка","Состояние","Выполнено 1 из З шагов"))==
             "pass\textra\t11\tsteps\t1\t3","Spaced quest number");
+        foreach(var state in new[]{"Выполнено 1 1 из 12 шагов","Выполнено 11 из 1 2 шагов","Выполнено 1 1 / 1 2"})
+            Check(PassCard.Read(Lines("MMXXVII ЭКСТРА / Задание 10","Состояние",state))==
+                "pass\textra\t10\tsteps\t11\t12","Spaced step counter");
         var partial=Lines("MMXXVII ЭКСТРА / Задание 32","Состояние","Выполнено 10 из 14 шагов");
         Check(PassCard.Read(partial)=="pass\textra\t32\tsteps\t10\t14","Progress before scrolling to the catch");
         var net=new List<Row>{new Row("Садок",10,10,90,20),

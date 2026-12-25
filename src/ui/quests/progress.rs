@@ -127,15 +127,9 @@ impl Book {
         let Some(canonical) = q.choices.get(&key) else {
             return;
         };
-        if let Some(i) = items.iter().position(|v| fish_key(s(v)) == key) {
+        let existing = items.iter().position(|v| fish_key(s(v)) == key);
+        if let Some(i) = existing {
             items.remove(i);
-            if let Some(counts) = user[FIELD]
-                .get_mut("passCount")
-                .and_then(|v| v.get_mut(&self.key))
-                .and_then(Value::as_object_mut)
-            {
-                counts.remove(&q.number.to_string());
-            }
             if let Some(records) = user
                 .get_mut(FIELD)
                 .and_then(|v| v.get_mut("passFish"))
@@ -149,6 +143,23 @@ impl Book {
             items.push(json!(canonical));
         } else {
             return;
+        }
+        // Ручное изменение или новая поимка могут быть свежее сканирования.
+        // Не теряем ещё не распознанные виды при добавлении названия.
+        if let Some(counts) = user[FIELD]
+            .get_mut("passCount")
+            .and_then(|v| v.get_mut(&self.key))
+            .and_then(Value::as_object_mut)
+        {
+            let id = q.number.to_string();
+            if existing.is_some()
+                || counts
+                    .get(&id)
+                    .and_then(Value::as_u64)
+                    .is_some_and(|n| n <= items.len() as u64)
+            {
+                counts.remove(&id);
+            }
         }
         self.set_entry(user, q, Value::Array(items));
     }

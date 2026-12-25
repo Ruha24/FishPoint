@@ -1071,6 +1071,63 @@ fn earlier_keepnet_fish_require_confirmation_in_quest_32() {
 }
 
 #[test]
+fn exact_pass_steps_correct_false_completion_in_list_and_details_after_restart() {
+    let (dir, mut app) = fixture();
+    app.model.user["newYear2027"] = json!({
+        "extra":[1,2,3,4,6,10,11,15,30,32], "base":[3],
+        "gamePoints":{"extra":15}, "passCount":{"extra":{"10":12}},
+        "progress":{"extra":{"10":["Доросома северная","Солнечник синежаберный","Окунь малоротый",
+            "Солнечник красноухий","Сомик канальный","Вармоус","Горбыль речной","Окунь большеротый",
+            "Краппи чёрный","Окунь белый","Краппи белый"]}},
+        "auto":{"extra":{"10":{"species":{"Краппи белый":"Обычные №3"}}}}
+    });
+    let read = |user: &mut Value, line: &str| {
+        quests::read_card(
+            user,
+            &line.split('\t').map(str::to_owned).collect::<Vec<_>>(),
+        )
+    };
+    let card =
+        "pass\textra\t10\tsteps\t11\t12\tДоросома северная|715|losinoe|Глухая|Червь навозный|35";
+    assert!(read(&mut app.model.user, card).is_some());
+    assert!(read(&mut app.model.user, card).is_none());
+    let list = "season\textra\t15\t90\t4\t11\t10|2|180";
+    assert!(read(&mut app.model.user, list).is_none());
+    app.model.save().unwrap();
+    app.model.user = data::prepare_user(Profile::new(dir.path()).read().unwrap().unwrap());
+    assert!(!quests::reconcile(&mut app.model.user));
+    let state = &app.model.user["newYear2027"];
+    assert_eq!(state["passCount"]["extra"]["10"], 11);
+    assert_eq!(state["extra"], json!([1, 2, 3, 4, 6, 11, 15, 30, 32]));
+    assert_eq!(arr(&state["progress"]["extra"]["10"]).len(), 11);
+    app.navigate(Action::Tab("quests"));
+    let w = Window::new(1450., 1100., 1.);
+    w.ctx.style_mut(|s| s.animation_time = 0.);
+    w.click(&mut app, "№, рыба или снасть…");
+    w.draw(&mut app, vec![Event::Text("10".into())]);
+    let labels = w.draw(&mut app, vec![]);
+    for text in [
+        "15 / 90 очк.",
+        "Поймано  11 / 12 видов",
+        "Виды  11 / 12",
+        "Осталось 1",
+    ] {
+        assert!(labels.iter().any(|(s, _)| s == text), "{text}");
+    }
+    assert!(
+        !labels
+            .iter()
+            .any(|(s, _)| s == "Цель достигнута" || s.starts_with("По отметкам"))
+    );
+    assert!(read(&mut app.model.user, "pass\textra\t10\tdone\t1\t1").is_some());
+    assert_eq!(
+        app.model.user["newYear2027"]["passCount"]["extra"]["10"],
+        12
+    );
+    assert!(arr(&app.model.user["newYear2027"]["extra"]).contains(&json!(10)));
+}
+
+#[test]
 fn scanned_pass_fish_with_details_survive_restart() {
     let (dir, mut app) = fixture();
     let fields="pass\textra\t10\tsteps\t2\t12\tДоросома северная|700|losinoe|Глухая|Червь навозный|34\tСолнечник синежаберный|830|losinoe|Глухая|Червь навозный|36"

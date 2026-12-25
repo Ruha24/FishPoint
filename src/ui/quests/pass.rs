@@ -1,5 +1,5 @@
-//! Импорт открытой карточки MMXXVII. Счётчик игры задаёт верхнюю границу
-//! добавляемых видов, а не количество новых поимок. Старые отметки сохраняются.
+//! Импорт открытой карточки MMXXVII. Уточняем счётчик по карточке,
+//! сохраняя известные виды за пределами видимой страницы.
 use super::*;
 
 // Сигналы и подсказки из садка живут только до смены журнала.
@@ -126,7 +126,15 @@ fn read_overview(user: &mut Value, fields: &[String]) -> Option<String> {
             return None;
         }
         previous = id;
+        let old = updated[FIELD]["passCount"][branch][id.to_string()]
+            .as_u64()
+            .unwrap_or(0);
         if arc == 180 {
+            // Почти полную дугу можно принять за галочку. Если число видов
+            // уже известно, последний шаг подтверждаем карточкой или уловом.
+            if old > 0 && old < q.species_goal as u64 && !book.done(&updated, q) {
+                continue;
+            }
             visible_points += cost;
             if visible_points > score {
                 return None;
@@ -140,9 +148,6 @@ fn read_overview(user: &mut Value, fields: &[String]) -> Option<String> {
             // ждём карточку с точным числом. Виды и вес не достраиваем.
             let scaled = arc * q.species_goal;
             let n = (scaled + 90) / 180;
-            let old = updated[FIELD]["passCount"][branch][id.to_string()]
-                .as_u64()
-                .unwrap_or(0);
             if n > 0 && n < q.species_goal && scaled.abs_diff(180 * n) <= 54 && n as u64 > old {
                 updated[FIELD]["passCount"][branch][id.to_string()] = json!(n);
             }
@@ -269,16 +274,13 @@ pub(in crate::ui) fn read_card(user: &mut Value, fields: &[String]) -> Option<St
             let stored = &mut updated[FIELD]["passFish"][branch][id][&name];
             merge_fish(stored, detail);
         }
-        // Остальные виды могут быть за пределами видимой страницы. Не добавляем
-        // фиктивных рыб и не складываем счётчик игры с локальными поимками.
-        if unit == "steps"
-            && count > names.len()
-            && count as u64
-                > updated[FIELD]["passCount"][branch][id]
-                    .as_u64()
-                    .unwrap_or_default()
-        {
-            updated[FIELD]["passCount"][branch][id] = json!(count);
+        // Точное число заменяет и завышенную оценку по дуге. Не удаляем
+        // известные поимки, если OCR прочитал меньше шагов, чем есть видов.
+        if names.len() <= limit {
+            updated[FIELD]["passCount"][branch][id] = json!(limit);
+            if !complete && book.done(&updated, q) {
+                book.mark(&mut updated, q, false);
+            }
         }
         if !names.is_empty() {
             book.set_entry(&mut updated, q, Value::Array(names));

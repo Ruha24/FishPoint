@@ -147,6 +147,12 @@ pub(super) struct Recorder {
     pub(super) recovery: quests::Recovery,
     restored: usize,
 }
+impl App {
+    pub(crate) fn read_pass_card(&mut self, path: &str) {
+        self.recorder.command(&format!("pass-card\t{path}"));
+    }
+}
+
 impl Recorder {
     pub fn new(dir: PathBuf, log_only: bool) -> Self {
         let mut this = Self {

@@ -50,6 +50,20 @@ namespace FishPointCatch
         void ControlFromParent(string command)
         {
             if(closing) return;
+            if(command.StartsWith("pass-card\t",StringComparison.Ordinal)) {
+                try {
+                    using(var image=new System.Drawing.Bitmap(command.Substring("pass-card\t".Length))) {
+                        var ocr=new Reader();
+                        var message=PassCard.Read(ocr.ReadRows(image),image,ocr);
+                        if(message!=null) {
+                            channel.WriteLine(message);
+                            return;
+                        }
+                    }
+                } catch(Exception) { }
+                channel.WriteLine("scan\tstop\tНе удалось прочитать карточку пасса из файла.");
+                return;
+            }
             if(command=="scan-pass" || command.StartsWith("scan-pass\t",StringComparison.Ordinal) || command=="cancel-scan") {
                 if(command=="cancel-scan") EndPassScan("Остановлено");
                 else BeginPassScan(command);

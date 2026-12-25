@@ -385,6 +385,18 @@ namespace FishPointCatch
                 string update;
                 int wheel=pages.Read(page,out update);
                 Confirmed=update;
+                // Точный счётчик карточки важнее дуги из списка, в том числе
+                // при повторном появлении строки после прокрутки.
+                if(update!=null && page.Message!=null) {
+                    var fields=page.Message.Split('\t');
+                    int[] targets;
+                    if(fields[3]=="done") completed[detail]=page.Cost(detail);
+                    else if(fields[3]=="steps" && goals.TryGetValue(branch,out targets) &&
+                            PassCard.Number(fields[5])==targets[detail]) {
+                        if(PassCard.Number(fields[4])==targets[detail]) completed[detail]=page.Cost(detail);
+                        else completed.Remove(detail);
+                    }
+                }
                 Status=(branch==1?"Экстра":"Обычные")+" №"+detail+" · рыб "+pages.Progress;
                 if(wheel!=0) {
                     Step="прокрутка внутри №"+detail+" · "+pages.Progress;
@@ -425,7 +437,7 @@ namespace FishPointCatch
             }
             foreach(var pair in page.Rows) {
                 seen.Add(pair.Key);
-                if(pair.Value==180) completed[pair.Key]=page.Cost(pair.Key);
+                if(pair.Value==180 && !opened.Contains(pair.Key)) completed[pair.Key]=page.Cost(pair.Key);
             }
             Confirmed=page.Message;
             Status=(branch==1?"Экстра":"Обычные")+" · "+seen.Count+"/"+page.Total+" заданий";

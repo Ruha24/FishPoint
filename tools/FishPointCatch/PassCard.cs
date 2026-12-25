@@ -13,7 +13,9 @@ namespace FishPointCatch
         static readonly Regex title=new Regex(
             @"^[MМ]{2}[XХ]{2}(?:V[I1l|І]{2}|Ш:?|И)\s*[/|]?\s*(?:([ЭВ]КСТРА|ОБЫЧНЫЕ|ОБЫЧНЫЙ)\s*[/|]?\s*)?Задание\s*№?\s*([0-9ЗбОO](?:\s*[0-9ЗбОO])?)\b",
             RegexOptions.IgnoreCase);
-        static readonly Regex state=new Regex(@"^Выполнено\s+([0-9ЗбОO]{1,3})\s*(?:из|/)\s*([0-9ЗбОO]{1,3})(?:\s+шаг\p{L}*)?$",RegexOptions.IgnoreCase);
+        // Windows OCR часто разделяет соседние единицы в «11 из 12».
+        const string steps=@"([0-9ЗбОO](?:\s*[0-9ЗбОO]){0,2})";
+        static readonly Regex state=new Regex(@"^Выполнено\s+"+steps+@"\s*(?:из|/)\s*"+steps+@"(?:\s+шаг\p{L}*)?$",RegexOptions.IgnoreCase);
         internal static int Number(string value) {
             string digits=Regex.Replace(value,@"\s","").ToUpperInvariant().Replace('З','3').Replace('Б','6').Replace('О','0').Replace('O','0');
             int n;

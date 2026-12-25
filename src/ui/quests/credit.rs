@@ -154,8 +154,16 @@ pub(super) fn apply(user: &mut Value) {
             }
             let id = q.number.to_string();
             let mut items = arr(book.entry(user, q)).to_vec();
+            // Перенос из соседней карточки может уточнить неизвестное
+            // название, но не добавить ещё один шаг к счётчику РР4.
+            let limit = user[FIELD]["passCount"][&book.key][&id]
+                .as_u64()
+                .filter(|&n| n > 0 && n < q.species_goal as u64);
             for catch in catches.iter().filter(|c| c.qualifies(q)) {
                 if q.species_goal > 0 {
+                    if limit.is_some_and(|n| items.len() as u64 >= n) {
+                        break;
+                    }
                     if items.iter().any(|name| fish_key(s(name)) == catch.key) {
                         continue;
                     }
