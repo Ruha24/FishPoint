@@ -620,6 +620,61 @@ class CatchTests
         File.AppendAllText(log,"Shutdown TerminateApp\r\n");
         tail.Poll();
         Check(water.Slug=="","No stale lake after exit");
+        string belaya=scene.Replace(warning,"").Replace("8 Unused","15 Unused").Replace("72889","82138");
+        const string first="2026.12.26 03:18:07.236+03:00 status\r\n";
+        const string last="2026.12.26 03:25:33.512+03:00 status\r\n";
+        File.WriteAllText(log,belaya+first+signature+signature+last+signature+move+last);
+        Check(tail.Poll().Count==0 && water.Slug=="" && tail.Visits.Single().EndsWith("|2|belaya"),
+            "Restore only bracketed Belaya signals and never replay catches");
+        File.AppendAllText(log,belaya+signature+move+signature);
+        hits=tail.Poll();
+        Check(hits.Count==2 && hits[0].Water=="belaya" && hits[1].Water=="","Belaya live and travel");
+        foreach(string other in new[]{belaya.Replace("Benchmark","Other"),belaya.Replace("82138","63818"),
+            belaya.Replace("15 Unused","19 Unused"),belaya.Replace("Unloading 15",warning+"Unloading 15")}) {
+            File.AppendAllText(log,other);
+            tail.Poll();
+            Check(water.Slug=="","Reject partial Belaya signature");
+        }
+        File.WriteAllText(log,scene.Replace("72889","72471"));
+        tail.Poll();
+        Check(water.Slug=="vyunok" && tail.Visits.Count==0,"Vyunok after cold start and rotation");
+        File.AppendAllText(log,lake.Replace("44643","43923"));
+        tail.Poll();
+        Check(water.Slug=="losinoe","Losinoe after cold start");
+        File.AppendAllText(log,move+"BirdDomainManager Awake\r\n"+warning+
+            "Unloading 7 Unused Serialized files (Serialized files now loaded: 0)\r\n"+
+            "Unloading 89 unused Assets to reduce memory usage. Loaded Objects now: 93955.\r\n");
+        tail.Poll();
+        Check(water.Slug=="komarinoe","Komarinoe without personal samples");
+    }
+
+    static void CheckWaterCatalogue(string tmp) {
+        var w=new WaterTracker(Path.Combine(tmp,"catalogue"));
+        w.SetLogOnly(true);
+        Action<string,int,string> expect=(shape,objects,slug)=>{
+            w.Reset(new WaterSignature(shape,objects));
+            Check(w.Slug==slug && w.Learned=="" && !w.ReadScreen,"Water catalogue "+shape+" "+objects);
+        };
+        expect("10:0:0:0:0",201300,"old_burg");
+        expect("9:0:0:0:0",41200,"kuori");
+        expect("13:1:0:0:0",147000,"bear");
+        expect("11:1:5:8:0",301309,"volkhov");
+        expect("17:1:0:0:0",57314,"donets");
+        expect("17:1:0:0:0",233410,"amber");
+        expect("17:1:0:0:0",140000,"");
+        expect("14:1:12:0:0",388800,"sura");
+        expect("12:1:1:0:0",80800,"ladoga");
+        expect("20:0:0:0:0",29000,"archipelago");
+        expect("15:1:3:8:0",47535,"ahtuba");
+        expect("15:1:0:0:0",47535,"");
+        expect("24:0:0:6:1",45213,"losinoe");
+        expect("24:0:0:6:1",50000,"");
+        expect("9:0:0:0:0",41423,"kuori");
+        w.Learn(w.Ticket,"sura");
+        w.Reset(new WaterSignature("9:0:0:0:0",41423));
+        Check(w.Slug=="sura","Personal sample overrides built-in catalogue");
+        w.Forget("sura");
+        Check(w.Slug=="kuori","Catalogue restored after removing a personal sample");
     }
 
     static void CheckLearning(string tmp,string signature) {
@@ -774,6 +829,7 @@ class CatchTests
             }
             CheckPassCard();
             CheckLogWater(log,signature);
+            CheckWaterCatalogue(tmp);
             CheckLearning(tmp,signature);
             CheckCommunity(tmp);
             CheckRods(log,signature);

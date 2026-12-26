@@ -61,6 +61,12 @@ namespace FishPointCatch
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var args=Environment.GetCommandLineArgs();
+            // Offline replay of a saved log must not read the live game window.
+            string replay=Environment.GetEnvironmentVariable("FISHPOINT_TEST_LOG");
+            if(!string.IsNullOrEmpty(replay) && Environment.GetEnvironmentVariable("FISHPOINT_OFFLINE")=="1") {
+                if(LogTail.Valid(replay)) Application.Run(new CatchForm(_=>null,replay));
+                return;
+            }
             Application.Run(new CatchForm(ScreenGrab.Game,args.Length==2 ? args[1] : null));
         }
 
@@ -502,8 +508,10 @@ namespace FishPointCatch
                 selected.Text=rods.Current==Rod.Unknown ? "Удилище не определено" : "По логу   ·   "+rods.Current.Caption;
                 if(snapshot!=tail.Snapshot) {
                     Log("Журнал подключён. Сигналов до подключения · "+tail.Earlier);
-                    if(embedded && !exitRequested)
+                    if(embedded && !exitRequested) {
                         channel.WriteLine("history\t"+tail.Earlier+"\t"+tail.EarlierPoles);
+                        if(tail.Visits.Count>0) channel.WriteLine("visits\t"+string.Join("\t",tail.Visits));
+                    }
                 }
                 if(hits.Count==0 && !busy) SetStatus("Жду сигнал поимки",true);
                 lastError="";

@@ -32,6 +32,21 @@ namespace FishPointCatch
             public int Votes;
             public string Line { get { return Slug+"\t"+Scene.Shape+"\t"+Scene.Objects; } }
         }
+        // Загрузки с полевого обхода. Для каждого образца применяем тот же
+        // допуск по размеру сцены, что и при локальном обучении.
+        static readonly Sample[] catalogue = {
+            new Sample {Slug="old_burg",Scene=new WaterSignature("10:0:0:0:0",201254)},
+            new Sample {Slug="kuori",Scene=new WaterSignature("9:0:0:0:0",41423)},
+            new Sample {Slug="bear",Scene=new WaterSignature("13:1:0:0:0",147073)},
+            new Sample {Slug="volkhov",Scene=new WaterSignature("11:1:5:8:0",301461)},
+            new Sample {Slug="donets",Scene=new WaterSignature("17:1:0:0:0",57314)},
+            new Sample {Slug="sura",Scene=new WaterSignature("14:1:12:0:0",388806)},
+            new Sample {Slug="ladoga",Scene=new WaterSignature("12:1:1:0:0",80795)},
+            new Sample {Slug="amber",Scene=new WaterSignature("17:1:0:0:0",233410)},
+            new Sample {Slug="archipelago",Scene=new WaterSignature("20:0:0:0:0",28999)},
+            new Sample {Slug="ahtuba",Scene=new WaterSignature("15:1:3:8:0",47535)},
+            new Sample {Slug="losinoe",Scene=new WaterSignature("24:0:0:6:1",45213)}
+        };
         readonly string file;
         List<Sample> samples=new List<Sample>();
         List<Sample> shared=new List<Sample>();
@@ -98,10 +113,24 @@ namespace FishPointCatch
                 Votes=Math.Max(Votes,sample.Votes);
             }
             if(Votes>=3) return answer;
-            // Лосиное: 24 файла, 6 предупреждений LOD, BirdDomainManager.
-            // Число объектов само по себе не определяет водоём.
-            if(scene.Shape=="24:0:0:6:1" && scene.Objects>=44000 && scene.Objects<=45000
-                && (answer=="" || answer=="losinoe")) return "losinoe";
+            // Сверяем и признаки загрузки, и размер сцены. Личные примеры
+            // и подтверждённые записи общей базы имеют приоритет.
+            string known="";
+            if(scene.Shape=="24:0:0:6:1" && scene.Objects>=43900 && scene.Objects<=45000)
+                known="losinoe";
+            if(scene.Shape=="7:0:1:0:1" && scene.Objects>=93500 && scene.Objects<=95500)
+                known="komarinoe";
+            if(scene.Shape=="15:1:0:0:0" && scene.Objects>=81100 && scene.Objects<=83100)
+                known="belaya";
+            foreach(var sample in catalogue) {
+                if(!scene.Similar(sample.Scene)) continue;
+                if(known!="" && known!=sample.Slug) {
+                    ambiguous=true;
+                    return "";
+                }
+                known=sample.Slug;
+            }
+            if(known!="" && (answer=="" || answer==known)) return known;
             if(Votes>0) Hint="Общая база предполагает «"+WaterTracker.Name(answer)+"» ("+Votes+" из 3). Подтвердите водоём в списке.";
             return "";
         }

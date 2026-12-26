@@ -39,6 +39,26 @@ namespace FishPointCatch
         public int Snapshot { get; private set; }
         public int Earlier { get; private set; }
         public int EarlierPoles { get; private set; }
+        // A signal has no clock of its own. Only use timestamps on both
+        // sides of it, within the same uninterrupted load in the snapshot.
+        public readonly List<string> Visits=new List<string>();
+        DateTime? previousTime;
+        int previousCount;
+        void ObserveTime(string line) {
+            DateTimeOffset stamp;
+            if(line.Length<29 || line[4]!='.' || !DateTimeOffset.TryParseExact(
+                line.Substring(0,29),"yyyy.MM.dd HH:mm:ss.fffzzz",CultureInfo.InvariantCulture,
+                DateTimeStyles.None,out stamp)) return;
+            var now=stamp.LocalDateTime;
+            if(previousTime.HasValue && now>previousTime.Value && Earlier>previousCount &&
+               water.Auto && water.Slug!="" && Visits.Count<4096) {
+                Visits.Add(string.Format(CultureInfo.InvariantCulture,
+                    "{0:yyyy-MM-dd HH:mm:ss.fff}|{1:yyyy-MM-dd HH:mm:ss.fff}|{2}|{3}",
+                    previousTime.Value,now,Earlier-previousCount,water.Slug));
+            }
+            previousTime=now;
+            previousCount=Earlier;
+        }
         public LogTail(string file, RodTracker tracker, WaterTracker location=null) {
             FileName=file;
             rods=tracker;
@@ -96,9 +116,11 @@ namespace FishPointCatch
                 // Старый сигнал подтверждает только событие и выбранную снасть.
                 // Его нельзя отправлять в очередь чтения новой карточки.
                 if(waterLog.Feed(line)) {
+                    previousTime=null;
                     water.Reset(waterLog.Current);
                     Scene++;
                 }
+                if(hits==null) ObserveTime(line);
                 rods.Feed(line);
                 if(trace.Feed(line) && trace.Candidate) {
                     if(hits!=null) hits.Add(new CatchSignal(rods.Current,water));
@@ -127,6 +149,8 @@ namespace FishPointCatch
                     trace.Reset();
                     rods.ClearSelection();
                     Earlier=EarlierPoles=0;
+                    Visits.Clear();
+                    previousTime=null;
                     for(long pos=0;pos<end;pos+=65536)
                         Consume(Read(f,pos,(int)Math.Min(end-pos,65536)),null);
                     Snapshot++;

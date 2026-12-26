@@ -4,6 +4,7 @@ use super::*;
 mod line;
 pub(super) use line::grams as line_grams;
 mod poles;
+mod visits;
 use anyhow::ensure;
 use poles::PoleLines;
 use std::{
@@ -185,7 +186,7 @@ impl Recorder {
                         if fields.len() != 26
                             && !matches!(
                                 fields[0].as_str(),
-                                "pass" | "season" | "history" | "keepnet" | "scan"
+                                "pass" | "season" | "history" | "visits" | "keepnet" | "scan"
                             )
                         {
                             continue;
@@ -419,6 +420,15 @@ impl Recorder {
         let mut dirty = false;
         if let Some(inbox) = &self.inbox {
             for fields in inbox.try_iter() {
+                if fields.first().is_some_and(|s| s == "visits") {
+                    if let Some(message) =
+                        visits::recover(&self.dir, &self.files, user, &fields[1..])
+                    {
+                        self.last = message;
+                        dirty = true;
+                    }
+                    continue;
+                }
                 if fields.first().is_some_and(|s| s == "scan") {
                     if let [_, state, note] = fields.as_slice() {
                         self.scan.running = state == "running";
@@ -670,6 +680,7 @@ impl Recorder {
                 shown+=1;
                 let info=&v.user["newYear2027"]["caught"][row.id()];
                 let by_species=info["bySpecies"]==true;
+                let by_log=info["byLog"]==true;
                 let water=s(&info["water"]).to_owned();
                 let labels=arr(&info["labels"]).iter().map(s).collect::<Vec<_>>().join(", ");
                 let assigned=!water.is_empty();
@@ -687,6 +698,7 @@ impl Recorder {
                             if !item.is_empty(){ui.label(item);}
                         }
                         if by_species {ui.colored_label(c.muted,"Водоём по виду рыбы");}
+                        if by_log {ui.colored_label(c.muted,"Водоём восстановлен по Player.log");}
                         if !row.field(13).is_empty(){ui.colored_label(c.water,line::label(row.field(13)));}
                         if !labels.is_empty(){ui.colored_label(c.accent,&labels);}
                     });

@@ -37,7 +37,7 @@ namespace FishPointCatch
                 int count;
                 if(totals.Success && int.TryParse(totals.Groups[1].Value,out count)
                     && count>=10000 && count<=10000000) {
-                    Current=new WaterSignature(shape,count,vyunok && count>=72500 && count<=73500);
+                    Current=new WaterSignature(shape,count,vyunok && count>=72400 && count<=73500);
                     return true;
                 }
             }

@@ -45,13 +45,15 @@ impl Consent {
     }
 }
 
+pub(super) fn known_water(slug: &str) -> bool {
+    ALLOWED.split_ascii_whitespace().any(|w| w == slug)
+}
+
 fn valid(slug: &str, shape: &str, n: u32) -> bool {
     static SHAPE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"^[1-9][0-9]{0,4}:[01]:[0-9]{1,3}:[0-9]{1,3}:[01]$").unwrap()
     });
-    ALLOWED.split_ascii_whitespace().any(|w| w == slug)
-        && SHAPE.is_match(shape)
-        && (10000..=10000000).contains(&n)
+    known_water(slug) && SHAPE.is_match(shape) && (10000..=10000000).contains(&n)
 }
 fn samples(dir: &Path) -> Result<Vec<(String, String, u32)>> {
     let path = dir.join("Catch").join(LOCAL);

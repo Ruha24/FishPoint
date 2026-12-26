@@ -66,7 +66,7 @@ fn run() -> Result<()> {
     let pass_card = pass_card_file();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_active(pass_card.is_none())
+            .with_active(pass_card.is_none() && env::var_os("FISHPOINT_BACKGROUND").is_none())
             .with_icon(icon)
             .with_inner_size([1440., 920.])
             .with_min_inner_size([500., 480.])
